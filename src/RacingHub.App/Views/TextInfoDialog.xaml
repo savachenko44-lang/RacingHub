@@ -1,0 +1,55 @@
+<Window x:Class="RacingHub.App.Views.TextInfoDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Racing Hub"
+        Width="680" Height="540" ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner"
+        Background="{StaticResource BackgroundBrush}"
+        Foreground="{StaticResource TextBrush}"
+        FontFamily="Segoe UI">
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="48" ResizeBorderThickness="0" CornerRadius="0"
+                      GlassFrameThickness="0" UseAeroCaptionButtons="False" />
+    </WindowChrome.WindowChrome>
+    <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="1">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="48" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- Dark header in the shared Racing Hub style (was the white system title bar).
+             Chrome = Torque/Confirm family (E12.1-fix2 proven): the previous
+             WindowStyle=None/CaptionHeight=0 variant left a white DWM strip
+             above this header on a real window. -->
+        <Border Grid.Row="0" Background="{StaticResource PanelBrush}"
+                BorderBrush="{StaticResource GridBrush}" BorderThickness="0,0,0,1">
+            <Grid>
+                <TextBlock x:Name="TitleText" Margin="20,0,60,0" VerticalAlignment="Center"
+                           FontSize="18" FontWeight="Bold" Foreground="{StaticResource TextBrush}" />
+                <Button Style="{StaticResource CaptionButton}" HorizontalAlignment="Right" AutomationProperties.Name="Close"
+                        Click="Close_Click">
+                    <Canvas Width="12" Height="12">
+                        <Line X1="0" Y1="0" X2="12" Y2="12" Stroke="{StaticResource SecondaryTextBrush}" StrokeThickness="1.5" />
+                        <Line X1="12" Y1="0" X2="0" Y2="12" Stroke="{StaticResource SecondaryTextBrush}" StrokeThickness="1.5" />
+                    </Canvas>
+                </Button>
+            </Grid>
+        </Border>
+
+        <Border Grid.Row="1" Margin="20,16,20,0" Background="{StaticResource PanelBrush}" CornerRadius="4"
+                BorderBrush="{StaticResource GridBrush}" BorderThickness="1" Padding="20">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <ScrollViewer.Resources>
+                    <Style TargetType="ScrollBar" BasedOn="{StaticResource DarkScrollBar}" />
+                </ScrollViewer.Resources>
+                <TextBlock x:Name="BodyText" Style="{StaticResource BodyText}" FontSize="16" TextWrapping="Wrap" />
+            </ScrollViewer>
+        </Border>
+
+        <Button Grid.Row="2" x:Name="CloseButton" Style="{StaticResource FooterSaveButton}"
+                HorizontalAlignment="Right" Margin="20,16,20,20" Click="Close_Click" />
+    </Grid>
+    </Border>
+</Window>

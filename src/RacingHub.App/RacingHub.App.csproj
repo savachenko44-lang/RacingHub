@@ -1,0 +1,45 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\FFBeast.Core\FFBeast.Core.csproj" />
+    <ProjectReference Include="..\FFBeast.HidSharpTransport\FFBeast.HidSharpTransport.csproj" />
+    <ProjectReference Include="..\RacingPedals.Core\RacingPedals.Core.csproj" />
+    <ProjectReference Include="..\RacingPedals.SerialTransport\RacingPedals.SerialTransport.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="RacingHub.ico" />
+  </ItemGroup>
+
+  <!-- E12.2/Q5: only the separate visual-acceptance test build passes
+       -p:FakeUpdateVersion=<ver>; normal builds carry no such metadata and
+       the update check always uses the real GitHub endpoint. -->
+  <ItemGroup Condition="'$(FakeUpdateVersion)' != ''">
+    <AssemblyMetadata Include="FakeUpdateVersion" Value="$(FakeUpdateVersion)" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <ApplicationIcon>RacingHub.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AssemblyName>RacingHub</AssemblyName>
+    <!-- SemVer single source (fix6-fix3): E12 = 0.3.0 first public release (E11 was 0.3.0-beta.1);
+         see AppVersion.cs, DESIGN_SPEC "Версионирование". Assembly/File footers
+         derive from this via InformationalVersion (footer + About + future
+         update checks). app.manifest numeric quad stays 0.3.0.0 (prerelease stripped). -->
+    <Version>0.3.0</Version>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <RootNamespace>RacingHub.App</RootNamespace>
+    <Product>Racing Hub</Product>
+    <Title>Racing Hub</Title>
+  </PropertyGroup>
+
+</Project>

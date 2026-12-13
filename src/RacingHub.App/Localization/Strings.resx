@@ -1,0 +1,422 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <xsd:schema xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns="http://www.w3.org/2001/XMLSchema" elementFormDefault="qualified" />
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="Menu_BaseSection" xml:space="preserve"><value>РУЛЕВАЯ БАЗА</value></data>
+  <data name="Nav_Main" xml:space="preserve"><value>Основные настройки</value></data>
+  <data name="Nav_Effects" xml:space="preserve"><value>Эффекты FFB</value></data>
+  <data name="Nav_Engineering" xml:space="preserve"><value>Инженерные настройки</value></data>
+  <data name="Nav_Periphery" xml:space="preserve"><value>Периферия</value></data>
+  <data name="Nav_Presets" xml:space="preserve"><value>Пресеты</value></data>
+  <data name="Nav_Pedals" xml:space="preserve"><value>Педали</value></data>
+  <data name="Nav_Diagnostics" xml:space="preserve"><value>Диагностика</value></data>
+  <data name="Nav_About" xml:space="preserve"><value>О программе</value></data>
+  <data name="Header_Pedals" xml:space="preserve"><value>Педали</value></data>
+  <data name="Shell_Placeholder" xml:space="preserve"><value>Каркас интерфейса (E8.1)</value></data>
+  <data name="Footer_DeviceDisconnected" xml:space="preserve"><value>Устройство не подключено</value></data>
+  <data name="Footer_SaveButton" xml:space="preserve"><value>Сохранить + перезапуск</value></data>
+  <data name="Footer_Saving" xml:space="preserve"><value>Сохранение…</value></data>
+  <data name="Footer_Saved" xml:space="preserve"><value>Сохранено</value></data>
+  <data name="Footer_SaveFailed" xml:space="preserve"><value>Не удалось применить значение</value></data>
+  <data name="Footer_CalSpeedNotApplied" xml:space="preserve"><value>Контроллер не применил значение</value></data>
+  <data name="Footer_DeferredPending" xml:space="preserve"><value>Применится после сохранения и перезапуска</value></data>
+  <data name="Footer_UnsavedChanges" xml:space="preserve"><value>Есть несохранённые изменения</value></data>
+  <data name="Page_Periph_Z0Reset" xml:space="preserve"><value>Сброс центра (Z0)</value></data>
+  <data name="Page_Periph_Z0Note" xml:space="preserve"><value>Требуется перезагрузка после сохранения</value></data>
+  <data name="Confirm_D06Title" xml:space="preserve"><value>Подтверждение изменения</value></data>
+  <data name="Confirm_EngTitle" xml:space="preserve"><value>Изменение инженерных настроек</value></data>
+  <data name="Confirm_EngMessage" xml:space="preserve"><value>Неправильные настройки энкодера, количества пар полюсов или тормозного резистора могут привести к неконтролируемому движению руля или повреждению оборудования.</value></data>
+  <data name="Confirm_EngMessage2" xml:space="preserve"><value>Повторное предупреждение в рамках текущего подключения не отображается</value></data>
+  <data name="Common_Continue" xml:space="preserve"><value>Продолжить</value></data>
+  <data name="Confirm_D06Message" xml:space="preserve"><value>Изменить {0}: {1} → {2}?</value></data>
+  <data name="Diag_MsgWriteApplied" xml:space="preserve"><value>{0}: {1} → {2} применено</value></data>
+  <data name="Diag_MsgWriteNotApplied" xml:space="preserve"><value>{0}: запрошено {2}, контроллер не применил (факт. {1})</value></data>
+  <data name="Diag_MsgWriteRejected" xml:space="preserve"><value>{0}: запрошено {2} (было {1}), отклонено: {3}</value></data>
+  <data name="Diag_MsgSaveSent" xml:space="preserve"><value>Сохранение отправлено в базу</value></data>
+  <data name="Diag_MsgSaveFailed" xml:space="preserve"><value>Сохранение не выполнено ({0}): {1}</value></data>
+  <data name="Diag_MsgDeferredPending" xml:space="preserve"><value>{0}: {1} → {2} отложено до сохранения</value></data>
+  <data name="Diag_MsgDeferredCancelled" xml:space="preserve"><value>{0}: {1} → {2} отменено до сохранения</value></data>
+  <data name="Diag_MsgCenterSent" xml:space="preserve"><value>Команда сброса центра отправлена</value></data>
+  <data name="Diag_MsgRebootSent" xml:space="preserve"><value>Команда перезагрузки отправлена</value></data>
+  <data name="Diag_MsgCommandFailed" xml:space="preserve"><value>{0}: не выполнено ({1})</value></data>
+  <data name="Dialog_RebootMessage" xml:space="preserve"><value>Перезагрузить базу? Несохранённые значения RAM будут потеряны.</value></data>
+  <data name="Dialog_RebootUnsavedMessage" xml:space="preserve"><value>Есть несохранённые изменения. Перезагрузка без сохранения потеряет их. Продолжить?</value></data>
+  <data name="Caption_Minimize" xml:space="preserve"><value>Свернуть</value></data>
+  <data name="Caption_Maximize" xml:space="preserve"><value>Развернуть</value></data>
+  <data name="Caption_Restore" xml:space="preserve"><value>Восстановить</value></data>
+  <data name="Caption_Close" xml:space="preserve"><value>Закрыть</value></data>
+  <data name="Page_Main_Wheel" xml:space="preserve"><value>Руль</value></data>
+  <data name="Page_Main_Center" xml:space="preserve"><value>Center</value></data>
+  <data name="Page_Main_TotalFfb" xml:space="preserve"><value>Общая сила FFB (%)</value></data>
+  <data name="Page_Main_PowerLimit" xml:space="preserve"><value>Power Limit (%)</value></data>
+  <data name="Page_Main_MotionRange" xml:space="preserve"><value>Угол поворота</value></data>
+  <data name="Page_Main_PresetLabel" xml:space="preserve"><value>Пресет</value></data>
+  <data name="Page_Main_Ffb" xml:space="preserve"><value>FFB</value></data>
+  <data name="Unit_Nm" xml:space="preserve"><value>Н·м</value></data>
+  <data name="Footer_LicensePro" xml:space="preserve"><value>PRO</value></data>
+  <data name="Footer_LicenseLight" xml:space="preserve"><value>Light</value></data>
+  <data name="Dialog_Torque_Title" xml:space="preserve"><value>Настройка расчёта момента</value></data>
+  <data name="Dialog_Torque_Label" xml:space="preserve"><value>Максимальный момент двигателя</value></data>
+  <data name="Dialog_Torque_Hint" xml:space="preserve"><value>Укажите предполагаемый максимальный момент вашего двигателя при Power Limit 100%. Значение используется только для расчёта отображаемого момента и не влияет на работу рулевой базы.</value></data>
+  <data name="Dialog_Torque_Invalid" xml:space="preserve"><value>Недопустимое значение</value></data>
+  <data name="Common_Cancel" xml:space="preserve"><value>Отмена</value></data>
+  <data name="Common_Apply" xml:space="preserve"><value>Применить</value></data>
+  <data name="Page_Effects_Main" xml:space="preserve"><value>Основные эффекты</value></data>
+  <data name="Page_Effects_SoftStop" xml:space="preserve"><value>Мягкий упор</value></data>
+  <data name="Page_Effects_DirectX" xml:space="preserve"><value>DirectX FFB</value></data>
+  <data name="Page_Effects_MotionRange" xml:space="preserve"><value>Угол поворота (°)</value></data>
+  <data name="Page_Effects_IntegratedSpring" xml:space="preserve"><value>Встроенная пружина (%)</value></data>
+  <data name="Page_Effects_StaticDampening" xml:space="preserve"><value>Статическое демпфирование (%)</value></data>
+  <data name="Page_Effects_DynamicDampening" xml:space="preserve"><value>Динамическое демпфирование (%)</value></data>
+  <data name="Page_Effects_SoftStopRange" xml:space="preserve"><value>Диапазон мягкого упора (°)</value></data>
+  <data name="Page_Effects_SoftStopStrength" xml:space="preserve"><value>Сила мягкого упора (%)</value></data>
+  <data name="Page_Effects_SoftStopDampening" xml:space="preserve"><value>Демпфирование упора (%)</value></data>
+  <data name="Page_Effects_DxSpring" xml:space="preserve"><value>Spring Force Strength (%)</value></data>
+  <data name="Page_Effects_DxConstant" xml:space="preserve"><value>Constant Force Strength (%)</value></data>
+  <data name="Page_Effects_DxPeriodic" xml:space="preserve"><value>Periodic Force Strength (%)</value></data>
+  <data name="Page_Effects_InvertConstant" xml:space="preserve"><value>Invert Constant Force</value></data>
+  <data name="Page_Eng_Motor" xml:space="preserve"><value>Двигатель</value></data>
+  <data name="Page_Eng_Encoder" xml:space="preserve"><value>Энкодер и направление</value></data>
+  <data name="Page_Eng_Calibration" xml:space="preserve"><value>Калибровка</value></data>
+  <data name="Page_Eng_Controller" xml:space="preserve"><value>Контроллер</value></data>
+  <data name="Page_Eng_BrakingLimit" xml:space="preserve"><value>Braking Limit (%)</value></data>
+  <data name="Page_Eng_PolePairs" xml:space="preserve"><value>Количество пар полюсов</value></data>
+  <data name="Page_Eng_EnableForces" xml:space="preserve"><value>Enable Forces</value></data>
+  <data name="Page_Eng_EnableForcesNote" xml:space="preserve"><value>Требуется перезагрузка контроллера</value></data>
+  <data name="Page_Eng_EncoderCpr" xml:space="preserve"><value>Encoder CPR (имп/об)</value></data>
+  <data name="Page_Eng_InvertJoystick" xml:space="preserve"><value>Invert Joystick Output</value></data>
+  <data name="Page_Eng_InvertForce" xml:space="preserve"><value>Invert Force Output</value></data>
+  <data name="Page_Eng_PGain" xml:space="preserve"><value>P-Gain</value></data>
+  <data name="Page_Eng_IGain" xml:space="preserve"><value>I-Gain</value></data>
+  <data name="Page_Eng_PositionSmoothing" xml:space="preserve"><value>Position Smoothing (%)</value></data>
+  <data name="Page_Eng_SpeedBuffer" xml:space="preserve"><value>Speed Sample Buffer Size</value></data>
+  <data name="Page_Eng_DebugForces" xml:space="preserve"><value>Debug Forces</value></data>
+  <data name="Page_Eng_CalibrationMagnitude" xml:space="preserve"><value>Сила калибровки (%)</value></data>
+  <data name="Page_Eng_CalibrationSpeed" xml:space="preserve"><value>Скорость калибровки (%)</value></data>
+  <data name="Page_Periph_TabGpio" xml:space="preserve"><value>GPIO</value></data>
+  <data name="Page_Periph_TabSpi" xml:space="preserve"><value>SPI</value></data>
+  <data name="Page_Periph_TabButtons" xml:space="preserve"><value>Button Modes</value></data>
+  <data name="Page_Periph_TabAxes" xml:space="preserve"><value>Analog Axes</value></data>
+  <data name="Page_Periph_Gpio14" xml:space="preserve"><value>GPIO 1–4</value></data>
+  <data name="Page_Periph_Gpio58" xml:space="preserve"><value>GPIO 5–8</value></data>
+  <data name="Page_Periph_Encoder" xml:space="preserve"><value>Encoder</value></data>
+  <data name="Page_Periph_SpiExtension" xml:space="preserve"><value>SPI Extension</value></data>
+  <data name="Page_Periph_SpiSettings" xml:space="preserve"><value>SPI Settings</value></data>
+  <data name="Page_Periph_ExtensionMode" xml:space="preserve"><value>Extension mode</value></data>
+  <data name="Page_Periph_SpiMode" xml:space="preserve"><value>SPI mode</value></data>
+  <data name="Page_Periph_SpiLatchMode" xml:space="preserve"><value>Latch mode</value></data>
+  <data name="Page_Periph_SpiLatchDelay" xml:space="preserve"><value>Latch delay (мкс)</value></data>
+  <data name="Page_Periph_SpiClkLength" xml:space="preserve"><value>SCK pulse length (мкс)</value></data>
+  <data name="Page_Periph_Buttons18" xml:space="preserve"><value>Кнопки GPIO 1–8</value></data>
+  <data name="Page_Periph_Buttons916" xml:space="preserve"><value>Регистр сдвига 1 (9–16)</value></data>
+  <data name="Page_Periph_Buttons1724" xml:space="preserve"><value>Регистр сдвига 2 (17–24)</value></data>
+  <data name="Page_Periph_Buttons2532" xml:space="preserve"><value>Регистр сдвига 3 (25–32)</value></data>
+  <data name="Page_Periph_LowerDeadZone" xml:space="preserve"><value>Lower dead zone (отсч.)</value></data>
+  <data name="Page_Periph_UpperDeadZone" xml:space="preserve"><value>Upper dead zone (отсч.)</value></data>
+  <data name="Page_Periph_SmoothingPct" xml:space="preserve"><value>Smoothing (%)</value></data>
+  <data name="Page_Periph_ButtonLowPct" xml:space="preserve"><value>Button low (%)</value></data>
+  <data name="Page_Periph_ButtonHighPct" xml:space="preserve"><value>Button high (%)</value></data>
+  <data name="Page_Periph_Invert" xml:space="preserve"><value>Invert</value></data>
+  <data name="Common_On" xml:space="preserve"><value>Вкл</value></data>
+  <data name="Common_Off" xml:space="preserve"><value>Выкл</value></data>
+  <data name="Footer_Reboot" xml:space="preserve"><value>Перезагрузка</value></data>
+  <data name="Common_Close" xml:space="preserve"><value>Закрыть</value></data>
+  <data name="Page_Eng_ServiceSection" xml:space="preserve"><value>Сервисные операции</value></data>
+  <data name="Page_Eng_DfuButton" xml:space="preserve"><value>Перейти в режим DFU</value></data>
+  <data name="Dialog_Dfu_Confirm" xml:space="preserve"><value>Перейти в DFU</value></data>
+  <data name="Page_Eng_DfuConfirmMessage" xml:space="preserve"><value>Контроллер перейдёт в режим DFU (загрузчик STM32) и исчезнет из приложения. Прошивка не изменяется. Для возврата полностью отключите питание (24 В и USB) и включите снова. Продолжить?</value></data>
+  <data name="Diag_MsgDfuSent" xml:space="preserve"><value>Команда DFU отправлена: контроллер перешёл в загрузчик</value></data>
+  <data name="Diag_MsgDfuFailed" xml:space="preserve"><value>Не удалось отправить команду DFU</value></data>
+  <data name="Page_Diag_DeviceInfo" xml:space="preserve"><value>Информация об устройстве</value></data>
+  <data name="Page_Diag_ConnectionState" xml:space="preserve"><value>Состояние соединения</value></data>
+  <data name="Page_Diag_Journal" xml:space="preserve"><value>Журнал событий</value></data>
+  <data name="Page_Diag_Device" xml:space="preserve"><value>Устройство</value></data>
+  <data name="Page_Diag_License" xml:space="preserve"><value>Лицензия</value></data>
+  <data name="Page_Diag_Firmware" xml:space="preserve"><value>Прошивка</value></data>
+  <data name="Page_Diag_Compat" xml:space="preserve"><value>Совместимость</value></data>
+  <data name="Page_Diag_UsbConnection" xml:space="preserve"><value>USB-соединение</value></data>
+  <data name="Page_Diag_TelemetryRate" xml:space="preserve"><value>Частота телеметрии</value></data>
+  <data name="Page_Diag_Packets" xml:space="preserve"><value>Получено пакетов</value></data>
+  <data name="Page_Diag_ReadErrors" xml:space="preserve"><value>Ошибки чтения</value></data>
+  <data name="Page_Diag_Disconnects" xml:space="preserve"><value>Разрывы соединения</value></data>
+  <data name="Page_Diag_Connected" xml:space="preserve"><value>Подключено</value></data>
+  <data name="Page_Diag_Disconnected" xml:space="preserve"><value>Не подключено</value></data>
+  <data name="Page_Diag_CompatConfirmed" xml:space="preserve"><value>Подтверждена</value></data>
+  <data name="Page_Diag_CompatUnknown" xml:space="preserve"><value>Не подтверждена</value></data>
+  <data name="Page_Diag_Hz" xml:space="preserve"><value>Гц</value></data>
+  <data name="Page_Diag_FilterAll" xml:space="preserve"><value>Все</value></data>
+  <data name="Page_Diag_Clear" xml:space="preserve"><value>Очистить журнал</value></data>
+  <data name="Page_Diag_Copy" xml:space="preserve"><value>Копировать</value></data>
+  <data name="Page_Diag_ReportProblem" xml:space="preserve"><value>Сообщить о проблеме</value></data>
+  <data name="Diag_MsgAppStarted" xml:space="preserve"><value>Racing Hub запущен</value></data>
+  <data name="Diag_MsgDeviceDetected" xml:space="preserve"><value>Обнаружено устройство FFBeast Wheel</value></data>
+  <data name="Diag_MsgUsbConnected" xml:space="preserve"><value>USB-соединение установлено</value></data>
+  <data name="Diag_MsgSettingsRead" xml:space="preserve"><value>Настройки контроллера прочитаны</value></data>
+  <data name="Diag_MsgTelemetryStarted" xml:space="preserve"><value>Получение телеметрии запущено</value></data>
+  <data name="Diag_MsgDisconnected" xml:space="preserve"><value>Устройство отключено</value></data>
+  <data name="Diag_MsgExpectedDisconnect" xml:space="preserve"><value>Штатное отключение после команды {0}</value></data>
+  <data name="Diag_MsgExpectedReconnectTimeout" xml:space="preserve"><value>Контроллер не вернулся после перезапуска ({0})</value></data>
+  <data name="Diag_MsgParseErrors" xml:space="preserve"><value>Ошибки разбора телеметрии</value></data>
+  <data name="About_GitHub" xml:space="preserve"><value>GitHub</value></data>
+  <data name="About_Support" xml:space="preserve"><value>Поддержать разработку</value></data>
+  <data name="About_SupportText" xml:space="preserve"><value>Racing Hub — бесплатное приложение с открытым исходным кодом.
+
+Если приложение оказалось полезным, вы можете добровольно поддержать его разработку. Все функции доступны бесплатно.</value></data>
+  <data name="About_SupportThanks" xml:space="preserve"><value>Спасибо за поддержку!</value></data>
+  <data name="About_SupportOpenFailed" xml:space="preserve"><value>Не удалось открыть ссылку. Попробуйте позже.</value></data>
+  <data name="Menu_UpdateAvailable" xml:space="preserve"><value>Доступна версия {0}</value></data>
+  <data name="Update_DialogTitle" xml:space="preserve"><value>Доступна новая версия</value></data>
+  <data name="Update_CurrentVersion" xml:space="preserve"><value>Текущая версия: {0}</value></data>
+  <data name="Update_LatestVersion" xml:space="preserve"><value>Новая версия: {0}</value></data>
+  <data name="Update_OpenRelease" xml:space="preserve"><value>Открыть страницу релиза</value></data>
+  <data name="Update_OpenFailed" xml:space="preserve"><value>Не удалось открыть ссылку. Попробуйте позже.</value></data>
+  <data name="About_CheckUpdates" xml:space="preserve"><value>Проверить обновления</value></data>
+  <data name="About_UpdateChecking" xml:space="preserve"><value>Проверка обновлений…</value></data>
+  <data name="About_UpdateNotConfigured" xml:space="preserve"><value>Источник обновлений не настроен</value></data>
+  <data name="About_UpdateUpToDate" xml:space="preserve"><value>Установлена актуальная версия</value></data>
+  <data name="About_UpdateAvailable" xml:space="preserve"><value>Доступна новая версия</value></data>
+  <data name="About_UpdateFailed" xml:space="preserve"><value>Не удалось проверить обновления</value></data>
+  <data name="About_FreeText" xml:space="preserve"><value>Бесплатное приложение с открытым исходным кодом</value></data>
+  <data name="About_MitLink" xml:space="preserve"><value>Лицензия MIT</value></data>
+  <data name="About_ThirdPartyLink" xml:space="preserve"><value>Сторонние библиотеки</value></data>
+  <data name="About_IndependentText" xml:space="preserve"><value>Независимый проект. Не является официальным приложением FFBeast.</value></data>
+  <data name="About_MitTitle" xml:space="preserve"><value>Лицензия MIT</value></data>
+  <data name="About_ThirdPartyTitle" xml:space="preserve"><value>Сторонние библиотеки</value></data>
+  <data name="About_MitText" xml:space="preserve"><value>Данная лицензия разрешает бесплатно использовать, копировать, изменять и распространять это программное обеспечение и соответствующую документацию при соблюдении следующих условий:
+
+1. При копировании или существенном использовании данного программного обеспечения необходимо сохранять уведомление об авторских правах, изложенное выше, и настоящие условия.
+
+2. ПРОГРАММНОЕ ОБЕСПЕЧЕНИЕ ПРЕДОСТАВЛЯЕТСЯ «КАК ЕСТЬ», БЕЗ КАКИХ-ЛИБО ГАРАНТИЙ, ЯВНЫХ ИЛИ ПОДРАЗУМЕВАЕМЫХ, ВКЛЮЧАЯ, ПОМИМО ПРОЧЕГО, ГАРАНТИИ ТОВАРНОЙ ПРИГОДНОСТИ, СООТВЕТСТВИЯ КОНКРЕТНОЙ ЦЕЛИ И ОТСУТСТВИЯ НАРУШЕНИЙ. НИ В КОЕМ СЛУЧАЕ АВТОРЫ НЕ НЕСУТ ОТВЕТСТВЕННОСТИ ЗА КАКИЕ-ЛИБО ПРЕТЕНЗИИ, УБЫТКИ ИЛИ ИНУЮ ОТВЕТСТВЕННОСТЬ, БУДЬ ТО В РЕЗУЛЬТАТЕ ДОГОВОРА, ПРАВОНАРУШЕНИЯ ИЛИ ИНЫМ ОБРАЗОМ, ВОЗНИКШИЕ В СВЯЗИ С ПРОГРАММНЫМ ОБЕСПЕЧЕНИЕМ ИЛИ ЕГО ИСПОЛЬЗОВАНИЕМ.
+
+Полный официальный текст лицензии MIT (на английском языке) приведён в файле LICENSE в репозитории проекта.</value></data>
+  <data name="About_ThirdPartyText" xml:space="preserve"><value>Программное обеспечение Racing Hub использует следующие сторонние компоненты (распространяются в составе приложения, тексты лицензий доступны локально в установщике/репозитории):
+
+• HidSharp 2.6.4 — библиотека доступа к HID-устройствам. Лицензия Apache License 2.0.
+• System.IO.Ports 10.0.0 и System.Management 10.0.0 — доступ к COM-портам и обнаружение устройства педалей (Racing Pedals). Лицензия MIT (Microsoft).
+• CommunityToolkit.Mvvm — MVVM-инфраструктура. Лицензия MIT.
+• Microsoft .NET 10 Runtime — среда выполнения. Лицензия MIT; уведомления третьих сторон — файл THIRD-PARTY-NOTICES в составе runtime.
+
+Тестовые библиотеки (xUnit v3) используются только для разработки и в приложение не входят.
+
+Racing Hub — независимый проект и не является официальным приложением FFBeast.</value></data>
+<data name="Page_Presets_My" xml:space="preserve"><value>Мои пресеты</value></data>
+<data name="Page_Presets_Create" xml:space="preserve"><value>+ Создать пресет</value></data>
+<data name="Page_Presets_Import" xml:space="preserve"><value>Импорт</value></data>
+<data name="Page_Presets_Export" xml:space="preserve"><value>Экспорт</value></data>
+<data name="Page_Presets_None" xml:space="preserve"><value>Пресет не выбран</value></data>
+<data name="Page_Presets_Compare" xml:space="preserve"><value>Сравнение настроек</value></data>
+<data name="Page_Presets_Parameter" xml:space="preserve"><value>ПАРАМЕТР</value></data>
+<data name="Page_Presets_Base" xml:space="preserve"><value>БАЗА</value></data>
+<data name="Page_Presets_Preset" xml:space="preserve"><value>ПРЕСЕТ</value></data>
+<data name="Page_Presets_Differing" xml:space="preserve"><value>Несовпадающих параметров: {0}</value></data>
+<data name="Page_Presets_MotionClamped" xml:space="preserve"><value>Угол ограничен максимумом текущей лицензии</value></data>
+<data name="Page_Presets_Blocked" xml:space="preserve"><value>Применение заблокировано для параметров: {0}</value></data>
+<data name="Page_Presets_Rename" xml:space="preserve"><value>Переименовать</value></data>
+<data name="Page_Presets_Duplicate" xml:space="preserve"><value>Дублировать</value></data>
+<data name="Page_Presets_Delete" xml:space="preserve"><value>Удалить</value></data>
+<data name="Page_Presets_Update" xml:space="preserve"><value>Обновить пресет</value></data>
+<data name="Page_Presets_Apply" xml:space="preserve"><value>Применить пресет</value></data>
+<data name="Page_Presets_CopySuffix" xml:space="preserve"><value>копия</value></data>
+<data name="Page_Presets_StoreLoadFailed" xml:space="preserve"><value>Не удалось загрузить библиотеку пресетов. Файл не изменён; исправьте его вручную.</value></data>
+<data name="Page_Presets_CaptureFailed" xml:space="preserve"><value>Не удалось создать пресет из текущих настроек.</value></data>
+<data name="Page_Presets_CaptureFailedField" xml:space="preserve"><value>Не удалось захватить параметр «{0}»: значение недоступно или недопустимо.</value></data>
+<data name="Page_Presets_Error_SaveFailed" xml:space="preserve"><value>Не удалось сохранить библиотеку пресетов.</value></data>
+<data name="Page_Presets_Error_FlushFailed" xml:space="preserve"><value>Не удалось применить ожидающие изменения перед захватом пресета.</value></data>
+<data name="Page_Presets_Error_FileTooLarge" xml:space="preserve"><value>Файл слишком большой (более 1 MiB).</value></data>
+<data name="Page_Presets_Error_FileInvalid" xml:space="preserve"><value>Недопустимый файл пресета.</value></data>
+<data name="Page_Presets_Error_FileIo" xml:space="preserve"><value>Не удалось прочитать файл.</value></data>
+<data name="Page_Presets_Error_ExportFailed" xml:space="preserve"><value>Не удалось экспортировать пресет.</value></data>
+<data name="Page_Presets_ImportCancelled" xml:space="preserve"><value>Импорт отменён.</value></data>
+<data name="Dialog_Preset_NameLabel" xml:space="preserve"><value>Название пресета</value></data>
+<data name="Dialog_Preset_NameInvalid" xml:space="preserve"><value>Введите допустимое имя, которого ещё нет в библиотеке.</value></data>
+<data name="Dialog_Preset_FileFilter" xml:space="preserve"><value>Файлы пресетов JSON (*.json)|*.json|Все файлы (*.*)|*.*</value></data>
+<data name="Dialog_PresetCreate_Title" xml:space="preserve"><value>Создание пресета</value></data>
+<data name="Dialog_PresetCreate_Hint" xml:space="preserve"><value>В пресет будут сохранены текущие подтверждённые настройки FFB, угол поворота и Power Limit.</value></data>
+<data name="Dialog_PresetCreate_Confirm" xml:space="preserve"><value>Создать</value></data>
+<data name="Dialog_PresetUpdate_Title" xml:space="preserve"><value>Обновление пресета</value></data>
+<data name="Dialog_PresetUpdate_Message" xml:space="preserve"><value>Заменить настройки пресета «{0}» текущими настройками базы? Название пресета останется прежним.</value></data>
+<data name="Dialog_PresetUpdate_Confirm" xml:space="preserve"><value>Обновить</value></data>
+<data name="Dialog_PresetRename_Title" xml:space="preserve"><value>Переименование пресета</value></data>
+<data name="Dialog_PresetRename_Confirm" xml:space="preserve"><value>Переименовать</value></data>
+<data name="Dialog_PresetDuplicate_Title" xml:space="preserve"><value>Дублирование пресета</value></data>
+<data name="Dialog_PresetDuplicate_Confirm" xml:space="preserve"><value>Создать копию</value></data>
+<data name="Dialog_PresetDelete_Title" xml:space="preserve"><value>Удаление пресета</value></data>
+<data name="Dialog_PresetDelete_Message" xml:space="preserve"><value>Удалить сохранённый пресет «{0}»? Текущие настройки рулевой базы не изменятся. Удаление невозможно отменить.</value></data>
+<data name="Dialog_PresetDelete_Confirm" xml:space="preserve"><value>Удалить</value></data>
+<data name="Dialog_PresetImport_Title" xml:space="preserve"><value>Импорт пресета</value></data>
+<data name="Dialog_PresetImport_Hint" xml:space="preserve"><value>Пресет с таким именем уже есть в библиотеке. Укажите другое имя для импортируемого пресета.</value></data>
+<data name="Dialog_PresetImport_Confirm" xml:space="preserve"><value>Импортировать</value></data>
+<data name="Diag_MsgPresetCreated" xml:space="preserve"><value>Создан пресет «{0}»</value></data>
+<data name="Diag_MsgPresetUpdated" xml:space="preserve"><value>Пресет «{0}» обновлён</value></data>
+<data name="Diag_MsgPresetRenamed" xml:space="preserve"><value>Пресет «{0}» переименован в «{1}»</value></data>
+<data name="Diag_MsgPresetDuplicated" xml:space="preserve"><value>Создана копия пресета «{0}»</value></data>
+<data name="Diag_MsgPresetDeleted" xml:space="preserve"><value>Пресет «{0}» удалён</value></data>
+<data name="Diag_MsgPresetImported" xml:space="preserve"><value>Импортирован пресет «{0}»</value></data>
+<data name="Diag_MsgPresetExported" xml:space="preserve"><value>Пресет «{0}» экспортирован</value></data>
+<data name="Diag_MsgPresetCaptureFailed" xml:space="preserve"><value>Не удалось захватить пресет: параметр {0}</value></data>
+<data name="Diag_MsgPresetCaptureFailedGeneric" xml:space="preserve"><value>Не удалось захватить параметры пресета</value></data>
+<data name="Diag_MsgPresetSaveFailed" xml:space="preserve"><value>Не удалось сохранить библиотеку пресетов</value></data>
+<data name="Diag_MsgPresetStoreLoadFailed" xml:space="preserve"><value>Не удалось загрузить библиотеку пресетов</value></data>
+<data name="Diag_MsgPresetImportFailed" xml:space="preserve"><value>Не удалось импортировать пресет</value></data>
+<data name="Diag_MsgPresetImportTooLarge" xml:space="preserve"><value>Файл пресета слишком большой</value></data>
+<data name="Diag_MsgPresetExportFailed" xml:space="preserve"><value>Не удалось экспортировать пресет</value></data>
+<data name="Page_Presets_Custom" xml:space="preserve"><value>Пользовательские настройки</value></data>
+<data name="Page_Presets_AlreadyMatches" xml:space="preserve"><value>Пресет уже соответствует настройкам базы.</value></data>
+<data name="Page_Presets_ApplyPartial" xml:space="preserve"><value>Применено частично: {0} из {1}. Остальные параметры не изменены.</value></data>
+<data name="Page_Presets_ApplyFailed" xml:space="preserve"><value>Не удалось применить пресет.</value></data>
+<data name="Dialog_PresetApply_Title" xml:space="preserve"><value>Применение пресета</value></data>
+<data name="Dialog_PresetApply_Message" xml:space="preserve"><value>Применить настройки пресета «{0}»?</value></data>
+<data name="Dialog_PresetApply_MotionClamped" xml:space="preserve"><value>Угол поворота будет ограничен максимумом текущей лицензии: {0}°.</value></data>
+<data name="Dialog_PresetApply_Skipped" xml:space="preserve"><value>Недоступные на текущей лицензии параметры будут пропущены: {0}.</value></data>
+<data name="Dialog_PresetApply_Confirm" xml:space="preserve"><value>Применить</value></data>
+<data name="Diag_MsgPresetApplied" xml:space="preserve"><value>Пресет «{0}» применён</value></data>
+<data name="Diag_MsgPresetPartial" xml:space="preserve"><value>Пресет «{0}» применён частично: {1} из {2}</value></data>
+<data name="Diag_MsgPresetApplyFailed" xml:space="preserve"><value>Не удалось применить пресет «{0}»: {1}</value></data>
+<data name="Diag_MsgPresetPreflightDenied" xml:space="preserve"><value>Применение пресета заблокировано префлайтом: {0}</value></data>
+<data name="Diag_MsgPresetAlreadyMatches" xml:space="preserve"><value>Пресет уже соответствует настройкам базы</value></data>
+<data name="Diag_MsgPresetFieldSkipped" xml:space="preserve"><value>Пресет: параметр {0} пропущен ({1})</value></data>
+<data name="Diag_MsgPresetMotionClamped" xml:space="preserve"><value>Пресет: угол MotionRange ограничен: {0} -&gt; {1}</value></data>
+<data name="Diag_MsgPresetFlushFailed" xml:space="preserve"><value>Не удалось применить ожидающие изменения перед пресетом</value></data>
+<data name="Footer_PresetApplyFailed" xml:space="preserve"><value>Ошибка применения пресета</value></data>
+<data name="Page_Presets_Active" xml:space="preserve"><value>Активный</value></data>
+<data name="Page_Pedals_Brake" xml:space="preserve"><value>ТОРМОЗ</value></data>
+<data name="Page_Pedals_Gas" xml:space="preserve"><value>ГАЗ</value></data>
+<data name="Page_Pedals_Calibration" xml:space="preserve"><value>Калибровка</value></data>
+<data name="Page_Pedals_Zero" xml:space="preserve"><value>Ноль</value></data>
+<data name="Page_Pedals_Max" xml:space="preserve"><value>Максимум</value></data>
+<data name="Page_Pedals_DeadZone" xml:space="preserve"><value>Мёртвая зона</value></data>
+<data name="Page_Pedals_Settings" xml:space="preserve"><value>⚙ Настройки</value></data>
+<data name="Page_Pedals_CurveLinear" xml:space="preserve"><value>Линейная</value></data>
+<data name="Page_Pedals_CurveCustom" xml:space="preserve"><value>Пользовательская</value></data>
+<data name="Page_Pedals_CurveTrail" xml:space="preserve"><value>Trail</value></data>
+<data name="Page_Pedals_CurveProgressive" xml:space="preserve"><value>Progressive</value></data>
+<data name="Page_Pedals_CurveThreshold" xml:space="preserve"><value>Threshold</value></data>
+<data name="Page_Pedals_CurvePartial" xml:space="preserve"><value>Partial</value></data>
+<data name="Page_Pedals_CurveSmooth" xml:space="preserve"><value>Smooth</value></data>
+<data name="Page_Pedals_CurveLinearFull" xml:space="preserve"><value>Линейная</value></data>
+<data name="Page_Pedals_CurveTrailFull" xml:space="preserve"><value>Trail Braking</value></data>
+<data name="Page_Pedals_CurveProgressiveFull" xml:space="preserve"><value>Progressive</value></data>
+<data name="Page_Pedals_CurveThresholdFull" xml:space="preserve"><value>Threshold</value></data>
+<data name="Page_Pedals_CurveSmoothFull" xml:space="preserve"><value>Smooth Throttle</value></data>
+<data name="Page_Pedals_CurvePartialFull" xml:space="preserve"><value>Partial Throttle</value></data>
+<data name="Page_Pedals_CurveProgressiveGasFull" xml:space="preserve"><value>Progressive Gas</value></data>
+<data name="Page_Pedals_CurveCustomFull" xml:space="preserve"><value>Пользовательская (9 точек)</value></data>
+<data name="Page_Pedals_NewPreset" xml:space="preserve"><value>Новый пресет</value></data>
+<data name="Page_Pedals_SavePreset" xml:space="preserve"><value>Сохранить</value></data>
+<data name="Page_Pedals_DeletePreset" xml:space="preserve"><value>Удалить пресет</value></data>
+<data name="Page_Pedals_ResetCurve" xml:space="preserve"><value>Сброс кривой</value></data>
+<data name="Page_Pedals_ResetAll" xml:space="preserve"><value>Сбросить все настройки</value></data>
+<data name="Page_Pedals_FirmwareFmt" xml:space="preserve"><value>Прошивка v{0}</value></data>
+<data name="Page_Pedals_FirmwareUnknown" xml:space="preserve"><value>Прошивка: —</value></data>
+<data name="Page_Pedals_NoSignal" xml:space="preserve"><value>Нет сигнала</value></data>
+<data name="Page_Pedals_SetMax" xml:space="preserve"><value>Настройте MAX</value></data>
+<data name="Dialog_Pedals_Title" xml:space="preserve"><value>Настройки педалей</value></data>
+<data name="Dialog_Pedals_Port" xml:space="preserve"><value>COM-порт</value></data>
+<data name="Dialog_Pedals_Refresh" xml:space="preserve"><value>Обновить</value></data>
+<data name="Dialog_Pedals_Connect" xml:space="preserve"><value>Подключить</value></data>
+<data name="Dialog_Pedals_Disconnect" xml:space="preserve"><value>Отключить</value></data>
+<data name="Dialog_Pedals_FullReset" xml:space="preserve"><value>Полный сброс</value></data>
+<data name="Dialog_Pedals_ConnectedFmt" xml:space="preserve"><value>Подключено: {0}</value></data>
+<data name="Dialog_Pedals_Disconnected" xml:space="preserve"><value>Отключено</value></data>
+<data name="Pedals_Status_Waiting" xml:space="preserve"><value>Ожидание педалей…</value></data>
+<data name="Pedals_Status_CheckingFmt" xml:space="preserve"><value>Проверка прошивки: {0}</value></data>
+<data name="Pedals_Status_LostAuto" xml:space="preserve"><value>Связь потеряна. Ожидание педалей…</value></data>
+<data name="Pedals_Status_Lost" xml:space="preserve"><value>Связь потеряна</value></data>
+<data name="Pedals_PortUnavailableFmt" xml:space="preserve"><value>Порт недоступен: {0}</value></data>
+<data name="Pedals_SelectPort" xml:space="preserve"><value>Выберите COM-порт</value></data>
+<data name="Pedals_IncompatibleProto" xml:space="preserve"><value>Требуется протокол 2.0.0</value></data>
+<data name="Pedals_IncompatibleAxmax" xml:space="preserve"><value>Несовместимый диапазон оси (ожидается axmax=65535)</value></data>
+<data name="Pedals_IncompatibleCalapi" xml:space="preserve"><value>Требуется calapi=1</value></data>
+<data name="Pedals_NoResponse" xml:space="preserve"><value>Нет ответа от устройства</value></data>
+<data name="Pedals_NoTelemetry" xml:space="preserve"><value>Нет телеметрии</value></data>
+<data name="Pedals_GetBudget" xml:space="preserve"><value>Бюджет GET исчерпан: слишком много попыток подтверждения</value></data>
+<data name="Pedals_DataFormatFmt" xml:space="preserve"><value>Некорректный ответ на GET: {0}</value></data>
+<data name="Pedals_FlashUnknown" xml:space="preserve"><value>Исход последней записи Flash не определён: доступно только чтение и LOAD</value></data>
+<data name="Pedals_CalBusyBlocked" xml:space="preserve"><value>Калибровка выполняется: изменение настроек заблокировано</value></data>
+<data name="Pedals_WaitApply" xml:space="preserve"><value>Дождитесь применения настроек</value></data>
+<data name="Pedals_QExhausted" xml:space="preserve"><value>Исчерпан счётчик адресных запросов: закройте COM и перезапустите приложение</value></data>
+<data name="Pedals_CalApiMissing" xml:space="preserve"><value>Калибровка недоступна: требуется прошивка с поддержкой cal API</value></data>
+<data name="Pedals_CalAlready" xml:space="preserve"><value>Калибровка уже выполняется</value></data>
+<data name="Pedals_PresetConflict" xml:space="preserve"><value>Файл пресетов изменён другим процессом. Изменения перечитаны; повторите сохранение.</value></data>
+<data name="Pedals_PresetBusy" xml:space="preserve"><value>Файл пресетов занят другим экземпляром приложения. Сохранение отменено.</value></data>
+<data name="Pedals_PresetSelectFirst" xml:space="preserve"><value>Сначала выберите пресет из списка.</value></data>
+<data name="Pedals_PresetStoreFailedFmt" xml:space="preserve"><value>Файл пресетов повреждён, недоступен или имеет несовместимый формат (ожидается axmax=65535): {0} — {1}. Сохранение отменено, файл не перезаписан.</value></data>
+<data name="Dialog_Pedals_ResetAllTitle" xml:space="preserve"><value>Сбросить все настройки</value></data>
+<data name="Dialog_Pedals_ResetAllMessage" xml:space="preserve"><value>Для обеих педалей будут сброшены диапазон хода, мёртвая зона и режим кривой.
+
+Калибровочные нули, точки пользовательских кривых и пресеты на ПК сохранятся.</value></data>
+<data name="Dialog_Pedals_FormatTitle" xml:space="preserve"><value>Подтвердите полный сброс</value></data>
+<data name="Dialog_Pedals_FormatMessage" xml:space="preserve"><value>Настройки обеих педалей будут возвращены к заводским значениям. Отпустите педали для автонуля. Пресеты на ПК сохранятся.</value></data>
+<data name="Dialog_Pedals_ResetAction" xml:space="preserve"><value>Сбросить</value></data>
+<data name="Dialog_PedalPreset_OverwriteTitle" xml:space="preserve"><value>Перезапись пресета</value></data>
+<data name="Dialog_PedalPreset_OverwriteFmt" xml:space="preserve"><value>Пресет „{0}“ уже существует. Вы хотите заменить его текущей кривой?</value></data>
+<data name="Dialog_PedalPreset_OverwriteAction" xml:space="preserve"><value>Перезаписать</value></data>
+<data name="Dialog_PedalPreset_DeleteTitle" xml:space="preserve"><value>Удаление пресета</value></data>
+<data name="Dialog_PedalPreset_DeleteFmt" xml:space="preserve"><value>Удалить пресет „{0}“?</value></data>
+<data name="Dialog_PedalPreset_DeleteAction" xml:space="preserve"><value>Удалить</value></data>
+<data name="Dialog_PedalPreset_NameTitle" xml:space="preserve"><value>Новый пресет</value></data>
+<data name="Dialog_PedalPreset_NameLabel" xml:space="preserve"><value>Название пресета:</value></data>
+<data name="Dialog_PedalPreset_NameInvalid" xml:space="preserve"><value>Недопустимое имя пресета.</value></data>
+<data name="Dialog_PedalPreset_SaveAction" xml:space="preserve"><value>Сохранить</value></data>
+<data name="Cal_TitleZeroBrake" xml:space="preserve"><value>Калибровка нуля тормоза</value></data>
+<data name="Cal_TitleZeroGas" xml:space="preserve"><value>Калибровка нуля газа</value></data>
+<data name="Cal_TitleMaxBrake" xml:space="preserve"><value>Калибровка максимума тормоза</value></data>
+<data name="Cal_TitleMaxGas" xml:space="preserve"><value>Калибровка максимума газа</value></data>
+<data name="Cal_PrepareZero1" xml:space="preserve"><value>Будет измерено положение
+педали в состоянии покоя.</value></data>
+<data name="Cal_PrepareZero2" xml:space="preserve"><value>Полностью отпустите педаль
+и уберите ногу.</value></data>
+<data name="Cal_PrepareMaxBrake1" xml:space="preserve"><value>Будет измерено максимальное
+усилие на педали тормоза.</value></data>
+<data name="Cal_PrepareMaxBrake2" xml:space="preserve"><value>Нажимайте на педаль с усилием,
+которое соответствует 100%
+торможения для вас.</value></data>
+<data name="Cal_PrepareMaxGas1" xml:space="preserve"><value>Для калибровки необходимо
+выполнить 5 полных нажатий.</value></data>
+<data name="Cal_PrepareMaxGas2" xml:space="preserve"><value>Нажимайте педаль до упора
+и удерживайте её до сигнала.</value></data>
+<data name="Cal_Start" xml:space="preserve"><value>Начать</value></data>
+<data name="Cal_Save" xml:space="preserve"><value>Сохранить</value></data>
+<data name="Cal_Retry" xml:space="preserve"><value>Повторить</value></data>
+<data name="Cal_ZeroTitle" xml:space="preserve"><value>Измерение нуля...</value></data>
+<data name="Cal_ZeroHold1" xml:space="preserve"><value>Не нажимайте на педаль.</value></data>
+<data name="Cal_ZeroHold2" xml:space="preserve"><value>Дождитесь окончания измерения.</value></data>
+<data name="Cal_MaxHoldTitle" xml:space="preserve"><value>Удерживайте педаль</value></data>
+<data name="Cal_MaxHold1" xml:space="preserve"><value>Сохраняйте постоянное усилие
+до окончания измерения.</value></data>
+<data name="Cal_Seconds" xml:space="preserve"><value>сек.</value></data>
+<data name="Cal_Preparing" xml:space="preserve"><value>Подготовка к измерению…</value></data>
+<data name="Cal_PhaseWaitIdle" xml:space="preserve"><value>Измеряется опорное положение. Не касайтесь педали.</value></data>
+<data name="Cal_PhaseWaitPress" xml:space="preserve"><value>Нажмите педаль до упора.</value></data>
+<data name="Cal_PhaseHold" xml:space="preserve"><value>Удерживайте педаль.</value></data>
+<data name="Cal_PhaseWaitRelease" xml:space="preserve"><value>Отпустите педаль.</value></data>
+<data name="Cal_PhaseWaitReleaseRetry" xml:space="preserve"><value>Отпустите педаль для повторной попытки.</value></data>
+<data name="Cal_PhaseDefault" xml:space="preserve"><value>Продолжайте измерение.</value></data>
+<data name="Cal_AcceptedTitle" xml:space="preserve"><value>Нажатие принято</value></data>
+<data name="Cal_AcceptedText" xml:space="preserve"><value>Полностью отпустите педаль
+перед следующим нажатием.</value></data>
+<data name="Cal_RejectedTitle" xml:space="preserve"><value>Нажатие не принято</value></data>
+<data name="Cal_RejectedText" xml:space="preserve"><value>Полностью отпустите педаль
+и повторите нажатие.</value></data>
+<data name="Cal_RejectedUnstable" xml:space="preserve"><value>Нажатие отклонено: усилие нестабильно. Удерживайте педаль неподвижно.</value></data>
+<data name="Cal_RejectedEarly" xml:space="preserve"><value>Нажатие отклонено: педаль отпущена раньше времени. Нажмите педаль снова.</value></data>
+<data name="Cal_RejectedPressAgain" xml:space="preserve"><value>Нажатие отклонено. Нажмите педаль снова.</value></data>
+<data name="Cal_RejectedReleaseFirst" xml:space="preserve"><value>Нажатие отклонено. Отпустите педаль для повторной попытки.</value></data>
+<data name="Cal_GasStageFmt" xml:space="preserve"><value>Нажатие {0} из 5</value></data>
+<data name="Cal_GasWaitRelease" xml:space="preserve"><value>Ожидание отпускания</value></data>
+<data name="Cal_GasRetryStageFmt" xml:space="preserve"><value>Повторите нажатие {0} из 5</value></data>
+<data name="Cal_GasAllAccepted" xml:space="preserve"><value>Все измерения приняты</value></data>
+<data name="Cal_ResultZeroTitle" xml:space="preserve"><value>Ноль измерен</value></data>
+<data name="Cal_ResultMaxTitle" xml:space="preserve"><value>Максимум измерен</value></data>
+<data name="Cal_ResultCheckText" xml:space="preserve"><value>Нажмите и отпустите педаль,
+чтобы проверить результат.</value></data>
+<data name="Cal_Committing" xml:space="preserve"><value>Измерение завершено. Сохраняю результат…</value></data>
+<data name="Cal_ErrorTitle" xml:space="preserve"><value>Не удалось выполнить калибровку. Попробуйте ещё раз.</value></data>
+<data name="Cal_Saved" xml:space="preserve"><value>Сохранено</value></data>
+<data name="Cal_SaveNotConfirmed" xml:space="preserve"><value>Сохранение не подтверждено</value></data>
+<data name="Cal_SaveRefused" xml:space="preserve"><value>Сохранение отклонено</value></data>
+<data name="Cal_SaveRefusedText" xml:space="preserve"><value>Сохранение отклонено: прежняя конфигурация Flash не изменилась</value></data>
+</root>

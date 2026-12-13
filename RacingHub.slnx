@@ -1,0 +1,23 @@
+﻿<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/FFBeast.Core/FFBeast.Core.csproj" />
+    <Project Path="src/FFBeast.HidSharpTransport/FFBeast.HidSharpTransport.csproj" />
+    <Project Path="src/RacingPedals.Core/RacingPedals.Core.csproj" />
+    <Project Path="src/RacingPedals.SerialTransport/RacingPedals.SerialTransport.csproj" />
+    <Project Path="src/RacingHub.App/RacingHub.App.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/FFBeast.Core.Tests/FFBeast.Core.Tests.csproj" />
+    <Project Path="tests/FFBeast.HidSharpTransport.Tests/FFBeast.HidSharpTransport.Tests.csproj" />
+    <Project Path="tests/FFBeast.Probe.Minimal.Tests/FFBeast.Probe.Minimal.Tests.csproj" />
+    <Project Path="tests/RacingHub.App.Tests/RacingHub.App.Tests.csproj" />
+    <Project Path="tests/RacingPedals.Core.Tests/RacingPedals.Core.Tests.csproj" />
+  </Folder>
+  <Folder Name="/tools/">
+    <!-- Only FFBeast.Probe.Minimal: required by FFBeast.Probe.Minimal.Tests.
+         Internal hardware-trial tools are not part of the public tree. -->
+    <Project Path="tools/FFBeast.Probe.Minimal/FFBeast.Probe.Minimal.csproj" />
+  </Folder>
+</Solution>
+
+

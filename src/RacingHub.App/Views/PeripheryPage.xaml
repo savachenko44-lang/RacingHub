@@ -1,0 +1,426 @@
+<UserControl x:Class="RacingHub.App.Views.PeripheryPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:RacingHub.App.Views.Controls">
+    <UserControl.Resources>
+        <Style x:Key="TabButtonBase" TargetType="Button" BasedOn="{StaticResource SegmentButton}">
+            <Setter Property="Height" Value="{Binding TabsHeight}" />
+            <Setter Property="Margin" Value="0" />
+            <Setter Property="FontSize" Value="{Binding BlockFontSize}" />
+            <Style.Triggers>
+                <Trigger Property="IsEnabled" Value="False">
+                    <Setter Property="Opacity" Value="0.45" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="TabGpio" TargetType="Button" BasedOn="{StaticResource TabButtonBase}">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Periphery.SelectedTab}" Value="gpio">
+                    <Setter Property="Background" Value="{StaticResource AccentBrush}" />
+                    <Setter Property="Foreground" Value="{StaticResource OnAccentBrush}" />
+                    <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="TabSpi" TargetType="Button" BasedOn="{StaticResource TabButtonBase}">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Periphery.SelectedTab}" Value="spi">
+                    <Setter Property="Background" Value="{StaticResource AccentBrush}" />
+                    <Setter Property="Foreground" Value="{StaticResource OnAccentBrush}" />
+                    <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="TabButtons" TargetType="Button" BasedOn="{StaticResource TabButtonBase}">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Periphery.SelectedTab}" Value="buttons">
+                    <Setter Property="Background" Value="{StaticResource AccentBrush}" />
+                    <Setter Property="Foreground" Value="{StaticResource OnAccentBrush}" />
+                    <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="TabAxes" TargetType="Button" BasedOn="{StaticResource TabButtonBase}">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Periphery.SelectedTab}" Value="axes">
+                    <Setter Property="Background" Value="{StaticResource AccentBrush}" />
+                    <Setter Property="Foreground" Value="{StaticResource OnAccentBrush}" />
+                    <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="TabContent" TargetType="Grid">
+            <Setter Property="Visibility" Value="Collapsed" />
+        </Style>
+        <!-- Dropdown row (GPIO): label left, value box right with left-aligned text. -->
+        <DataTemplate x:Key="GpioRowTemplate">
+            <Grid Height="{Binding DataContext.ValueBoxHeight, RelativeSource={RelativeSource AncestorType=Window}}">
+                <TextBlock FontFamily="Segoe UI" Foreground="{StaticResource TextBrush}"
+                           FontSize="{Binding DataContext.BlockFontSize, RelativeSource={RelativeSource AncestorType=Window}}"
+                           Text="{Binding Label}" VerticalAlignment="Center" />
+                <ComboBox Width="{Binding DataContext.DropdownWidth, RelativeSource={RelativeSource AncestorType=Window}}"
+                          Height="{Binding DataContext.ValueBoxHeight, RelativeSource={RelativeSource AncestorType=Window}}"
+                          HorizontalAlignment="Right" Style="{StaticResource WheelComboBox}"
+                          ItemsSource="{Binding Options}" SelectedIndex="{Binding SelectedIndex, Mode=TwoWay}"
+                          IsEnabled="{Binding IsEditable}" />
+            </Grid>
+        </DataTemplate>
+        <DataTemplate x:Key="ButtonRowTemplate">
+            <Grid Height="{Binding DataContext.ValueBoxHeight, RelativeSource={RelativeSource AncestorType=Window}}">
+                <TextBlock FontFamily="Segoe UI" Foreground="{StaticResource TextBrush}"
+                           FontSize="{Binding DataContext.BlockFontSize, RelativeSource={RelativeSource AncestorType=Window}}"
+                           Text="{Binding Label}" VerticalAlignment="Center" />
+                <ComboBox Width="{Binding DataContext.ButtonsDropdownWidth, RelativeSource={RelativeSource AncestorType=Window}}"
+                          Height="{Binding DataContext.ValueBoxHeight, RelativeSource={RelativeSource AncestorType=Window}}"
+                          HorizontalAlignment="Right" Style="{StaticResource WheelComboBox}"
+                          ItemsSource="{Binding Options}" SelectedIndex="{Binding SelectedIndex, Mode=TwoWay}"
+                          IsEnabled="{Binding IsEditable}" />
+            </Grid>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <Grid Margin="{Binding ContentPadding}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="16" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="16" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <TextBlock Grid.Row="0" FontFamily="Segoe UI" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}"
+                   FontSize="{Binding PageTitleFontSize}" Text="{Binding Loc[Nav_Periphery]}" />
+
+        <UniformGrid Grid.Row="2" Columns="4">
+            <Button Style="{StaticResource TabGpio}" Content="{Binding Loc[Page_Periph_TabGpio]}"
+                    Visibility="{Binding Periphery.IsProOrDisconnected, Converter={StaticResource BoolToVisibilityConverter}}"
+                    Command="{Binding Periphery.SelectTabCommand}" CommandParameter="gpio" Margin="0,0,8,0" />
+            <Button Style="{StaticResource TabSpi}" Content="{Binding Loc[Page_Periph_TabSpi]}"
+                    Visibility="{Binding Periphery.IsProOrDisconnected, Converter={StaticResource BoolToVisibilityConverter}}"
+                    Command="{Binding Periphery.SelectTabCommand}" CommandParameter="spi" Margin="8,0" />
+            <Button Style="{StaticResource TabButtons}" Content="{Binding Loc[Page_Periph_TabButtons]}"
+                    Visibility="{Binding Periphery.IsProOrDisconnected, Converter={StaticResource BoolToVisibilityConverter}}"
+                    IsEnabled="{Binding Periphery.ButtonsTabAvailable}"
+                    Command="{Binding Periphery.SelectTabCommand}" CommandParameter="buttons" Margin="8,0" />
+            <Button Style="{StaticResource TabAxes}" Content="{Binding Loc[Page_Periph_TabAxes]}"
+                    Visibility="{Binding Periphery.IsProOrDisconnected, Converter={StaticResource BoolToVisibilityConverter}}"
+                    IsEnabled="{Binding Periphery.AnalogTabAvailable}"
+                    Command="{Binding Periphery.SelectTabCommand}" CommandParameter="axes" Margin="8,0,0,0" />
+        </UniformGrid>
+
+        <!-- GPIO tab -->
+        <Grid Grid.Row="4">
+            <Grid.Style>
+                <Style TargetType="Grid" BasedOn="{StaticResource TabContent}">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding Periphery.SelectedTab}" Value="gpio">
+                            <Setter Property="Visibility" Value="Visible" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Grid.Style>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="{Binding PanelGapWidth, Converter={StaticResource DoubleToGridLengthConverter}}" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="{Binding PanelGapWidth, Converter={StaticResource DoubleToGridLengthConverter}}" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Border Grid.Column="0" Background="{StaticResource PanelBrush}" CornerRadius="4" Padding="{Binding PanelPaddingFull}" VerticalAlignment="Top">
+                <StackPanel>
+                    <TextBlock FontFamily="Segoe UI" FontWeight="Bold" Foreground="{StaticResource TextBrush}"
+                               FontSize="{Binding BlockFontSize}" Text="{Binding Loc[Page_Periph_Gpio14]}" />
+                    <ItemsControl Margin="{Binding FirstFieldTopMargin}" ItemsSource="{Binding Periphery.PinsLeft}" ItemTemplate="{StaticResource GpioRowTemplate}">
+                        <ItemsControl.ItemContainerStyle>
+                            <Style TargetType="ContentPresenter">
+                                <Setter Property="Margin" Value="{Binding DataContext.ControlRowBottomMargin, RelativeSource={RelativeSource AncestorType=Window}}" />
+                            </Style>
+                        </ItemsControl.ItemContainerStyle>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+            <Border Grid.Column="2" Background="{StaticResource PanelBrush}" CornerRadius="4" Padding="{Binding PanelPaddingFull}" VerticalAlignment="Top">
+                <StackPanel>
+                    <TextBlock FontFamily="Segoe UI" FontWeight="Bold" Foreground="{StaticResource TextBrush}"
+                               FontSize="{Binding BlockFontSize}" Text="{Binding Loc[Page_Periph_Gpio58]}" />
+                    <ItemsControl Margin="{Binding FirstFieldTopMargin}" ItemsSource="{Binding Periphery.PinsRight}" ItemTemplate="{StaticResource GpioRowTemplate}">
+                        <ItemsControl.ItemContainerStyle>
+                            <Style TargetType="ContentPresenter">
+                                <Setter Property="Margin" Value="{Binding DataContext.ControlRowBottomMargin, RelativeSource={RelativeSource AncestorType=Window}}" />
+                            </Style>
+                        </ItemsControl.ItemContainerStyle>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+            <Border Grid.Column="4" Background="{StaticResource PanelBrush}" CornerRadius="4" Padding="{Binding PanelPaddingFull}" VerticalAlignment="Top">
+                <StackPanel>
+                    <TextBlock FontFamily="Segoe UI" FontWeight="Bold" Foreground="{StaticResource TextBrush}"
+                               FontSize="{Binding BlockFontSize}" Text="{Binding Loc[Page_Periph_Encoder]}" />
+                    <ItemsControl Margin="{Binding FirstFieldTopMargin}" ItemsSource="{Binding Periphery.Encoders}" ItemTemplate="{StaticResource GpioRowTemplate}">
+                        <ItemsControl.ItemContainerStyle>
+                            <Style TargetType="ContentPresenter">
+                                <Setter Property="Margin" Value="{Binding DataContext.ControlRowBottomMargin, RelativeSource={RelativeSource AncestorType=Window}}" />
+                            </Style>
+                        </ItemsControl.ItemContainerStyle>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <!-- Z0 tab (Light: the only periphery control shown) -->
+        <Grid Grid.Row="4">
+            <Grid.Style>
+                <Style TargetType="Grid" BasedOn="{StaticResource TabContent}">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding Periphery.SelectedTab}" Value="z0">
+                            <Setter Property="Visibility" Value="Visible" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Grid.Style>
+            <Border Background="{StaticResource PanelBrush}" CornerRadius="4" Padding="{Binding PanelPaddingFull}" VerticalAlignment="Top">
+                <StackPanel>
+                    <TextBlock FontFamily="Segoe UI" FontWeight="Bold" Foreground="{StaticResource TextBrush}"
+                               FontSize="{Binding BlockFontSize}" Text="{Binding Loc[Page_Periph_Z0Reset]}" />
+                    <controls:ToggleField IsDisconnected="{Binding IsDeviceConnected, Converter={StaticResource BoolInverseConverter}}" Margin="{Binding ToggleTopMargin}"
+                                          LabelText="{Binding Loc[Page_Periph_Z0Reset]}"
+                                          LabelFontSize="{Binding BlockFontSize}"
+                                          Value="{Binding Periphery.ResetCenterZ0On, Mode=TwoWay}"
+                                          IsEnabled="{Binding Periphery.ResetCenterZ0Editable}"
+                                          OnText="{Binding Loc[Common_On]}" OffText="{Binding Loc[Common_Off]}"
+                                          TextSize="{Binding ToggleTextSize}"
+                                          TrackWidth="{Binding ToggleTrackWidth}" TrackHeight="{Binding ToggleTrackHeight}" ThumbSize="{Binding ToggleThumbSize}" />
+                    <TextBlock Margin="0,10,0,0" Style="{StaticResource SecondaryText}"
+                               FontSize="{Binding DropdownFontSize}" Text="{Binding Loc[Page_Periph_Z0Note]}" />
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <!-- SPI tab -->
+        <Grid Grid.Row="4">
+            <Grid.Style>
+                <Style TargetType="Grid" BasedOn="{StaticResource TabContent}">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding Periphery.SelectedTab}" Value="spi">
+                            <Setter Property="Visibility" Value="Visible" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Grid.Style>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="{Binding PanelGapWidth, Converter={StaticResource DoubleToGridLengthConverter}}" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Border Grid.Column="0" Background="{StaticResource PanelBrush}" CornerRadius="4" Padding="{Binding PanelPaddingFull}" VerticalAlignment="Top">
+                <StackPanel>
+                    <TextBlock FontFamily="Segoe UI" FontWeight="Bold" Foreground="{StaticResource TextBrush}"
+                               FontSize="{Binding BlockFontSize}" Text="{Binding Loc[Page_Periph_SpiExtension]}" />
+                    <Grid Margin="{Binding FirstFieldTopMargin}" Height="{Binding ValueBoxHeight}">
+                        <TextBlock FontFamily="Segoe UI" Foreground="{StaticResource TextBrush}" FontSize="{Binding BlockFontSize}"
+                                   Text="{Binding Loc[Page_Periph_ExtensionMode]}" VerticalAlignment="Center" />
+                        <ComboBox ItemsSource="{Binding Periphery.ExtensionModeOptions}" SelectedIndex="{Binding Periphery.ExtensionModeIndex, Mode=TwoWay}" IsEnabled="{Binding Periphery.SpiEditable}" Style="{StaticResource WheelComboBox}" Height="{Binding ValueBoxHeight}" FontSize="{Binding DropdownFontSize}" VerticalAlignment="Center" Width="{Binding DropdownWidth, RelativeSource={RelativeSource AncestorType=Window}}" HorizontalAlignment="Right" Margin="0" />
+                    </Grid>
+                </StackPanel>
+            </Border>
+            <Border Grid.Column="2" Background="{StaticResource PanelBrush}" CornerRadius="4" Padding="{Binding PanelPaddingFull}" VerticalAlignment="Top">
+                <StackPanel>
+                    <TextBlock FontFamily="Segoe UI" FontWeight="Bold" Foreground="{StaticResource TextBrush}"
+                               FontSize="{Binding BlockFontSize}" Text="{Binding Loc[Page_Periph_SpiSettings]}" />
+                    <Grid Margin="{Binding SpiFirstRowMargin}" Height="{Binding ValueBoxHeight}">
+                        <TextBlock FontFamily="Segoe UI" Foreground="{StaticResource TextBrush}" FontSize="{Binding BlockFontSize}"
+                                   Text="{Binding Loc[Page_Periph_SpiMode]}" VerticalAlignment="Center" />
+                        <ComboBox ItemsSource="{Binding Periphery.SpiModeOptions}" SelectedIndex="{Binding Periphery.SpiModeIndex, Mode=TwoWay}" IsEnabled="{Binding Periphery.SpiEditable}" Style="{StaticResource WheelComboBox}" Height="{Binding ValueBoxHeight}" FontSize="{Binding DropdownFontSize}" VerticalAlignment="Center" Width="{Binding DropdownWidth, RelativeSource={RelativeSource AncestorType=Window}}" HorizontalAlignment="Right" Margin="0" />
+                    </Grid>
+                    <Grid Margin="{Binding SpiRowBottomMargin}" Height="{Binding ValueBoxHeight}">
+                        <TextBlock FontFamily="Segoe UI" Foreground="{StaticResource TextBrush}" FontSize="{Binding BlockFontSize}"
+                                   Text="{Binding Loc[Page_Periph_SpiLatchMode]}" VerticalAlignment="Center" />
+                        <ComboBox ItemsSource="{Binding Periphery.SpiLatchModeOptions}" SelectedIndex="{Binding Periphery.SpiLatchModeIndex, Mode=TwoWay}" IsEnabled="{Binding Periphery.SpiEditable}" Style="{StaticResource WheelComboBox}" Height="{Binding ValueBoxHeight}" FontSize="{Binding DropdownFontSize}" VerticalAlignment="Center" Width="{Binding DropdownWidth, RelativeSource={RelativeSource AncestorType=Window}}" HorizontalAlignment="Right" Margin="0" />
+                    </Grid>
+                    <Grid Margin="{Binding SpiRowBottomMargin}" Height="{Binding ValueBoxHeight}">
+                        <TextBlock FontFamily="Segoe UI" Foreground="{StaticResource TextBrush}" FontSize="{Binding BlockFontSize}"
+                                   Text="{Binding Loc[Page_Periph_SpiLatchDelay]}" VerticalAlignment="Center" />
+                        <controls:NumericValueBox x:Name="SpiDelayTextBox"
+                                 Value="{Binding Periphery.SpiLatchDelayInput, Mode=TwoWay}"
+                                 Minimum="1" Maximum="10" Width="{Binding E83ValueBoxWidth}" Height="{Binding ValueBoxHeight}" HorizontalAlignment="Right"
+                                 IsEnabled="{Binding Periphery.SpiEditable}" FontSize="{Binding ValueFontSize}" />
+                    </Grid>
+                    <Grid Height="{Binding ValueBoxHeight}">
+                        <TextBlock FontFamily="Segoe UI" Foreground="{StaticResource TextBrush}" FontSize="{Binding BlockFontSize}"
+                                   Text="{Binding Loc[Page_Periph_SpiClkLength]}" VerticalAlignment="Center" />
+                        <controls:NumericValueBox x:Name="SpiClkTextBox"
+                                 Value="{Binding Periphery.SpiClkPulseLengthInput, Mode=TwoWay}"
+                                 Minimum="1" Maximum="10" Width="{Binding E83ValueBoxWidth}" Height="{Binding ValueBoxHeight}" HorizontalAlignment="Right"
+                                 IsEnabled="{Binding Periphery.SpiEditable}" FontSize="{Binding ValueFontSize}" />
+                    </Grid>
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <!-- Button Modes tab -->
+        <Grid Grid.Row="4">
+            <Grid.Style>
+                <Style TargetType="Grid" BasedOn="{StaticResource TabContent}">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding Periphery.SelectedTab}" Value="buttons">
+                            <Setter Property="Visibility" Value="Visible" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Grid.Style>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="{Binding PanelGapWidth, Converter={StaticResource DoubleToGridLengthConverter}}" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="{Binding PanelGapWidth, Converter={StaticResource DoubleToGridLengthConverter}}" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="{Binding PanelGapWidth, Converter={StaticResource DoubleToGridLengthConverter}}" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Border Grid.Column="0" Background="{StaticResource PanelBrush}" CornerRadius="4" Padding="{Binding PanelPaddingFull}" VerticalAlignment="Top"
+                    Opacity="{Binding Periphery.GpioButtonsActive, Converter={StaticResource BoolToOpacityConverter}}">
+                <StackPanel>
+                    <TextBlock FontFamily="Segoe UI" FontWeight="Bold" Foreground="{StaticResource TextBrush}" FontSize="{Binding BlockFontSize}" Text="{Binding Loc[Page_Periph_Buttons18]}" />
+                    <ItemsControl Margin="{Binding FirstFieldTopMargin}" ItemsSource="{Binding Periphery.Buttons1}" ItemTemplate="{StaticResource ButtonRowTemplate}">
+                        <ItemsControl.ItemContainerStyle>
+                            <Style TargetType="ContentPresenter">
+                                <Setter Property="Margin" Value="{Binding DataContext.ButtonsRowBottomMargin, RelativeSource={RelativeSource AncestorType=Window}}" />
+                            </Style>
+                        </ItemsControl.ItemContainerStyle>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+            <Border Grid.Column="2" Background="{StaticResource PanelBrush}" CornerRadius="4" Padding="{Binding PanelPaddingFull}" VerticalAlignment="Top"
+                    Opacity="{Binding Periphery.ShiftRegisterActive, Converter={StaticResource BoolToOpacityConverter}}">
+                <StackPanel>
+                    <TextBlock FontFamily="Segoe UI" FontWeight="Bold" Foreground="{StaticResource TextBrush}" FontSize="{Binding BlockFontSize}" Text="{Binding Loc[Page_Periph_Buttons916]}" />
+                    <ItemsControl Margin="{Binding FirstFieldTopMargin}" ItemsSource="{Binding Periphery.Buttons2}" ItemTemplate="{StaticResource ButtonRowTemplate}">
+                        <ItemsControl.ItemContainerStyle>
+                            <Style TargetType="ContentPresenter">
+                                <Setter Property="Margin" Value="{Binding DataContext.ButtonsRowBottomMargin, RelativeSource={RelativeSource AncestorType=Window}}" />
+                            </Style>
+                        </ItemsControl.ItemContainerStyle>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+            <Border Grid.Column="4" Background="{StaticResource PanelBrush}" CornerRadius="4" Padding="{Binding PanelPaddingFull}" VerticalAlignment="Top"
+                    Opacity="{Binding Periphery.ShiftRegisterActive, Converter={StaticResource BoolToOpacityConverter}}">
+                <StackPanel>
+                    <TextBlock FontFamily="Segoe UI" FontWeight="Bold" Foreground="{StaticResource TextBrush}" FontSize="{Binding BlockFontSize}" Text="{Binding Loc[Page_Periph_Buttons1724]}" />
+                    <ItemsControl Margin="{Binding FirstFieldTopMargin}" ItemsSource="{Binding Periphery.Buttons3}" ItemTemplate="{StaticResource ButtonRowTemplate}">
+                        <ItemsControl.ItemContainerStyle>
+                            <Style TargetType="ContentPresenter">
+                                <Setter Property="Margin" Value="{Binding DataContext.ButtonsRowBottomMargin, RelativeSource={RelativeSource AncestorType=Window}}" />
+                            </Style>
+                        </ItemsControl.ItemContainerStyle>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+            <Border Grid.Column="6" Background="{StaticResource PanelBrush}" CornerRadius="4" Padding="{Binding PanelPaddingFull}" VerticalAlignment="Top"
+                    Opacity="{Binding Periphery.ShiftRegisterActive, Converter={StaticResource BoolToOpacityConverter}}">
+                <StackPanel>
+                    <TextBlock FontFamily="Segoe UI" FontWeight="Bold" Foreground="{StaticResource TextBrush}" FontSize="{Binding BlockFontSize}" Text="{Binding Loc[Page_Periph_Buttons2532]}" />
+                    <ItemsControl Margin="{Binding FirstFieldTopMargin}" ItemsSource="{Binding Periphery.Buttons4}" ItemTemplate="{StaticResource ButtonRowTemplate}">
+                        <ItemsControl.ItemContainerStyle>
+                            <Style TargetType="ContentPresenter">
+                                <Setter Property="Margin" Value="{Binding DataContext.ButtonsRowBottomMargin, RelativeSource={RelativeSource AncestorType=Window}}" />
+                            </Style>
+                        </ItemsControl.ItemContainerStyle>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <!-- Analog Axes tab -->
+        <Grid Grid.Row="4">
+            <Grid.Style>
+                <Style TargetType="Grid" BasedOn="{StaticResource TabContent}">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding Periphery.SelectedTab}" Value="axes">
+                            <Setter Property="Visibility" Value="Visible" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Grid.Style>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="{Binding PanelGapWidth, Converter={StaticResource DoubleToGridLengthConverter}}" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="{Binding PanelGapWidth, Converter={StaticResource DoubleToGridLengthConverter}}" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Border Grid.Column="0" Background="{StaticResource PanelBrush}" CornerRadius="4" Padding="{Binding PanelPaddingFull}" VerticalAlignment="Top"
+                    Opacity="{Binding Periphery.AnalogTabAvailable, Converter={StaticResource BoolToOpacityConverter}}">
+                <StackPanel>
+                    <TextBlock FontFamily="Segoe UI" FontWeight="Bold" Foreground="{StaticResource TextBrush}" FontSize="{Binding BlockFontSize}" Text="Rx" />
+                    <controls:SliderField Margin="{Binding AxesFirstTopMargin}" LabelFontSize="{Binding BlockFontSize}" LabelText="{Binding Loc[Page_Periph_LowerDeadZone]}"
+                                          Value="{Binding Periphery.Axes[0].LowerDeadZone, Mode=TwoWay}" Maximum="32767" ValueText="{Binding Periphery.Axes[0].LowerText}"
+                                          TrackHeight="{Binding SliderTrackHeight}" ThumbSize="{Binding SliderThumbSize}" ValueFontSize="{Binding ValueFontSize}" ValueBoxHeight="{Binding ValueBoxHeight}" ValueBoxWidth="{Binding E83ValueBoxWidth}" IsEnabled="{Binding Periphery.Axes[0].IsEditable}" IsDisconnected="{Binding IsDeviceConnected, Converter={StaticResource BoolInverseConverter}}" />
+                    <controls:SliderField Margin="{Binding AxesRowBottomMargin}" LabelFontSize="{Binding BlockFontSize}" LabelText="{Binding Loc[Page_Periph_UpperDeadZone]}"
+                                          Value="{Binding Periphery.Axes[0].UpperDeadZone, Mode=TwoWay}" Maximum="32767" ValueText="{Binding Periphery.Axes[0].UpperText}"
+                                          TrackHeight="{Binding SliderTrackHeight}" ThumbSize="{Binding SliderThumbSize}" ValueFontSize="{Binding ValueFontSize}" ValueBoxHeight="{Binding ValueBoxHeight}" ValueBoxWidth="{Binding E83ValueBoxWidth}" IsEnabled="{Binding Periphery.Axes[0].IsEditable}" IsDisconnected="{Binding IsDeviceConnected, Converter={StaticResource BoolInverseConverter}}" />
+                    <controls:SliderField Margin="{Binding AxesRowBottomMargin}" LabelFontSize="{Binding BlockFontSize}" LabelText="{Binding Loc[Page_Periph_SmoothingPct]}"
+                                          Value="{Binding Periphery.Axes[0].Smoothing, Mode=TwoWay}" Maximum="100" ValueText="{Binding Periphery.Axes[0].SmoothingText}"
+                                          TrackHeight="{Binding SliderTrackHeight}" ThumbSize="{Binding SliderThumbSize}" ValueFontSize="{Binding ValueFontSize}" ValueBoxHeight="{Binding ValueBoxHeight}" ValueBoxWidth="{Binding E83ValueBoxWidth}" IsEnabled="{Binding Periphery.Axes[0].IsEditable}" IsDisconnected="{Binding IsDeviceConnected, Converter={StaticResource BoolInverseConverter}}" />
+                    <controls:SliderField Margin="{Binding AxesRowBottomMargin}" LabelFontSize="{Binding BlockFontSize}" LabelText="{Binding Loc[Page_Periph_ButtonLowPct]}"
+                                          Value="{Binding Periphery.Axes[0].ButtonLow, Mode=TwoWay}" Maximum="100" ValueText="{Binding Periphery.Axes[0].ButtonLowText}"
+                                          TrackHeight="{Binding SliderTrackHeight}" ThumbSize="{Binding SliderThumbSize}" ValueFontSize="{Binding ValueFontSize}" ValueBoxHeight="{Binding ValueBoxHeight}" ValueBoxWidth="{Binding E83ValueBoxWidth}" IsEnabled="{Binding Periphery.Axes[0].IsEditable}" IsDisconnected="{Binding IsDeviceConnected, Converter={StaticResource BoolInverseConverter}}" />
+                    <controls:SliderField Margin="{Binding AxesRowBottomMargin}" LabelFontSize="{Binding BlockFontSize}" LabelText="{Binding Loc[Page_Periph_ButtonHighPct]}"
+                                          Value="{Binding Periphery.Axes[0].ButtonHigh, Mode=TwoWay}" Maximum="100" ValueText="{Binding Periphery.Axes[0].ButtonHighText}"
+                                          TrackHeight="{Binding SliderTrackHeight}" ThumbSize="{Binding SliderThumbSize}" ValueFontSize="{Binding ValueFontSize}" ValueBoxHeight="{Binding ValueBoxHeight}" ValueBoxWidth="{Binding E83ValueBoxWidth}" IsEnabled="{Binding Periphery.Axes[0].IsEditable}" IsDisconnected="{Binding IsDeviceConnected, Converter={StaticResource BoolInverseConverter}}" />
+                    <controls:ToggleField IsDisconnected="{Binding IsDeviceConnected, Converter={StaticResource BoolInverseConverter}}" Margin="{Binding ToggleTopMargin}" LabelText="{Binding Loc[Page_Periph_Invert]}" LabelFontSize="{Binding BlockFontSize}"
+                                          Value="{Binding Periphery.Axes[0].InvertOn, Mode=TwoWay}" IsEnabled="{Binding Periphery.Axes[0].IsEditable}" OnText="{Binding Loc[Common_On]}" OffText="{Binding Loc[Common_Off]}"
+                                          TextSize="{Binding ToggleTextSize}" TrackWidth="{Binding ToggleTrackWidth}" TrackHeight="{Binding ToggleTrackHeight}" ThumbSize="{Binding ToggleThumbSize}" />
+                </StackPanel>
+            </Border>
+            <Border Grid.Column="2" Background="{StaticResource PanelBrush}" CornerRadius="4" Padding="{Binding PanelPaddingFull}" VerticalAlignment="Top"
+                    Opacity="{Binding Periphery.AnalogTabAvailable, Converter={StaticResource BoolToOpacityConverter}}">
+                <StackPanel>
+                    <TextBlock FontFamily="Segoe UI" FontWeight="Bold" Foreground="{StaticResource TextBrush}" FontSize="{Binding BlockFontSize}" Text="Ry" />
+                    <controls:SliderField Margin="{Binding AxesFirstTopMargin}" LabelFontSize="{Binding BlockFontSize}" LabelText="{Binding Loc[Page_Periph_LowerDeadZone]}"
+                                          Value="{Binding Periphery.Axes[1].LowerDeadZone, Mode=TwoWay}" Maximum="32767" ValueText="{Binding Periphery.Axes[1].LowerText}"
+                                          TrackHeight="{Binding SliderTrackHeight}" ThumbSize="{Binding SliderThumbSize}" ValueFontSize="{Binding ValueFontSize}" ValueBoxHeight="{Binding ValueBoxHeight}" ValueBoxWidth="{Binding E83ValueBoxWidth}" IsEnabled="{Binding Periphery.Axes[1].IsEditable}" IsDisconnected="{Binding IsDeviceConnected, Converter={StaticResource BoolInverseConverter}}" />
+                    <controls:SliderField Margin="{Binding AxesRowBottomMargin}" LabelFontSize="{Binding BlockFontSize}" LabelText="{Binding Loc[Page_Periph_UpperDeadZone]}"
+                                          Value="{Binding Periphery.Axes[1].UpperDeadZone, Mode=TwoWay}" Maximum="32767" ValueText="{Binding Periphery.Axes[1].UpperText}"
+                                          TrackHeight="{Binding SliderTrackHeight}" ThumbSize="{Binding SliderThumbSize}" ValueFontSize="{Binding ValueFontSize}" ValueBoxHeight="{Binding ValueBoxHeight}" ValueBoxWidth="{Binding E83ValueBoxWidth}" IsEnabled="{Binding Periphery.Axes[1].IsEditable}" IsDisconnected="{Binding IsDeviceConnected, Converter={StaticResource BoolInverseConverter}}" />
+                    <controls:SliderField Margin="{Binding AxesRowBottomMargin}" LabelFontSize="{Binding BlockFontSize}" LabelText="{Binding Loc[Page_Periph_SmoothingPct]}"
+                                          Value="{Binding Periphery.Axes[1].Smoothing, Mode=TwoWay}" Maximum="100" ValueText="{Binding Periphery.Axes[1].SmoothingText}"
+                                          TrackHeight="{Binding SliderTrackHeight}" ThumbSize="{Binding SliderThumbSize}" ValueFontSize="{Binding ValueFontSize}" ValueBoxHeight="{Binding ValueBoxHeight}" ValueBoxWidth="{Binding E83ValueBoxWidth}" IsEnabled="{Binding Periphery.Axes[1].IsEditable}" IsDisconnected="{Binding IsDeviceConnected, Converter={StaticResource BoolInverseConverter}}" />
+                    <controls:SliderField Margin="{Binding AxesRowBottomMargin}" LabelFontSize="{Binding BlockFontSize}" LabelText="{Binding Loc[Page_Periph_ButtonLowPct]}"
+                                          Value="{Binding Periphery.Axes[1].ButtonLow, Mode=TwoWay}" Maximum="100" ValueText="{Binding Periphery.Axes[1].ButtonLowText}"
+                                          TrackHeight="{Binding SliderTrackHeight}" ThumbSize="{Binding SliderThumbSize}" ValueFontSize="{Binding ValueFontSize}" ValueBoxHeight="{Binding ValueBoxHeight}" ValueBoxWidth="{Binding E83ValueBoxWidth}" IsEnabled="{Binding Periphery.Axes[1].IsEditable}" IsDisconnected="{Binding IsDeviceConnected, Converter={StaticResource BoolInverseConverter}}" />
+                    <controls:SliderField Margin="{Binding AxesRowBottomMargin}" LabelFontSize="{Binding BlockFontSize}" LabelText="{Binding Loc[Page_Periph_ButtonHighPct]}"
+                                          Value="{Binding Periphery.Axes[1].ButtonHigh, Mode=TwoWay}" Maximum="100" ValueText="{Binding Periphery.Axes[1].ButtonHighText}"
+                                          TrackHeight="{Binding SliderTrackHeight}" ThumbSize="{Binding SliderThumbSize}" ValueFontSize="{Binding ValueFontSize}" ValueBoxHeight="{Binding ValueBoxHeight}" ValueBoxWidth="{Binding E83ValueBoxWidth}" IsEnabled="{Binding Periphery.Axes[1].IsEditable}" IsDisconnected="{Binding IsDeviceConnected, Converter={StaticResource BoolInverseConverter}}" />
+                    <controls:ToggleField IsDisconnected="{Binding IsDeviceConnected, Converter={StaticResource BoolInverseConverter}}" Margin="{Binding ToggleTopMargin}" LabelText="{Binding Loc[Page_Periph_Invert]}" LabelFontSize="{Binding BlockFontSize}"
+                                          Value="{Binding Periphery.Axes[1].InvertOn, Mode=TwoWay}" IsEnabled="{Binding Periphery.Axes[1].IsEditable}" OnText="{Binding Loc[Common_On]}" OffText="{Binding Loc[Common_Off]}"
+                                          TextSize="{Binding ToggleTextSize}" TrackWidth="{Binding ToggleTrackWidth}" TrackHeight="{Binding ToggleTrackHeight}" ThumbSize="{Binding ToggleThumbSize}" />
+                </StackPanel>
+            </Border>
+            <Border Grid.Column="4" Background="{StaticResource PanelBrush}" CornerRadius="4" Padding="{Binding PanelPaddingFull}" VerticalAlignment="Top"
+                    Opacity="{Binding Periphery.AnalogTabAvailable, Converter={StaticResource BoolToOpacityConverter}}">
+                <StackPanel>
+                    <TextBlock FontFamily="Segoe UI" FontWeight="Bold" Foreground="{StaticResource TextBrush}" FontSize="{Binding BlockFontSize}" Text="Rz" />
+                    <controls:SliderField Margin="{Binding AxesFirstTopMargin}" LabelFontSize="{Binding BlockFontSize}" LabelText="{Binding Loc[Page_Periph_LowerDeadZone]}"
+                                          Value="{Binding Periphery.Axes[2].LowerDeadZone, Mode=TwoWay}" Maximum="32767" ValueText="{Binding Periphery.Axes[2].LowerText}"
+                                          TrackHeight="{Binding SliderTrackHeight}" ThumbSize="{Binding SliderThumbSize}" ValueFontSize="{Binding ValueFontSize}" ValueBoxHeight="{Binding ValueBoxHeight}" ValueBoxWidth="{Binding E83ValueBoxWidth}" IsEnabled="{Binding Periphery.Axes[2].IsEditable}" IsDisconnected="{Binding IsDeviceConnected, Converter={StaticResource BoolInverseConverter}}" />
+                    <controls:SliderField Margin="{Binding AxesRowBottomMargin}" LabelFontSize="{Binding BlockFontSize}" LabelText="{Binding Loc[Page_Periph_UpperDeadZone]}"
+                                          Value="{Binding Periphery.Axes[2].UpperDeadZone, Mode=TwoWay}" Maximum="32767" ValueText="{Binding Periphery.Axes[2].UpperText}"
+                                          TrackHeight="{Binding SliderTrackHeight}" ThumbSize="{Binding SliderThumbSize}" ValueFontSize="{Binding ValueFontSize}" ValueBoxHeight="{Binding ValueBoxHeight}" ValueBoxWidth="{Binding E83ValueBoxWidth}" IsEnabled="{Binding Periphery.Axes[2].IsEditable}" IsDisconnected="{Binding IsDeviceConnected, Converter={StaticResource BoolInverseConverter}}" />
+                    <controls:SliderField Margin="{Binding AxesRowBottomMargin}" LabelFontSize="{Binding BlockFontSize}" LabelText="{Binding Loc[Page_Periph_SmoothingPct]}"
+                                          Value="{Binding Periphery.Axes[2].Smoothing, Mode=TwoWay}" Maximum="100" ValueText="{Binding Periphery.Axes[2].SmoothingText}"
+                                          TrackHeight="{Binding SliderTrackHeight}" ThumbSize="{Binding SliderThumbSize}" ValueFontSize="{Binding ValueFontSize}" ValueBoxHeight="{Binding ValueBoxHeight}" ValueBoxWidth="{Binding E83ValueBoxWidth}" IsEnabled="{Binding Periphery.Axes[2].IsEditable}" IsDisconnected="{Binding IsDeviceConnected, Converter={StaticResource BoolInverseConverter}}" />
+                    <controls:SliderField Margin="{Binding AxesRowBottomMargin}" LabelFontSize="{Binding BlockFontSize}" LabelText="{Binding Loc[Page_Periph_ButtonLowPct]}"
+                                          Value="{Binding Periphery.Axes[2].ButtonLow, Mode=TwoWay}" Maximum="100" ValueText="{Binding Periphery.Axes[2].ButtonLowText}"
+                                          TrackHeight="{Binding SliderTrackHeight}" ThumbSize="{Binding SliderThumbSize}" ValueFontSize="{Binding ValueFontSize}" ValueBoxHeight="{Binding ValueBoxHeight}" ValueBoxWidth="{Binding E83ValueBoxWidth}" IsEnabled="{Binding Periphery.Axes[2].IsEditable}" IsDisconnected="{Binding IsDeviceConnected, Converter={StaticResource BoolInverseConverter}}" />
+                    <controls:SliderField Margin="{Binding AxesRowBottomMargin}" LabelFontSize="{Binding BlockFontSize}" LabelText="{Binding Loc[Page_Periph_ButtonHighPct]}"
+                                          Value="{Binding Periphery.Axes[2].ButtonHigh, Mode=TwoWay}" Maximum="100" ValueText="{Binding Periphery.Axes[2].ButtonHighText}"
+                                          TrackHeight="{Binding SliderTrackHeight}" ThumbSize="{Binding SliderThumbSize}" ValueFontSize="{Binding ValueFontSize}" ValueBoxHeight="{Binding ValueBoxHeight}" ValueBoxWidth="{Binding E83ValueBoxWidth}" IsEnabled="{Binding Periphery.Axes[2].IsEditable}" IsDisconnected="{Binding IsDeviceConnected, Converter={StaticResource BoolInverseConverter}}" />
+                    <controls:ToggleField IsDisconnected="{Binding IsDeviceConnected, Converter={StaticResource BoolInverseConverter}}" Margin="{Binding ToggleTopMargin}" LabelText="{Binding Loc[Page_Periph_Invert]}" LabelFontSize="{Binding BlockFontSize}"
+                                          Value="{Binding Periphery.Axes[2].InvertOn, Mode=TwoWay}" IsEnabled="{Binding Periphery.Axes[2].IsEditable}" OnText="{Binding Loc[Common_On]}" OffText="{Binding Loc[Common_Off]}"
+                                          TextSize="{Binding ToggleTextSize}" TrackWidth="{Binding ToggleTrackWidth}" TrackHeight="{Binding ToggleTrackHeight}" ThumbSize="{Binding ToggleThumbSize}" />
+                </StackPanel>
+            </Border>
+        </Grid>
+    </Grid>
+</UserControl>

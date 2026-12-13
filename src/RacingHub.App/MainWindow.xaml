@@ -1,0 +1,331 @@
+﻿<Window x:Class="RacingHub.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:views="clr-namespace:RacingHub.App.Views"
+        mc:Ignorable="d"
+        Title="Racing Hub"
+        Icon="RacingHub.ico"
+        MinWidth="{StaticResource MinWindowWidth}"
+        MinHeight="{StaticResource MinWindowHeight}"
+        Background="{StaticResource BackgroundBrush}"
+        Foreground="{StaticResource TextBrush}"
+        FontFamily="Segoe UI">
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="62" ResizeBorderThickness="6" CornerRadius="0"
+                      GlassFrameThickness="0" UseAeroCaptionButtons="False" />
+    </WindowChrome.WindowChrome>
+
+    <Grid x:Name="RootGrid">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="62" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="48" />
+        </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="{Binding MenuWidth, Converter={StaticResource DoubleToGridLengthConverter}}" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <!-- Header -->
+        <Border Grid.Row="0" Grid.ColumnSpan="2" Background="{StaticResource PanelBrush}">
+            <Border.BorderBrush>
+                <SolidColorBrush Color="#1C282F" />
+            </Border.BorderBrush>
+            <Border.BorderThickness>0,0,0,1</Border.BorderThickness>
+            <Grid>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="24,0,0,0">
+                    <TextBlock Text="RACING" FontSize="29" FontWeight="Bold" Foreground="{StaticResource TextBrush}" />
+                    <TextBlock Text=" HUB" FontSize="29" FontWeight="Bold" Foreground="{StaticResource AccentBrush}" />
+                </StackPanel>
+
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                    <!-- Pedals indicator (E10/Q15): hidden until first discovery this session. -->
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,28,0"
+                                Visibility="{Binding IsPedalsEverVisible, Converter={StaticResource BoolToVisibilityConverter}}">
+                        <Ellipse Width="8" Height="8" VerticalAlignment="Center">
+                            <Ellipse.Style>
+                                <Style TargetType="Ellipse">
+                                    <Setter Property="Fill" Value="{StaticResource BorderBrush}" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsPedalsLinkConnected}" Value="True">
+                                            <Setter Property="Fill" Value="{StaticResource AccentBrush}" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Ellipse.Style>
+                        </Ellipse>
+                        <TextBlock Text="Racing Pedals" Margin="8,0,0,0" Style="{StaticResource BodyText}" FontSize="17" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,28,0">
+                        <Ellipse Width="8" Height="8" VerticalAlignment="Center">
+                            <Ellipse.Style>
+                                <Style TargetType="Ellipse">
+                                    <!-- Default fill lives in the style (not a local value),
+                                         so the connected-state trigger can override it. -->
+                                    <Setter Property="Fill" Value="{StaticResource BorderBrush}" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsDeviceConnected}" Value="True">
+                                            <Setter Property="Fill" Value="{StaticResource AccentBrush}" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Ellipse.Style>
+                        </Ellipse>
+                        <TextBlock Text="FFBeast" Margin="8,0,0,0" Style="{StaticResource BodyText}" FontSize="17" />
+                    </StackPanel>
+
+                    <Button Style="{StaticResource LanguageButtonRu}" Content="RU"
+                            Command="{Binding SetLanguageCommand}" CommandParameter="ru"
+                            AutomationProperties.Name="RU" />
+                    <Button Style="{StaticResource LanguageButtonEn}" Content="EN"
+                            Command="{Binding SetLanguageCommand}" CommandParameter="en"
+                            AutomationProperties.Name="EN" Margin="0,0,16,0" />
+
+                    <Button Style="{StaticResource CaptionButton}" Click="Minimize_Click"
+                            AutomationProperties.Name="{Binding CaptionMinimizeText}">
+                        <Path Style="{StaticResource CaptionGlyph}" Data="{StaticResource CaptionMinimizeGeometry}" />
+                    </Button>
+                    <Button x:Name="MaximizeRestoreButton" Style="{StaticResource CaptionButton}" Click="MaximizeRestore_Click"
+                            AutomationProperties.Name="{Binding CaptionMaximizeText}">
+                        <Path x:Name="MaximizeGlyph" Style="{StaticResource CaptionGlyph}"
+                              Data="{StaticResource CaptionMaximizeGeometry}" />
+                    </Button>
+                    <Button Style="{StaticResource CaptionButton}" Click="Close_Click"
+                            AutomationProperties.Name="{Binding CaptionCloseText}">
+                        <Path Style="{StaticResource CaptionGlyph}" Data="{StaticResource CaptionCloseGeometry}" />
+                    </Button>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- Menu: main pages on top, diagnostics/about pinned directly above the footer. -->
+        <Border Grid.Row="1" Grid.Column="0" Background="{StaticResource PanelBrush}">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource MenuSectionText}" Margin="20,18,0,10"
+                                   Text="{Binding Loc[Menu_BaseSection]}" />
+                        <ItemsControl ItemsSource="{Binding MainPages}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel>
+                                        <!-- E10-fix1: separator above Pedals (existing menu separator style);
+                                             hidden together with the item because it lives in its template. -->
+                                        <Border Height="1" Background="{StaticResource GridBrush}" Margin="16,10,16,12">
+                                            <Border.Style>
+                                                <Style TargetType="Border">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding Key}" Value="pedals">
+                                                            <Setter Property="Visibility" Value="Visible" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
+                                        </Border>
+                                        <Button Style="{StaticResource NavButton}" Content="{Binding Title}" FontSize="{Binding DataContext.MenuFontSize, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                Command="{Binding DataContext.NavigateCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                CommandParameter="{Binding Key}" IsEnabled="{Binding IsEnabled}" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </ScrollViewer>
+                <StackPanel Grid.Row="1">
+                    <Border Height="1" Background="{StaticResource GridBrush}" Margin="16,10,16,12" />
+                    <!-- E12.2: update notification directly above Diagnostics. Collapsed
+                         when no update is known, so the menu geometry is unchanged;
+                         the bottom group is anchored, hence Diagnostics/About and the
+                         footer never move when the block appears (the scrolling main
+                         list above shrinks instead). Latched for the whole session. -->
+                    <Button x:Name="UpdateNotificationButton" Style="{StaticResource UpdateNotificationButton}"
+                            Margin="16,0,16,8" HorizontalAlignment="Stretch"
+                            Visibility="{Binding HasUpdateAvailable, Converter={StaticResource BoolToVisibilityConverter}}"
+                            Command="{Binding ShowUpdateDialogCommand}"
+                            AutomationProperties.Name="{Binding AvailableUpdateText}">
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                            <Ellipse Width="8" Height="8" VerticalAlignment="Center" Margin="0,0,8,0"
+                                     Fill="{StaticResource AccentBrush}" />
+                            <TextBlock Text="{Binding AvailableUpdateText}" VerticalAlignment="Center"
+                                       Foreground="{StaticResource AccentBrush}" />
+                        </StackPanel>
+                    </Button>
+                    <ItemsControl ItemsSource="{Binding BottomPages}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Button Style="{StaticResource NavButton}" Content="{Binding Title}" FontSize="{Binding DataContext.MenuFontSize, RelativeSource={RelativeSource AncestorType=Window}}"
+                                        Command="{Binding DataContext.NavigateCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                        CommandParameter="{Binding Key}" IsEnabled="{Binding IsEnabled}" />
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <Border Height="12" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- Content: Main page fills the viewport (no scrolling at/above the minimum
+             size); placeholder pages keep their own scroll area. -->
+        <views:MainPage Grid.Row="1" Grid.Column="1">
+            <views:MainPage.Style>
+                <Style TargetType="views:MainPage">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding SelectedPageKey}" Value="main">
+                            <Setter Property="Visibility" Value="Visible" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </views:MainPage.Style>
+        </views:MainPage>
+        <views:EffectsPage Grid.Row="1" Grid.Column="1">
+            <views:EffectsPage.Style>
+                <Style TargetType="views:EffectsPage">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding SelectedPageKey}" Value="effects">
+                            <Setter Property="Visibility" Value="Visible" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </views:EffectsPage.Style>
+        </views:EffectsPage>
+        <views:EngineeringPage Grid.Row="1" Grid.Column="1">
+            <views:EngineeringPage.Style>
+                <Style TargetType="views:EngineeringPage">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding SelectedPageKey}" Value="engineering">
+                            <Setter Property="Visibility" Value="Visible" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </views:EngineeringPage.Style>
+        </views:EngineeringPage>
+        <views:PeripheryPage Grid.Row="1" Grid.Column="1">
+            <views:PeripheryPage.Style>
+                <Style TargetType="views:PeripheryPage">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding SelectedPageKey}" Value="periphery">
+                            <Setter Property="Visibility" Value="Visible" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </views:PeripheryPage.Style>
+        </views:PeripheryPage>
+        <views:PresetsPage Grid.Row="1" Grid.Column="1">
+            <views:PresetsPage.Style>
+                <Style TargetType="views:PresetsPage">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding SelectedPageKey}" Value="presets">
+                            <Setter Property="Visibility" Value="Visible" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </views:PresetsPage.Style>
+        </views:PresetsPage>
+        <views:PedalsPage Grid.Row="1" Grid.Column="1">
+            <views:PedalsPage.Style>
+                <Style TargetType="views:PedalsPage">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding SelectedPageKey}" Value="pedals">
+                            <Setter Property="Visibility" Value="Visible" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </views:PedalsPage.Style>
+        </views:PedalsPage>
+        <views:DiagnosticsPage Grid.Row="1" Grid.Column="1">
+            <views:DiagnosticsPage.Style>
+                <Style TargetType="views:DiagnosticsPage">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding SelectedPageKey}" Value="diagnostics">
+                            <Setter Property="Visibility" Value="Visible" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </views:DiagnosticsPage.Style>
+        </views:DiagnosticsPage>
+        <views:AboutPage Grid.Row="1" Grid.Column="1">
+            <views:AboutPage.Style>
+                <Style TargetType="views:AboutPage">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding SelectedPageKey}" Value="about">
+                            <Setter Property="Visibility" Value="Visible" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </views:AboutPage.Style>
+        </views:AboutPage>
+        <ScrollViewer Grid.Row="1" Grid.Column="1" VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollBarVisibility="Disabled" Padding="0">
+            <ScrollViewer.Style>
+                <Style TargetType="ScrollViewer">
+                    <Setter Property="Visibility" Value="Visible" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding SelectedPageKey}" Value="main">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding SelectedPageKey}" Value="effects">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding SelectedPageKey}" Value="engineering">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding SelectedPageKey}" Value="periphery">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding SelectedPageKey}" Value="presets">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding SelectedPageKey}" Value="pedals">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding SelectedPageKey}" Value="diagnostics">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding SelectedPageKey}" Value="about">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </ScrollViewer.Style>
+            <views:PlaceholderPage />
+        </ScrollViewer>
+
+        <!-- Footer: 48 DIP content height; the 1 DIP separator overlays the top edge
+             instead of consuming layout space, so the button keeps exact 8 DIP pads. -->
+        <Border Grid.Row="2" Grid.ColumnSpan="2" Background="{StaticResource PanelBrush}">
+            <Grid>
+                <Rectangle Height="1" VerticalAlignment="Top" Fill="{StaticResource GridBrush}" />
+                <TextBlock Text="{Binding DeviceStatusText}" Style="{StaticResource SecondaryText}"
+                           FontSize="{Binding FooterFontSize}"
+                           VerticalAlignment="Center" Margin="24,0,0,0" />
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding SaveStatusText}" Style="{StaticResource SecondaryText}"
+                               Foreground="{Binding SaveStatusKind, Converter={StaticResource StatusBrushConverter}}" VerticalAlignment="Center" Margin="0,0,16,0" />
+                    <Button Style="{StaticResource FooterSaveButton}" Content="{Binding SaveButtonText}"
+                            Command="{Binding SavePendingCommand}"
+                            IsEnabled="{Binding SaveEnabled}" Margin="0,8,16,8" VerticalAlignment="Center" />
+                    <!-- No explicit IsEnabled binding: command CanExecute is the sole driver
+                         (post-audit fix: a binding to the plain computed CanRebootDevice
+                         froze at its pre-connect value and disabled the button forever). -->
+                    <Button Style="{StaticResource FooterRebootButton}" Content="{Binding Loc[Footer_Reboot]}"
+                            Command="{Binding RebootDeviceCommand}" Margin="0,8,22,8" VerticalAlignment="Center" />
+                </StackPanel>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

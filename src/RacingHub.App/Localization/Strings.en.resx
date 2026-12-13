@@ -1,0 +1,422 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <xsd:schema xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns="http://www.w3.org/2001/XMLSchema" elementFormDefault="qualified" />
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="Menu_BaseSection" xml:space="preserve"><value>WHEEL BASE</value></data>
+  <data name="Nav_Main" xml:space="preserve"><value>Main Settings</value></data>
+  <data name="Nav_Effects" xml:space="preserve"><value>FFB Effects</value></data>
+  <data name="Nav_Engineering" xml:space="preserve"><value>Engineering Settings</value></data>
+  <data name="Nav_Periphery" xml:space="preserve"><value>Periphery</value></data>
+  <data name="Nav_Presets" xml:space="preserve"><value>Presets</value></data>
+  <data name="Nav_Pedals" xml:space="preserve"><value>Pedals</value></data>
+  <data name="Nav_Diagnostics" xml:space="preserve"><value>Diagnostics</value></data>
+  <data name="Nav_About" xml:space="preserve"><value>About</value></data>
+  <data name="Header_Pedals" xml:space="preserve"><value>Pedals</value></data>
+  <data name="Shell_Placeholder" xml:space="preserve"><value>Interface shell (E8.1)</value></data>
+  <data name="Footer_DeviceDisconnected" xml:space="preserve"><value>Device not connected</value></data>
+  <data name="Footer_SaveButton" xml:space="preserve"><value>Save &amp; Reboot</value></data>
+  <data name="Footer_Saving" xml:space="preserve"><value>Saving…</value></data>
+  <data name="Footer_Saved" xml:space="preserve"><value>Saved</value></data>
+  <data name="Footer_SaveFailed" xml:space="preserve"><value>Failed to apply the value</value></data>
+  <data name="Footer_CalSpeedNotApplied" xml:space="preserve"><value>The controller did not apply the value</value></data>
+  <data name="Footer_DeferredPending" xml:space="preserve"><value>Will apply after Save &amp; reboot</value></data>
+  <data name="Footer_UnsavedChanges" xml:space="preserve"><value>Unsaved changes</value></data>
+  <data name="Page_Periph_Z0Reset" xml:space="preserve"><value>Reset center (Z0)</value></data>
+  <data name="Page_Periph_Z0Note" xml:space="preserve"><value>Reboot required after saving</value></data>
+  <data name="Confirm_D06Title" xml:space="preserve"><value>Confirm change</value></data>
+  <data name="Confirm_EngTitle" xml:space="preserve"><value>Engineering settings change</value></data>
+  <data name="Confirm_EngMessage" xml:space="preserve"><value>Incorrect encoder, pole-pair or braking-resistor settings may cause uncontrolled wheel movement or damage to equipment.</value></data>
+  <data name="Confirm_EngMessage2" xml:space="preserve"><value>This warning will not be shown again within the current connection</value></data>
+  <data name="Common_Continue" xml:space="preserve"><value>Continue</value></data>
+  <data name="Confirm_D06Message" xml:space="preserve"><value>Change {0}: {1} → {2}?</value></data>
+  <data name="Diag_MsgWriteApplied" xml:space="preserve"><value>{0}: {1} → {2} applied</value></data>
+  <data name="Diag_MsgWriteNotApplied" xml:space="preserve"><value>{0}: requested {2}, controller did not apply the value (actual {1})</value></data>
+  <data name="Diag_MsgWriteRejected" xml:space="preserve"><value>{0}: requested {2} (was {1}), rejected: {3}</value></data>
+  <data name="Diag_MsgSaveSent" xml:space="preserve"><value>Save sent to device</value></data>
+  <data name="Diag_MsgSaveFailed" xml:space="preserve"><value>Save failed ({0}): {1}</value></data>
+  <data name="Diag_MsgDeferredPending" xml:space="preserve"><value>{0}: {1} → {2} pending until save</value></data>
+  <data name="Diag_MsgDeferredCancelled" xml:space="preserve"><value>{0}: {1} → {2} cancelled before save</value></data>
+  <data name="Diag_MsgCenterSent" xml:space="preserve"><value>Reset-center command sent</value></data>
+  <data name="Diag_MsgRebootSent" xml:space="preserve"><value>Reboot command sent</value></data>
+  <data name="Diag_MsgCommandFailed" xml:space="preserve"><value>{0}: failed ({1})</value></data>
+  <data name="Dialog_RebootMessage" xml:space="preserve"><value>Reboot the base? Unsaved RAM values will be lost.</value></data>
+  <data name="Dialog_RebootUnsavedMessage" xml:space="preserve"><value>There are unsaved changes. Rebooting without saving will lose them. Continue?</value></data>
+  <data name="Caption_Minimize" xml:space="preserve"><value>Minimize</value></data>
+  <data name="Caption_Maximize" xml:space="preserve"><value>Maximize</value></data>
+  <data name="Caption_Restore" xml:space="preserve"><value>Restore</value></data>
+  <data name="Caption_Close" xml:space="preserve"><value>Close</value></data>
+  <data name="Page_Main_Wheel" xml:space="preserve"><value>Wheel</value></data>
+  <data name="Page_Main_Center" xml:space="preserve"><value>Center</value></data>
+  <data name="Page_Main_TotalFfb" xml:space="preserve"><value>Total FFB Force (%)</value></data>
+  <data name="Page_Main_PowerLimit" xml:space="preserve"><value>Power Limit (%)</value></data>
+  <data name="Page_Main_MotionRange" xml:space="preserve"><value>Rotation Angle</value></data>
+  <data name="Page_Main_PresetLabel" xml:space="preserve"><value>Preset</value></data>
+  <data name="Page_Main_Ffb" xml:space="preserve"><value>FFB</value></data>
+  <data name="Unit_Nm" xml:space="preserve"><value>Nm</value></data>
+  <data name="Footer_LicensePro" xml:space="preserve"><value>PRO</value></data>
+  <data name="Footer_LicenseLight" xml:space="preserve"><value>Light</value></data>
+  <data name="Dialog_Torque_Title" xml:space="preserve"><value>Torque Calculation Settings</value></data>
+  <data name="Dialog_Torque_Label" xml:space="preserve"><value>Maximum motor torque</value></data>
+  <data name="Dialog_Torque_Hint" xml:space="preserve"><value>Specify the assumed maximum torque of your motor at Power Limit 100%. This value is used only to calculate the displayed torque and does not affect the wheel base operation.</value></data>
+  <data name="Dialog_Torque_Invalid" xml:space="preserve"><value>Invalid value</value></data>
+  <data name="Common_Cancel" xml:space="preserve"><value>Cancel</value></data>
+  <data name="Common_Apply" xml:space="preserve"><value>Apply</value></data>
+  <data name="Page_Effects_Main" xml:space="preserve"><value>Main effects</value></data>
+  <data name="Page_Effects_SoftStop" xml:space="preserve"><value>Soft stop</value></data>
+  <data name="Page_Effects_DirectX" xml:space="preserve"><value>DirectX FFB</value></data>
+  <data name="Page_Effects_MotionRange" xml:space="preserve"><value>Motion range (°)</value></data>
+  <data name="Page_Effects_IntegratedSpring" xml:space="preserve"><value>Integrated spring (%)</value></data>
+  <data name="Page_Effects_StaticDampening" xml:space="preserve"><value>Static dampening (%)</value></data>
+  <data name="Page_Effects_DynamicDampening" xml:space="preserve"><value>Dynamic dampening (%)</value></data>
+  <data name="Page_Effects_SoftStopRange" xml:space="preserve"><value>Soft stop range (°)</value></data>
+  <data name="Page_Effects_SoftStopStrength" xml:space="preserve"><value>Soft stop strength (%)</value></data>
+  <data name="Page_Effects_SoftStopDampening" xml:space="preserve"><value>Soft stop dampening (%)</value></data>
+  <data name="Page_Effects_DxSpring" xml:space="preserve"><value>Spring Force Strength (%)</value></data>
+  <data name="Page_Effects_DxConstant" xml:space="preserve"><value>Constant Force Strength (%)</value></data>
+  <data name="Page_Effects_DxPeriodic" xml:space="preserve"><value>Periodic Force Strength (%)</value></data>
+  <data name="Page_Effects_InvertConstant" xml:space="preserve"><value>Invert Constant Force</value></data>
+  <data name="Page_Eng_Motor" xml:space="preserve"><value>Motor</value></data>
+  <data name="Page_Eng_Encoder" xml:space="preserve"><value>Encoder &amp; direction</value></data>
+  <data name="Page_Eng_Calibration" xml:space="preserve"><value>Calibration</value></data>
+  <data name="Page_Eng_Controller" xml:space="preserve"><value>Controller</value></data>
+  <data name="Page_Eng_BrakingLimit" xml:space="preserve"><value>Braking Limit (%)</value></data>
+  <data name="Page_Eng_PolePairs" xml:space="preserve"><value>Pole pairs</value></data>
+  <data name="Page_Eng_EnableForces" xml:space="preserve"><value>Enable Forces</value></data>
+  <data name="Page_Eng_EnableForcesNote" xml:space="preserve"><value>Controller reboot required</value></data>
+  <data name="Page_Eng_EncoderCpr" xml:space="preserve"><value>Encoder CPR (imp/rev)</value></data>
+  <data name="Page_Eng_InvertJoystick" xml:space="preserve"><value>Invert Joystick Output</value></data>
+  <data name="Page_Eng_InvertForce" xml:space="preserve"><value>Invert Force Output</value></data>
+  <data name="Page_Eng_PGain" xml:space="preserve"><value>P-Gain</value></data>
+  <data name="Page_Eng_IGain" xml:space="preserve"><value>I-Gain</value></data>
+  <data name="Page_Eng_PositionSmoothing" xml:space="preserve"><value>Position Smoothing (%)</value></data>
+  <data name="Page_Eng_SpeedBuffer" xml:space="preserve"><value>Speed Sample Buffer Size</value></data>
+  <data name="Page_Eng_DebugForces" xml:space="preserve"><value>Debug Forces</value></data>
+  <data name="Page_Eng_CalibrationMagnitude" xml:space="preserve"><value>Calibration magnitude (%)</value></data>
+  <data name="Page_Eng_CalibrationSpeed" xml:space="preserve"><value>Calibration speed (%)</value></data>
+  <data name="Page_Periph_TabGpio" xml:space="preserve"><value>GPIO</value></data>
+  <data name="Page_Periph_TabSpi" xml:space="preserve"><value>SPI</value></data>
+  <data name="Page_Periph_TabButtons" xml:space="preserve"><value>Button Modes</value></data>
+  <data name="Page_Periph_TabAxes" xml:space="preserve"><value>Analog Axes</value></data>
+  <data name="Page_Periph_Gpio14" xml:space="preserve"><value>GPIO 1–4</value></data>
+  <data name="Page_Periph_Gpio58" xml:space="preserve"><value>GPIO 5–8</value></data>
+  <data name="Page_Periph_Encoder" xml:space="preserve"><value>Encoder</value></data>
+  <data name="Page_Periph_SpiExtension" xml:space="preserve"><value>SPI Extension</value></data>
+  <data name="Page_Periph_SpiSettings" xml:space="preserve"><value>SPI Settings</value></data>
+  <data name="Page_Periph_ExtensionMode" xml:space="preserve"><value>Extension mode</value></data>
+  <data name="Page_Periph_SpiMode" xml:space="preserve"><value>SPI mode</value></data>
+  <data name="Page_Periph_SpiLatchMode" xml:space="preserve"><value>Latch mode</value></data>
+  <data name="Page_Periph_SpiLatchDelay" xml:space="preserve"><value>Latch delay (µs)</value></data>
+  <data name="Page_Periph_SpiClkLength" xml:space="preserve"><value>SCK pulse length (µs)</value></data>
+  <data name="Page_Periph_Buttons18" xml:space="preserve"><value>GPIO Buttons 1–8</value></data>
+  <data name="Page_Periph_Buttons916" xml:space="preserve"><value>Shift Register 1 (9–16)</value></data>
+  <data name="Page_Periph_Buttons1724" xml:space="preserve"><value>Shift Register 2 (17–24)</value></data>
+  <data name="Page_Periph_Buttons2532" xml:space="preserve"><value>Shift Register 3 (25–32)</value></data>
+  <data name="Page_Periph_LowerDeadZone" xml:space="preserve"><value>Lower dead zone (counts)</value></data>
+  <data name="Page_Periph_UpperDeadZone" xml:space="preserve"><value>Upper dead zone (counts)</value></data>
+  <data name="Page_Periph_SmoothingPct" xml:space="preserve"><value>Smoothing (%)</value></data>
+  <data name="Page_Periph_ButtonLowPct" xml:space="preserve"><value>Button low (%)</value></data>
+  <data name="Page_Periph_ButtonHighPct" xml:space="preserve"><value>Button high (%)</value></data>
+  <data name="Page_Periph_Invert" xml:space="preserve"><value>Invert</value></data>
+  <data name="Common_On" xml:space="preserve"><value>On</value></data>
+  <data name="Common_Off" xml:space="preserve"><value>Off</value></data>
+  <data name="Footer_Reboot" xml:space="preserve"><value>Reboot</value></data>
+  <data name="Common_Close" xml:space="preserve"><value>Close</value></data>
+  <data name="Page_Eng_ServiceSection" xml:space="preserve"><value>Service operations</value></data>
+  <data name="Page_Eng_DfuButton" xml:space="preserve"><value>Switch to DFU mode</value></data>
+  <data name="Dialog_Dfu_Confirm" xml:space="preserve"><value>Switch to DFU</value></data>
+  <data name="Page_Eng_DfuConfirmMessage" xml:space="preserve"><value>The controller will switch to DFU mode (STM32 bootloader) and disappear from the app. Firmware is not changed. To return, fully power it off (24 V and USB) and on again. Continue?</value></data>
+  <data name="Diag_MsgDfuSent" xml:space="preserve"><value>DFU command sent: controller switched to bootloader</value></data>
+  <data name="Diag_MsgDfuFailed" xml:space="preserve"><value>Failed to send the DFU command</value></data>
+  <data name="Page_Diag_DeviceInfo" xml:space="preserve"><value>Device information</value></data>
+  <data name="Page_Diag_ConnectionState" xml:space="preserve"><value>Connection state</value></data>
+  <data name="Page_Diag_Journal" xml:space="preserve"><value>Event journal</value></data>
+  <data name="Page_Diag_Device" xml:space="preserve"><value>Device</value></data>
+  <data name="Page_Diag_License" xml:space="preserve"><value>License</value></data>
+  <data name="Page_Diag_Firmware" xml:space="preserve"><value>Firmware</value></data>
+  <data name="Page_Diag_Compat" xml:space="preserve"><value>Compatibility</value></data>
+  <data name="Page_Diag_UsbConnection" xml:space="preserve"><value>USB connection</value></data>
+  <data name="Page_Diag_TelemetryRate" xml:space="preserve"><value>Telemetry rate</value></data>
+  <data name="Page_Diag_Packets" xml:space="preserve"><value>Packets received</value></data>
+  <data name="Page_Diag_ReadErrors" xml:space="preserve"><value>Read errors</value></data>
+  <data name="Page_Diag_Disconnects" xml:space="preserve"><value>Disconnects</value></data>
+  <data name="Page_Diag_Connected" xml:space="preserve"><value>Connected</value></data>
+  <data name="Page_Diag_Disconnected" xml:space="preserve"><value>Not connected</value></data>
+  <data name="Page_Diag_CompatConfirmed" xml:space="preserve"><value>Confirmed</value></data>
+  <data name="Page_Diag_CompatUnknown" xml:space="preserve"><value>Not confirmed</value></data>
+  <data name="Page_Diag_Hz" xml:space="preserve"><value>Hz</value></data>
+  <data name="Page_Diag_FilterAll" xml:space="preserve"><value>All</value></data>
+  <data name="Page_Diag_Clear" xml:space="preserve"><value>Clear journal</value></data>
+  <data name="Page_Diag_Copy" xml:space="preserve"><value>Copy</value></data>
+  <data name="Page_Diag_ReportProblem" xml:space="preserve"><value>Report a problem</value></data>
+  <data name="Diag_MsgAppStarted" xml:space="preserve"><value>Racing Hub started</value></data>
+  <data name="Diag_MsgDeviceDetected" xml:space="preserve"><value>FFBeast Wheel device detected</value></data>
+  <data name="Diag_MsgUsbConnected" xml:space="preserve"><value>USB connection established</value></data>
+  <data name="Diag_MsgSettingsRead" xml:space="preserve"><value>Controller settings read</value></data>
+  <data name="Diag_MsgTelemetryStarted" xml:space="preserve"><value>Telemetry receiving started</value></data>
+  <data name="Diag_MsgDisconnected" xml:space="preserve"><value>Device disconnected</value></data>
+  <data name="Diag_MsgExpectedDisconnect" xml:space="preserve"><value>Expected disconnect after {0} command</value></data>
+  <data name="Diag_MsgExpectedReconnectTimeout" xml:space="preserve"><value>Controller did not return after restart ({0})</value></data>
+  <data name="Diag_MsgParseErrors" xml:space="preserve"><value>Telemetry parse errors</value></data>
+  <data name="About_GitHub" xml:space="preserve"><value>GitHub</value></data>
+  <data name="About_Support" xml:space="preserve"><value>Support development</value></data>
+  <data name="About_SupportText" xml:space="preserve"><value>Racing Hub is a free and open-source application.
+
+If you find it useful, you can support its development. All features are available for free.</value></data>
+  <data name="About_SupportThanks" xml:space="preserve"><value>Thank you for your support!</value></data>
+  <data name="About_SupportOpenFailed" xml:space="preserve"><value>Could not open the link. Please try again later.</value></data>
+  <data name="Menu_UpdateAvailable" xml:space="preserve"><value>Version {0} available</value></data>
+  <data name="Update_DialogTitle" xml:space="preserve"><value>A newer version is available</value></data>
+  <data name="Update_CurrentVersion" xml:space="preserve"><value>Current version: {0}</value></data>
+  <data name="Update_LatestVersion" xml:space="preserve"><value>New version: {0}</value></data>
+  <data name="Update_OpenRelease" xml:space="preserve"><value>Open release page</value></data>
+  <data name="Update_OpenFailed" xml:space="preserve"><value>Could not open the link. Please try again later.</value></data>
+  <data name="About_CheckUpdates" xml:space="preserve"><value>Check for updates</value></data>
+  <data name="About_UpdateChecking" xml:space="preserve"><value>Checking for updates…</value></data>
+  <data name="About_UpdateNotConfigured" xml:space="preserve"><value>Update source not configured</value></data>
+  <data name="About_UpdateUpToDate" xml:space="preserve"><value>You are on the latest version</value></data>
+  <data name="About_UpdateAvailable" xml:space="preserve"><value>A newer version is available</value></data>
+  <data name="About_UpdateFailed" xml:space="preserve"><value>Update check failed</value></data>
+  <data name="About_FreeText" xml:space="preserve"><value>Free application with open source code</value></data>
+  <data name="About_MitLink" xml:space="preserve"><value>MIT License</value></data>
+  <data name="About_ThirdPartyLink" xml:space="preserve"><value>Third-party libraries</value></data>
+  <data name="About_IndependentText" xml:space="preserve"><value>Independent project. Not an official FFBeast application.</value></data>
+  <data name="About_MitTitle" xml:space="preserve"><value>MIT License</value></data>
+  <data name="About_ThirdPartyTitle" xml:space="preserve"><value>Third-party libraries</value></data>
+  <data name="About_MitText" xml:space="preserve"><value>Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+The full official MIT License text is included in the LICENSE file in the project repository.</value></data>
+  <data name="About_ThirdPartyText" xml:space="preserve"><value>Racing Hub uses the following third-party components (shipped with the application; license texts are available locally in the installer/repository):
+
+• HidSharp 2.6.4 — HID device access library. Apache License 2.0.
+• System.IO.Ports 10.0.0 and System.Management 10.0.0 — COM port access and pedals device discovery (Racing Pedals). License: MIT (Microsoft).
+• CommunityToolkit.Mvvm — MVVM infrastructure. MIT License.
+• Microsoft .NET 10 Runtime — runtime environment. MIT License; third-party notices are in the THIRD-PARTY-NOTICES file shipped with the runtime.
+
+Test libraries (xUnit v3) are development-only and are not part of the application.
+
+Racing Hub is an independent project and is not an official FFBeast application.</value></data>
+<data name="Page_Presets_My" xml:space="preserve"><value>My presets</value></data>
+<data name="Page_Presets_Create" xml:space="preserve"><value>+ Create preset</value></data>
+<data name="Page_Presets_Import" xml:space="preserve"><value>Import</value></data>
+<data name="Page_Presets_Export" xml:space="preserve"><value>Export</value></data>
+<data name="Page_Presets_None" xml:space="preserve"><value>No preset selected</value></data>
+<data name="Page_Presets_Compare" xml:space="preserve"><value>Settings comparison</value></data>
+<data name="Page_Presets_Parameter" xml:space="preserve"><value>PARAMETER</value></data>
+<data name="Page_Presets_Base" xml:space="preserve"><value>BASE</value></data>
+<data name="Page_Presets_Preset" xml:space="preserve"><value>PRESET</value></data>
+<data name="Page_Presets_Differing" xml:space="preserve"><value>Differing parameters: {0}</value></data>
+<data name="Page_Presets_MotionClamped" xml:space="preserve"><value>Angle limited to the current license maximum</value></data>
+<data name="Page_Presets_Blocked" xml:space="preserve"><value>Application blocked for parameters: {0}</value></data>
+<data name="Page_Presets_Rename" xml:space="preserve"><value>Rename</value></data>
+<data name="Page_Presets_Duplicate" xml:space="preserve"><value>Duplicate</value></data>
+<data name="Page_Presets_Delete" xml:space="preserve"><value>Delete</value></data>
+<data name="Page_Presets_Update" xml:space="preserve"><value>Update preset</value></data>
+<data name="Page_Presets_Apply" xml:space="preserve"><value>Apply preset</value></data>
+<data name="Page_Presets_CopySuffix" xml:space="preserve"><value>copy</value></data>
+<data name="Page_Presets_StoreLoadFailed" xml:space="preserve"><value>Could not load the preset library. The file was not changed; fix it manually.</value></data>
+<data name="Page_Presets_CaptureFailed" xml:space="preserve"><value>Could not create a preset from the current settings.</value></data>
+<data name="Page_Presets_CaptureFailedField" xml:space="preserve"><value>Could not capture parameter "{0}": its value is unavailable or invalid.</value></data>
+<data name="Page_Presets_Error_SaveFailed" xml:space="preserve"><value>Could not save the preset library.</value></data>
+<data name="Page_Presets_Error_FlushFailed" xml:space="preserve"><value>Could not apply pending changes before capturing the preset.</value></data>
+<data name="Page_Presets_Error_FileTooLarge" xml:space="preserve"><value>File is too large (over 1 MiB).</value></data>
+<data name="Page_Presets_Error_FileInvalid" xml:space="preserve"><value>Invalid preset file.</value></data>
+<data name="Page_Presets_Error_FileIo" xml:space="preserve"><value>Could not read the file.</value></data>
+<data name="Page_Presets_Error_ExportFailed" xml:space="preserve"><value>Could not export the preset.</value></data>
+<data name="Page_Presets_ImportCancelled" xml:space="preserve"><value>Import cancelled.</value></data>
+<data name="Dialog_Preset_NameLabel" xml:space="preserve"><value>Preset name</value></data>
+<data name="Dialog_Preset_NameInvalid" xml:space="preserve"><value>Enter a valid name that is not already in the library.</value></data>
+<data name="Dialog_Preset_FileFilter" xml:space="preserve"><value>Preset JSON files (*.json)|*.json|All files (*.*)|*.*</value></data>
+<data name="Dialog_PresetCreate_Title" xml:space="preserve"><value>Create preset</value></data>
+<data name="Dialog_PresetCreate_Hint" xml:space="preserve"><value>The current confirmed FFB settings, rotation angle and Power Limit will be saved to the preset.</value></data>
+<data name="Dialog_PresetCreate_Confirm" xml:space="preserve"><value>Create</value></data>
+<data name="Dialog_PresetUpdate_Title" xml:space="preserve"><value>Update preset</value></data>
+<data name="Dialog_PresetUpdate_Message" xml:space="preserve"><value>Replace the settings of preset "{0}" with the current device settings? The preset name stays the same.</value></data>
+<data name="Dialog_PresetUpdate_Confirm" xml:space="preserve"><value>Update</value></data>
+<data name="Dialog_PresetRename_Title" xml:space="preserve"><value>Rename preset</value></data>
+<data name="Dialog_PresetRename_Confirm" xml:space="preserve"><value>Rename</value></data>
+<data name="Dialog_PresetDuplicate_Title" xml:space="preserve"><value>Duplicate preset</value></data>
+<data name="Dialog_PresetDuplicate_Confirm" xml:space="preserve"><value>Create copy</value></data>
+<data name="Dialog_PresetDelete_Title" xml:space="preserve"><value>Delete preset</value></data>
+<data name="Dialog_PresetDelete_Message" xml:space="preserve"><value>Delete the saved preset "{0}"? The current wheelbase settings will not change. This cannot be undone.</value></data>
+<data name="Dialog_PresetDelete_Confirm" xml:space="preserve"><value>Delete</value></data>
+<data name="Dialog_PresetImport_Title" xml:space="preserve"><value>Import preset</value></data>
+<data name="Dialog_PresetImport_Hint" xml:space="preserve"><value>A preset with this name already exists in the library. Enter a different name for the imported preset.</value></data>
+<data name="Dialog_PresetImport_Confirm" xml:space="preserve"><value>Import</value></data>
+<data name="Diag_MsgPresetCreated" xml:space="preserve"><value>Preset "{0}" created</value></data>
+<data name="Diag_MsgPresetUpdated" xml:space="preserve"><value>Preset "{0}" updated</value></data>
+<data name="Diag_MsgPresetRenamed" xml:space="preserve"><value>Preset "{0}" renamed to "{1}"</value></data>
+<data name="Diag_MsgPresetDuplicated" xml:space="preserve"><value>Copy of preset "{0}" created</value></data>
+<data name="Diag_MsgPresetDeleted" xml:space="preserve"><value>Preset "{0}" deleted</value></data>
+<data name="Diag_MsgPresetImported" xml:space="preserve"><value>Preset "{0}" imported</value></data>
+<data name="Diag_MsgPresetExported" xml:space="preserve"><value>Preset "{0}" exported</value></data>
+<data name="Diag_MsgPresetCaptureFailed" xml:space="preserve"><value>Could not capture preset: parameter {0}</value></data>
+<data name="Diag_MsgPresetCaptureFailedGeneric" xml:space="preserve"><value>Could not capture preset parameters</value></data>
+<data name="Diag_MsgPresetSaveFailed" xml:space="preserve"><value>Could not save the preset library</value></data>
+<data name="Diag_MsgPresetStoreLoadFailed" xml:space="preserve"><value>Could not load the preset library</value></data>
+<data name="Diag_MsgPresetImportFailed" xml:space="preserve"><value>Could not import the preset</value></data>
+<data name="Diag_MsgPresetImportTooLarge" xml:space="preserve"><value>Preset file is too large</value></data>
+<data name="Diag_MsgPresetExportFailed" xml:space="preserve"><value>Could not export the preset</value></data>
+<data name="Page_Presets_Custom" xml:space="preserve"><value>Custom settings</value></data>
+<data name="Page_Presets_AlreadyMatches" xml:space="preserve"><value>The preset already matches the device settings.</value></data>
+<data name="Page_Presets_ApplyPartial" xml:space="preserve"><value>Partially applied: {0} of {1}. Other parameters were not changed.</value></data>
+<data name="Page_Presets_ApplyFailed" xml:space="preserve"><value>Could not apply the preset.</value></data>
+<data name="Dialog_PresetApply_Title" xml:space="preserve"><value>Apply preset</value></data>
+<data name="Dialog_PresetApply_Message" xml:space="preserve"><value>Apply settings of preset "{0}"?</value></data>
+<data name="Dialog_PresetApply_MotionClamped" xml:space="preserve"><value>Rotation angle will be limited to the current license maximum: {0}°.</value></data>
+<data name="Dialog_PresetApply_Skipped" xml:space="preserve"><value>Parameters unavailable on the current license will be skipped: {0}.</value></data>
+<data name="Dialog_PresetApply_Confirm" xml:space="preserve"><value>Apply</value></data>
+<data name="Diag_MsgPresetApplied" xml:space="preserve"><value>Preset "{0}" applied</value></data>
+<data name="Diag_MsgPresetPartial" xml:space="preserve"><value>Preset "{0}" partially applied: {1} of {2}</value></data>
+<data name="Diag_MsgPresetApplyFailed" xml:space="preserve"><value>Could not apply preset "{0}": {1}</value></data>
+<data name="Diag_MsgPresetPreflightDenied" xml:space="preserve"><value>Preset application blocked by preflight: {0}</value></data>
+<data name="Diag_MsgPresetAlreadyMatches" xml:space="preserve"><value>The preset already matches the device settings</value></data>
+<data name="Diag_MsgPresetFieldSkipped" xml:space="preserve"><value>Preset: parameter {0} skipped ({1})</value></data>
+<data name="Diag_MsgPresetMotionClamped" xml:space="preserve"><value>Preset: MotionRange clamped: {0} -&gt; {1}</value></data>
+<data name="Diag_MsgPresetFlushFailed" xml:space="preserve"><value>Could not apply pending changes before the preset</value></data>
+<data name="Footer_PresetApplyFailed" xml:space="preserve"><value>Preset application failed</value></data>
+<data name="Page_Presets_Active" xml:space="preserve"><value>Active</value></data>
+<data name="Page_Pedals_Brake" xml:space="preserve"><value>BRAKE</value></data>
+<data name="Page_Pedals_Gas" xml:space="preserve"><value>GAS</value></data>
+<data name="Page_Pedals_Calibration" xml:space="preserve"><value>Calibration</value></data>
+<data name="Page_Pedals_Zero" xml:space="preserve"><value>Zero</value></data>
+<data name="Page_Pedals_Max" xml:space="preserve"><value>Maximum</value></data>
+<data name="Page_Pedals_DeadZone" xml:space="preserve"><value>Dead zone</value></data>
+<data name="Page_Pedals_Settings" xml:space="preserve"><value>⚙ Settings</value></data>
+<data name="Page_Pedals_CurveLinear" xml:space="preserve"><value>Linear</value></data>
+<data name="Page_Pedals_CurveCustom" xml:space="preserve"><value>Custom</value></data>
+<data name="Page_Pedals_CurveTrail" xml:space="preserve"><value>Trail</value></data>
+<data name="Page_Pedals_CurveProgressive" xml:space="preserve"><value>Progressive</value></data>
+<data name="Page_Pedals_CurveThreshold" xml:space="preserve"><value>Threshold</value></data>
+<data name="Page_Pedals_CurvePartial" xml:space="preserve"><value>Partial</value></data>
+<data name="Page_Pedals_CurveSmooth" xml:space="preserve"><value>Smooth</value></data>
+<data name="Page_Pedals_CurveLinearFull" xml:space="preserve"><value>Linear</value></data>
+<data name="Page_Pedals_CurveTrailFull" xml:space="preserve"><value>Trail Braking</value></data>
+<data name="Page_Pedals_CurveProgressiveFull" xml:space="preserve"><value>Progressive</value></data>
+<data name="Page_Pedals_CurveThresholdFull" xml:space="preserve"><value>Threshold</value></data>
+<data name="Page_Pedals_CurveSmoothFull" xml:space="preserve"><value>Smooth Throttle</value></data>
+<data name="Page_Pedals_CurvePartialFull" xml:space="preserve"><value>Partial Throttle</value></data>
+<data name="Page_Pedals_CurveProgressiveGasFull" xml:space="preserve"><value>Progressive Gas</value></data>
+<data name="Page_Pedals_CurveCustomFull" xml:space="preserve"><value>Custom (9 points)</value></data>
+<data name="Page_Pedals_NewPreset" xml:space="preserve"><value>New preset</value></data>
+<data name="Page_Pedals_SavePreset" xml:space="preserve"><value>Save</value></data>
+<data name="Page_Pedals_DeletePreset" xml:space="preserve"><value>Delete preset</value></data>
+<data name="Page_Pedals_ResetCurve" xml:space="preserve"><value>Reset curve</value></data>
+<data name="Page_Pedals_ResetAll" xml:space="preserve"><value>Reset all settings</value></data>
+<data name="Page_Pedals_FirmwareFmt" xml:space="preserve"><value>Firmware v{0}</value></data>
+<data name="Page_Pedals_FirmwareUnknown" xml:space="preserve"><value>Firmware: —</value></data>
+<data name="Page_Pedals_NoSignal" xml:space="preserve"><value>No signal</value></data>
+<data name="Page_Pedals_SetMax" xml:space="preserve"><value>Calibrate MAX</value></data>
+<data name="Dialog_Pedals_Title" xml:space="preserve"><value>Pedal settings</value></data>
+<data name="Dialog_Pedals_Port" xml:space="preserve"><value>COM port</value></data>
+<data name="Dialog_Pedals_Refresh" xml:space="preserve"><value>Refresh</value></data>
+<data name="Dialog_Pedals_Connect" xml:space="preserve"><value>Connect</value></data>
+<data name="Dialog_Pedals_Disconnect" xml:space="preserve"><value>Disconnect</value></data>
+<data name="Dialog_Pedals_FullReset" xml:space="preserve"><value>Full reset</value></data>
+<data name="Dialog_Pedals_ConnectedFmt" xml:space="preserve"><value>Connected: {0}</value></data>
+<data name="Dialog_Pedals_Disconnected" xml:space="preserve"><value>Disconnected</value></data>
+<data name="Pedals_Status_Waiting" xml:space="preserve"><value>Waiting for pedals…</value></data>
+<data name="Pedals_Status_CheckingFmt" xml:space="preserve"><value>Checking firmware: {0}</value></data>
+<data name="Pedals_Status_LostAuto" xml:space="preserve"><value>Connection lost. Waiting for pedals…</value></data>
+<data name="Pedals_Status_Lost" xml:space="preserve"><value>Connection lost</value></data>
+<data name="Pedals_PortUnavailableFmt" xml:space="preserve"><value>Port unavailable: {0}</value></data>
+<data name="Pedals_SelectPort" xml:space="preserve"><value>Select a COM port</value></data>
+<data name="Pedals_IncompatibleProto" xml:space="preserve"><value>Protocol 2.0.0 required</value></data>
+<data name="Pedals_IncompatibleAxmax" xml:space="preserve"><value>Incompatible axis range (axmax=65535 expected)</value></data>
+<data name="Pedals_IncompatibleCalapi" xml:space="preserve"><value>calapi=1 required</value></data>
+<data name="Pedals_NoResponse" xml:space="preserve"><value>No response from the device</value></data>
+<data name="Pedals_NoTelemetry" xml:space="preserve"><value>No telemetry</value></data>
+<data name="Pedals_GetBudget" xml:space="preserve"><value>GET budget exhausted: too many confirmation attempts</value></data>
+<data name="Pedals_DataFormatFmt" xml:space="preserve"><value>Invalid response to GET: {0}</value></data>
+<data name="Pedals_FlashUnknown" xml:space="preserve"><value>Outcome of the last Flash write is undetermined: reading and LOAD only</value></data>
+<data name="Pedals_CalBusyBlocked" xml:space="preserve"><value>Calibration in progress: settings changes are blocked</value></data>
+<data name="Pedals_WaitApply" xml:space="preserve"><value>Wait for settings to apply</value></data>
+<data name="Pedals_QExhausted" xml:space="preserve"><value>Addressed query counter exhausted: close COM and restart the application</value></data>
+<data name="Pedals_CalApiMissing" xml:space="preserve"><value>Calibration unavailable: firmware with cal API support required</value></data>
+<data name="Pedals_CalAlready" xml:space="preserve"><value>Calibration is already running</value></data>
+<data name="Pedals_PresetConflict" xml:space="preserve"><value>The preset file was changed by another process. Changes were re-read; please save again.</value></data>
+<data name="Pedals_PresetBusy" xml:space="preserve"><value>The preset file is in use by another process instance. Saving cancelled.</value></data>
+<data name="Pedals_PresetSelectFirst" xml:space="preserve"><value>Select a preset from the list first.</value></data>
+<data name="Pedals_PresetStoreFailedFmt" xml:space="preserve"><value>The preset file is damaged, unavailable or in an incompatible format (axmax=65535 expected): {0} — {1}. Saving cancelled; the file was not overwritten.</value></data>
+<data name="Dialog_Pedals_ResetAllTitle" xml:space="preserve"><value>Reset all settings</value></data>
+<data name="Dialog_Pedals_ResetAllMessage" xml:space="preserve"><value>Travel range, dead zone and curve mode will be reset to factory values for both pedals.
+
+Calibration zeros, custom curve points and PC presets are preserved.</value></data>
+<data name="Dialog_Pedals_FormatTitle" xml:space="preserve"><value>Confirm full reset</value></data>
+<data name="Dialog_Pedals_FormatMessage" xml:space="preserve"><value>Both pedals' settings will return to factory values. Release the pedals for auto-zero. PC presets are preserved.</value></data>
+<data name="Dialog_Pedals_ResetAction" xml:space="preserve"><value>Reset</value></data>
+<data name="Dialog_PedalPreset_OverwriteTitle" xml:space="preserve"><value>Overwrite preset</value></data>
+<data name="Dialog_PedalPreset_OverwriteFmt" xml:space="preserve"><value>Preset “{0}” already exists. Replace it with the current curve?</value></data>
+<data name="Dialog_PedalPreset_OverwriteAction" xml:space="preserve"><value>Overwrite</value></data>
+<data name="Dialog_PedalPreset_DeleteTitle" xml:space="preserve"><value>Delete preset</value></data>
+<data name="Dialog_PedalPreset_DeleteFmt" xml:space="preserve"><value>Delete preset “{0}”?</value></data>
+<data name="Dialog_PedalPreset_DeleteAction" xml:space="preserve"><value>Delete</value></data>
+<data name="Dialog_PedalPreset_NameTitle" xml:space="preserve"><value>New preset</value></data>
+<data name="Dialog_PedalPreset_NameLabel" xml:space="preserve"><value>Preset name:</value></data>
+<data name="Dialog_PedalPreset_NameInvalid" xml:space="preserve"><value>Invalid preset name.</value></data>
+<data name="Dialog_PedalPreset_SaveAction" xml:space="preserve"><value>Save</value></data>
+<data name="Cal_TitleZeroBrake" xml:space="preserve"><value>Brake zero calibration</value></data>
+<data name="Cal_TitleZeroGas" xml:space="preserve"><value>Gas zero calibration</value></data>
+<data name="Cal_TitleMaxBrake" xml:space="preserve"><value>Brake maximum calibration</value></data>
+<data name="Cal_TitleMaxGas" xml:space="preserve"><value>Gas maximum calibration</value></data>
+<data name="Cal_PrepareZero1" xml:space="preserve"><value>The rest position of the pedal
+will be measured.</value></data>
+<data name="Cal_PrepareZero2" xml:space="preserve"><value>Fully release the pedal
+and take your foot off.</value></data>
+<data name="Cal_PrepareMaxBrake1" xml:space="preserve"><value>The maximum brake effort
+will be measured.</value></data>
+<data name="Cal_PrepareMaxBrake2" xml:space="preserve"><value>Press the pedal with the effort
+that corresponds to 100%
+braking for you.</value></data>
+<data name="Cal_PrepareMaxGas1" xml:space="preserve"><value>Calibration requires
+5 full presses.</value></data>
+<data name="Cal_PrepareMaxGas2" xml:space="preserve"><value>Press the pedal to the stop
+and hold it until the signal.</value></data>
+<data name="Cal_Start" xml:space="preserve"><value>Start</value></data>
+<data name="Cal_Save" xml:space="preserve"><value>Save</value></data>
+<data name="Cal_Retry" xml:space="preserve"><value>Retry</value></data>
+<data name="Cal_ZeroTitle" xml:space="preserve"><value>Measuring zero...</value></data>
+<data name="Cal_ZeroHold1" xml:space="preserve"><value>Do not press the pedal.</value></data>
+<data name="Cal_ZeroHold2" xml:space="preserve"><value>Wait until the measurement finishes.</value></data>
+<data name="Cal_MaxHoldTitle" xml:space="preserve"><value>Hold the pedal</value></data>
+<data name="Cal_MaxHold1" xml:space="preserve"><value>Keep the effort steady
+until the measurement finishes.</value></data>
+<data name="Cal_Seconds" xml:space="preserve"><value>sec</value></data>
+<data name="Cal_Preparing" xml:space="preserve"><value>Preparing measurement…</value></data>
+<data name="Cal_PhaseWaitIdle" xml:space="preserve"><value>Measuring the rest position. Do not touch the pedal.</value></data>
+<data name="Cal_PhaseWaitPress" xml:space="preserve"><value>Press the pedal to the stop.</value></data>
+<data name="Cal_PhaseHold" xml:space="preserve"><value>Hold the pedal.</value></data>
+<data name="Cal_PhaseWaitRelease" xml:space="preserve"><value>Release the pedal.</value></data>
+<data name="Cal_PhaseWaitReleaseRetry" xml:space="preserve"><value>Release the pedal to retry.</value></data>
+<data name="Cal_PhaseDefault" xml:space="preserve"><value>Continue the measurement.</value></data>
+<data name="Cal_AcceptedTitle" xml:space="preserve"><value>Press accepted</value></data>
+<data name="Cal_AcceptedText" xml:space="preserve"><value>Fully release the pedal
+before the next press.</value></data>
+<data name="Cal_RejectedTitle" xml:space="preserve"><value>Press rejected</value></data>
+<data name="Cal_RejectedText" xml:space="preserve"><value>Fully release the pedal
+and press again.</value></data>
+<data name="Cal_RejectedUnstable" xml:space="preserve"><value>Press rejected: effort unstable. Hold the pedal still.</value></data>
+<data name="Cal_RejectedEarly" xml:space="preserve"><value>Press rejected: pedal released too early. Press again.</value></data>
+<data name="Cal_RejectedPressAgain" xml:space="preserve"><value>Press rejected. Press the pedal again.</value></data>
+<data name="Cal_RejectedReleaseFirst" xml:space="preserve"><value>Press rejected. Release the pedal to retry.</value></data>
+<data name="Cal_GasStageFmt" xml:space="preserve"><value>Press {0} of 5</value></data>
+<data name="Cal_GasWaitRelease" xml:space="preserve"><value>Waiting for release</value></data>
+<data name="Cal_GasRetryStageFmt" xml:space="preserve"><value>Repeat press {0} of 5</value></data>
+<data name="Cal_GasAllAccepted" xml:space="preserve"><value>All measurements accepted</value></data>
+<data name="Cal_ResultZeroTitle" xml:space="preserve"><value>Zero measured</value></data>
+<data name="Cal_ResultMaxTitle" xml:space="preserve"><value>Maximum measured</value></data>
+<data name="Cal_ResultCheckText" xml:space="preserve"><value>Press and release the pedal
+to verify the result.</value></data>
+<data name="Cal_Committing" xml:space="preserve"><value>Measurement complete. Saving the result…</value></data>
+<data name="Cal_ErrorTitle" xml:space="preserve"><value>Calibration failed. Please try again.</value></data>
+<data name="Cal_Saved" xml:space="preserve"><value>Saved</value></data>
+<data name="Cal_SaveNotConfirmed" xml:space="preserve"><value>Saving not confirmed</value></data>
+<data name="Cal_SaveRefused" xml:space="preserve"><value>Saving refused</value></data>
+<data name="Cal_SaveRefusedText" xml:space="preserve"><value>Saving refused: the previous Flash configuration is unchanged</value></data>
+</root>

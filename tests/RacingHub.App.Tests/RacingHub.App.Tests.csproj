@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <UseWPF>true</UseWPF>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\RacingHub.App\RacingHub.App.csproj" />
+  </ItemGroup>
+
+  <!-- Smoke tests load App XAML dictionaries by assembly name; the referenced
+       exe assembly is not copied to test output by default. -->
+  <ItemGroup>
+    <None Include="..\..\src\RacingHub.App\bin\$(Configuration)\net10.0-windows\RacingHub.dll"
+          Link="RacingHub.dll" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" Version="4.0.4" />
+  </ItemGroup>
+
+</Project>

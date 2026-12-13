@@ -1,0 +1,27 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- Approved palette from docs/design/DESIGN_SPEC.md. No gradients/shadows/glow. -->
+    <SolidColorBrush x:Key="BackgroundBrush" Color="#020508" />
+    <SolidColorBrush x:Key="PanelBrush" Color="#0D161C" />
+    <SolidColorBrush x:Key="ActiveSurfaceBrush" Color="#182730" />
+    <SolidColorBrush x:Key="BorderBrush" Color="#40535E" />
+    <SolidColorBrush x:Key="GridBrush" Color="#1C282F" />
+    <SolidColorBrush x:Key="InputBrush" Color="#070F14" />
+    <SolidColorBrush x:Key="GraphBrush" Color="#040B10" />
+    <SolidColorBrush x:Key="TextBrush" Color="#DDE5E9" />
+    <SolidColorBrush x:Key="SecondaryTextBrush" Color="#AAB9C0" />
+    <SolidColorBrush x:Key="AccentBrush" Color="#A7F617" />
+    <SolidColorBrush x:Key="DangerBrush" Color="#FF0000" />
+    <SolidColorBrush x:Key="WarningBrush" Color="#FFCC00" />
+    <SolidColorBrush x:Key="ButtonHoverBrush" Color="#2B3E49" />
+    <SolidColorBrush x:Key="OnAccentBrush" Color="#020508" />
+
+    <!-- Windows High Contrast: when HC is on, windows fall back to system colors
+         (Q9: dark theme only + HC support). -->
+    <SolidColorBrush x:Key="SystemWindowBrush" Color="{x:Static SystemColors.WindowColor}" />
+    <SolidColorBrush x:Key="SystemWindowTextBrush" Color="{x:Static SystemColors.WindowTextColor}" />
+    <SolidColorBrush x:Key="SystemControlBrush" Color="{x:Static SystemColors.ControlColor}" />
+    <SolidColorBrush x:Key="SystemControlTextBrush" Color="{x:Static SystemColors.ControlTextColor}" />
+    <SolidColorBrush x:Key="SystemHighlightBrush" Color="{x:Static SystemColors.HighlightColor}" />
+    <SolidColorBrush x:Key="SystemHighlightTextBrush" Color="{x:Static SystemColors.HighlightTextColor}" />
+</ResourceDictionary>

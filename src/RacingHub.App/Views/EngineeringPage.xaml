@@ -1,0 +1,156 @@
+<UserControl x:Class="RacingHub.App.Views.EngineeringPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:RacingHub.App.Views.Controls">
+    <Grid Margin="{Binding ContentPadding}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="16" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <TextBlock Grid.Row="0" FontFamily="Segoe UI" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}"
+                   FontSize="{Binding PageTitleFontSize}" Text="{Binding Loc[Nav_Engineering]}" />
+
+        <Grid Grid.Row="2">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="{Binding PanelGapWidth, Converter={StaticResource DoubleToGridLengthConverter}}" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="{Binding PanelGapWidth, Converter={StaticResource DoubleToGridLengthConverter}}" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <!-- Motor -->
+            <StackPanel Grid.Column="0">
+            <Border Background="{StaticResource PanelBrush}" CornerRadius="4" Padding="{Binding PanelPaddingFull}">
+                <StackPanel>
+                    <TextBlock FontFamily="Segoe UI" FontWeight="Bold" Foreground="{StaticResource TextBrush}"
+                               FontSize="{Binding BlockFontSize}" Text="{Binding Loc[Page_Eng_Motor]}" />
+                    <controls:SliderField Margin="{Binding FirstFieldTopMargin}" LabelFontSize="{Binding BlockFontSize}"
+                                          LabelText="{Binding Loc[Page_Main_PowerLimit]}"
+                                          Value="{Binding Engineering.PowerLimit, Mode=TwoWay}" Maximum="100" ValueText="{Binding Engineering.PowerLimitText}"
+                                          TrackHeight="{Binding SliderTrackHeight}" ThumbSize="{Binding SliderThumbSize}"
+                                          ValueFontSize="{Binding ValueFontSize}" ValueBoxHeight="{Binding ValueBoxHeight}" ValueBoxWidth="{Binding E83ValueBoxWidth}" IsEnabled="{Binding Engineering.PowerLimitEditable}" IsProLocked="{Binding Engineering.PowerLimitProLocked}" IsDisconnected="{Binding IsDeviceConnected, Converter={StaticResource BoolInverseConverter}}" />
+                    <controls:SliderField Margin="{Binding SliderRowBottomMargin}" LabelFontSize="{Binding BlockFontSize}"
+                                          LabelText="{Binding Loc[Page_Eng_BrakingLimit]}"
+                                          Value="{Binding Engineering.BrakingLimit, Mode=TwoWay}" Maximum="100" ValueText="{Binding Engineering.BrakingLimitText}"
+                                          TrackHeight="{Binding SliderTrackHeight}" ThumbSize="{Binding SliderThumbSize}"
+                                          ValueFontSize="{Binding ValueFontSize}" ValueBoxHeight="{Binding ValueBoxHeight}" ValueBoxWidth="{Binding E83ValueBoxWidth}" IsEnabled="{Binding Engineering.BrakingLimitEditable}" IsProLocked="{Binding Engineering.BrakingLimitProLocked}" IsDisconnected="{Binding IsDeviceConnected, Converter={StaticResource BoolInverseConverter}}" />
+                    <Grid Margin="{Binding SliderRowBottomMargin}" Height="{Binding ValueBoxHeight}">
+                        <TextBlock FontFamily="Segoe UI" Foreground="{StaticResource TextBrush}"
+                                   FontSize="{Binding BlockFontSize}" Text="{Binding Loc[Page_Eng_PolePairs]}" VerticalAlignment="Center" />
+                        <Grid Width="{Binding E83ValueBoxWidth}" Height="{Binding ValueBoxHeight}" HorizontalAlignment="Right">
+                            <controls:NumericValueBox x:Name="PolePairsBox" Value="{Binding Engineering.PolePairs, Mode=TwoWay}"
+                                     Minimum="1" Maximum="99" IsEnabled="{Binding Engineering.PolePairsEditable}"
+                                     FontSize="{Binding ValueFontSize}" />
+                        </Grid>
+                    </Grid>
+                    <controls:ToggleField IsDisconnected="{Binding IsDeviceConnected, Converter={StaticResource BoolInverseConverter}}" Margin="{Binding ToggleTopMargin}"
+                                          LabelText="{Binding Loc[Page_Eng_EnableForces]}"
+                                          LabelFontSize="{Binding BlockFontSize}"
+                                          Value="{Binding Engineering.EnableForcesOn, Mode=TwoWay}" IsEnabled="{Binding Engineering.EnableForcesEditable}"
+                                          OnText="{Binding Loc[Common_On]}" OffText="{Binding Loc[Common_Off]}"
+                                          TextSize="{Binding ToggleTextSize}"
+                                          TrackWidth="{Binding ToggleTrackWidth}" TrackHeight="{Binding ToggleTrackHeight}" ThumbSize="{Binding ToggleThumbSize}" />
+                    <TextBlock Margin="0,10,0,0" Style="{StaticResource SecondaryText}"
+                               FontSize="{Binding DropdownFontSize}" Text="{Binding Loc[Page_Eng_EnableForcesNote]}" />
+                </StackPanel>
+            </Border>
+            <Border Margin="{Binding PanelStackTopMargin}" Background="{StaticResource PanelBrush}" CornerRadius="4" Padding="{Binding PanelPaddingFull}">
+                <StackPanel>
+                    <TextBlock FontFamily="Segoe UI" FontWeight="Bold" Foreground="{StaticResource TextBrush}"
+                               FontSize="{Binding BlockFontSize}" Text="{Binding Loc[Page_Eng_ServiceSection]}" />
+                    <Button Margin="{Binding ServiceButtonTopMargin}" Style="{StaticResource SecondaryWideButton}"
+                            Content="{Binding Loc[Page_Eng_DfuButton]}" Height="{Binding ValueBoxHeight}"
+                            FontSize="{Binding BlockFontSize}" Command="{Binding SwitchToDfuCommand}" />
+                </StackPanel>
+            </Border>
+            </StackPanel>
+
+            <!-- Middle column: Encoder + Calibration stacked -->
+            <StackPanel Grid.Column="2">
+                <Border Background="{StaticResource PanelBrush}" CornerRadius="4" Padding="{Binding PanelPaddingFull}">
+                    <StackPanel>
+                        <TextBlock FontFamily="Segoe UI" FontWeight="Bold" Foreground="{StaticResource TextBrush}"
+                                   FontSize="{Binding BlockFontSize}" Text="{Binding Loc[Page_Eng_Encoder]}" />
+                        <Grid Margin="{Binding FirstFieldTopMargin}" Height="{Binding ValueBoxHeight}">
+                            <TextBlock FontFamily="Segoe UI" Foreground="{StaticResource TextBrush}"
+                                       FontSize="{Binding BlockFontSize}" Text="{Binding Loc[Page_Eng_EncoderCpr]}" VerticalAlignment="Center" />
+                            <Grid Width="{Binding E83ValueBoxWidth}" Height="{Binding ValueBoxHeight}" HorizontalAlignment="Right">
+                                <controls:NumericValueBox x:Name="EncoderCprBox" Value="{Binding Engineering.EncoderCpr, Mode=TwoWay}"
+                                         Minimum="1" Maximum="65535" IsEnabled="{Binding Engineering.EncoderCprEditable}"
+                                         FontSize="{Binding ValueFontSize}" />
+                            </Grid>
+                        </Grid>
+                        <controls:ToggleField IsDisconnected="{Binding IsDeviceConnected, Converter={StaticResource BoolInverseConverter}}" Margin="{Binding ToggleTopMargin}"
+                                              LabelText="{Binding Loc[Page_Eng_InvertJoystick]}"
+                                              LabelFontSize="{Binding BlockFontSize}"
+                                              Value="{Binding Engineering.InvertJoystickOn, Mode=TwoWay}" IsEnabled="{Binding Engineering.InvertJoystickEditable}"
+                                              OnText="{Binding Loc[Common_On]}" OffText="{Binding Loc[Common_Off]}"
+                                              TextSize="{Binding ToggleTextSize}"
+                                              TrackWidth="{Binding ToggleTrackWidth}" TrackHeight="{Binding ToggleTrackHeight}" ThumbSize="{Binding ToggleThumbSize}" />
+                        <controls:ToggleField IsDisconnected="{Binding IsDeviceConnected, Converter={StaticResource BoolInverseConverter}}" Margin="{Binding ToggleTopMargin}"
+                                              LabelText="{Binding Loc[Page_Eng_InvertForce]}"
+                                              LabelFontSize="{Binding BlockFontSize}"
+                                              Value="{Binding Engineering.InvertForceOn, Mode=TwoWay}" IsEnabled="{Binding Engineering.InvertForceEditable}"
+                                              OnText="{Binding Loc[Common_On]}" OffText="{Binding Loc[Common_Off]}"
+                                              TextSize="{Binding ToggleTextSize}"
+                                              TrackWidth="{Binding ToggleTrackWidth}" TrackHeight="{Binding ToggleTrackHeight}" ThumbSize="{Binding ToggleThumbSize}" />
+                    </StackPanel>
+                </Border>
+                <Border Margin="{Binding PanelStackTopMargin}" Background="{StaticResource PanelBrush}" CornerRadius="4" Padding="{Binding PanelPaddingFull}">
+                    <StackPanel>
+                        <TextBlock FontFamily="Segoe UI" FontWeight="Bold" Foreground="{StaticResource TextBrush}"
+                                   FontSize="{Binding BlockFontSize}" Text="{Binding Loc[Page_Eng_Calibration]}" />
+                        <controls:SliderField Margin="{Binding FirstFieldTopMargin}" LabelFontSize="{Binding BlockFontSize}"
+                                              LabelText="{Binding Loc[Page_Eng_CalibrationMagnitude]}"
+                                              Value="{Binding Engineering.CalibrationMagnitude, Mode=TwoWay}" Maximum="100" ValueText="{Binding Engineering.CalibrationMagnitudeText}"
+                                              TrackHeight="{Binding SliderTrackHeight}" ThumbSize="{Binding SliderThumbSize}"
+                                              ValueFontSize="{Binding ValueFontSize}" ValueBoxHeight="{Binding ValueBoxHeight}" ValueBoxWidth="{Binding E83ValueBoxWidth}" IsEnabled="{Binding Engineering.CalibrationMagnitudeEditable}" IsProLocked="{Binding Engineering.CalibrationMagnitudeProLocked}" IsDisconnected="{Binding IsDeviceConnected, Converter={StaticResource BoolInverseConverter}}" />
+                        <controls:SliderField LabelFontSize="{Binding BlockFontSize}"
+                                              LabelText="{Binding Loc[Page_Eng_CalibrationSpeed]}"
+                                              Value="{Binding Engineering.CalibrationSpeed, Mode=TwoWay}" Maximum="100" ValueText="{Binding Engineering.CalibrationSpeedText}"
+                                              TrackHeight="{Binding SliderTrackHeight}" ThumbSize="{Binding SliderThumbSize}"
+                                              ValueFontSize="{Binding ValueFontSize}" ValueBoxHeight="{Binding ValueBoxHeight}" ValueBoxWidth="{Binding E83ValueBoxWidth}" IsEnabled="{Binding Engineering.CalibrationSpeedEditable}" IsProLocked="{Binding Engineering.CalibrationSpeedProLocked}" IsDisconnected="{Binding IsDeviceConnected, Converter={StaticResource BoolInverseConverter}}" />
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+
+            <!-- Controller -->
+            <Border Grid.Column="4" Background="{StaticResource PanelBrush}" CornerRadius="4" Padding="{Binding PanelPaddingFull}" VerticalAlignment="Top">
+                <StackPanel>
+                    <TextBlock FontFamily="Segoe UI" FontWeight="Bold" Foreground="{StaticResource TextBrush}"
+                               FontSize="{Binding BlockFontSize}" Text="{Binding Loc[Page_Eng_Controller]}" />
+                    <controls:SliderField Margin="{Binding FirstFieldTopMargin}" LabelFontSize="{Binding BlockFontSize}"
+                                          LabelText="{Binding Loc[Page_Eng_PGain]}"
+                                          Value="{Binding Engineering.PGain, Mode=TwoWay}" Maximum="100" ValueText="{Binding Engineering.PGainText}"
+                                          TrackHeight="{Binding SliderTrackHeight}" ThumbSize="{Binding SliderThumbSize}"
+                                          ValueFontSize="{Binding ValueFontSize}" ValueBoxHeight="{Binding ValueBoxHeight}" ValueBoxWidth="{Binding E83ValueBoxWidth}" IsEnabled="{Binding Engineering.PGainEditable}" IsProLocked="{Binding Engineering.PGainProLocked}" IsDisconnected="{Binding IsDeviceConnected, Converter={StaticResource BoolInverseConverter}}" />
+                    <controls:SliderField Margin="{Binding SliderRowBottomMargin}" LabelFontSize="{Binding BlockFontSize}"
+                                          LabelText="{Binding Loc[Page_Eng_IGain]}"
+                                          Value="{Binding Engineering.IGain, Mode=TwoWay}" Maximum="500" ValueText="{Binding Engineering.IGainText}"
+                                          TrackHeight="{Binding SliderTrackHeight}" ThumbSize="{Binding SliderThumbSize}"
+                                          ValueFontSize="{Binding ValueFontSize}" ValueBoxHeight="{Binding ValueBoxHeight}" ValueBoxWidth="{Binding E83ValueBoxWidth}" IsEnabled="{Binding Engineering.IGainEditable}" IsProLocked="{Binding Engineering.IGainProLocked}" IsDisconnected="{Binding IsDeviceConnected, Converter={StaticResource BoolInverseConverter}}" />
+                    <controls:SliderField Margin="{Binding SliderRowBottomMargin}" LabelFontSize="{Binding BlockFontSize}"
+                                          LabelText="{Binding Loc[Page_Eng_PositionSmoothing]}"
+                                          Value="{Binding Engineering.PositionSmoothing, Mode=TwoWay}" Maximum="100" ValueText="{Binding Engineering.PositionSmoothingText}"
+                                          TrackHeight="{Binding SliderTrackHeight}" ThumbSize="{Binding SliderThumbSize}"
+                                          ValueFontSize="{Binding ValueFontSize}" ValueBoxHeight="{Binding ValueBoxHeight}" ValueBoxWidth="{Binding E83ValueBoxWidth}" IsEnabled="{Binding Engineering.PositionSmoothingEditable}" IsProLocked="{Binding Engineering.PositionSmoothingProLocked}" IsDisconnected="{Binding IsDeviceConnected, Converter={StaticResource BoolInverseConverter}}" />
+                    <controls:SliderField Margin="{Binding SliderRowBottomMargin}" LabelFontSize="{Binding BlockFontSize}"
+                                          LabelText="{Binding Loc[Page_Eng_SpeedBuffer]}" Minimum="2"
+                                          Value="{Binding Engineering.SpeedBufferSize, Mode=TwoWay}" Maximum="32" ValueText="{Binding Engineering.SpeedBufferSizeText}"
+                                          TrackHeight="{Binding SliderTrackHeight}" ThumbSize="{Binding SliderThumbSize}"
+                                          ValueFontSize="{Binding ValueFontSize}" ValueBoxHeight="{Binding ValueBoxHeight}" ValueBoxWidth="{Binding E83ValueBoxWidth}" IsEnabled="{Binding Engineering.SpeedBufferSizeEditable}" IsProLocked="{Binding Engineering.SpeedBufferSizeProLocked}" IsDisconnected="{Binding IsDeviceConnected, Converter={StaticResource BoolInverseConverter}}" />
+                    <controls:ToggleField IsDisconnected="{Binding IsDeviceConnected, Converter={StaticResource BoolInverseConverter}}" Margin="{Binding ToggleTopMargin}"
+                                          LabelText="{Binding Loc[Page_Eng_DebugForces]}"
+                                          LabelFontSize="{Binding BlockFontSize}"
+                                          Value="{Binding Engineering.DebugForcesOn, Mode=TwoWay}" IsEnabled="{Binding Engineering.DebugForcesEditable}"
+                                          OnText="{Binding Loc[Common_On]}" OffText="{Binding Loc[Common_Off]}"
+                                          TextSize="{Binding ToggleTextSize}"
+                                          TrackWidth="{Binding ToggleTrackWidth}" TrackHeight="{Binding ToggleTrackHeight}" ThumbSize="{Binding ToggleThumbSize}" />
+                </StackPanel>
+            </Border>
+        </Grid>
+    </Grid>
+</UserControl>

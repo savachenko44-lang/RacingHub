@@ -1,0 +1,84 @@
+<UserControl x:Class="RacingHub.App.Views.AboutPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:RacingHub.App.Views.Controls">
+    <Grid Margin="{Binding ContentPadding}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="16" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <TextBlock Grid.Row="0" FontFamily="Segoe UI" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}"
+                   FontSize="{Binding PageTitleFontSize}" Text="{Binding Loc[Nav_About]}" />
+
+        <Border Grid.Row="2" Background="{StaticResource PanelBrush}" CornerRadius="4" Padding="{Binding PanelPaddingFull}" VerticalAlignment="Top">
+            <StackPanel HorizontalAlignment="Center">
+                <controls:SteeringWheel HorizontalAlignment="Center"
+                                        Diameter="{Binding AboutLogoDiameter}" AngleDegrees="0" />
+                <TextBlock Margin="0,18,0,0" FontFamily="Segoe UI" FontWeight="Bold" Foreground="{StaticResource AccentBrush}"
+                           FontSize="{Binding AngleFontSize}" Text="RACING HUB" HorizontalAlignment="Center" />
+                <TextBlock Margin="0,8,0,0" Style="{StaticResource BodyText}" Foreground="{StaticResource SecondaryTextBrush}"
+                           FontSize="{Binding BlockFontSize}" Text="{Binding About.VersionText}" HorizontalAlignment="Center" />
+                <TextBlock Margin="0,10,0,0" Style="{StaticResource BodyText}"
+                           FontSize="{Binding BlockFontSize}" Text="Developed by Sava" HorizontalAlignment="Center" />
+                <Border Height="1" Background="{StaticResource BorderBrush}" Margin="0,18,0,0" Width="620" HorizontalAlignment="Center" />
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,20,0,0">
+                    <Button x:Name="GitHubButton" Style="{StaticResource SecondaryWideButton}" Content="{Binding Loc[About_GitHub]}" Width="{Binding AboutButtonWidth}"
+                            Height="{Binding ValueBoxHeight}" FontSize="{Binding DropdownFontSize}" Click="GitHub_Click" Margin="0,0,8,0" />
+                    <Button Style="{StaticResource SecondaryWideButton}" Content="{Binding Loc[About_CheckUpdates]}" Width="{Binding AboutButtonWidth}"
+                            Height="{Binding ValueBoxHeight}" FontSize="{Binding DropdownFontSize}"
+                            Command="{Binding About.CheckUpdatesCommand}" Margin="0,0,8,0" />
+                    <Button x:Name="SupportButton" Style="{StaticResource SecondaryWideButton}" Content="{Binding Loc[About_Support]}" Width="{Binding AboutButtonWidth}"
+                            Height="{Binding ValueBoxHeight}" FontSize="{Binding DropdownFontSize}" Click="Support_Click" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,16,0,0">
+                    <Ellipse Width="8" Height="8" VerticalAlignment="Center" Margin="0,0,8,0">
+                        <Ellipse.Style>
+                            <Style TargetType="Ellipse">
+                                <Setter Property="Fill" Value="{StaticResource AccentBrush}" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding About.IsUpdateStatusNeutral}" Value="True">
+                                        <Setter Property="Fill" Value="{StaticResource SecondaryTextBrush}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Ellipse.Style>
+                    </Ellipse>
+                    <TextBlock x:Name="UpdateStatusText" FontSize="{Binding BlockFontSize}" Text="{Binding About.UpdateStatusText}" VerticalAlignment="Center"
+                               MouseLeftButtonUp="UpdateStatus_Click">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock" BasedOn="{StaticResource BodyText}">
+                                <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding About.IsUpdateStatusNeutral}" Value="True">
+                                        <Setter Property="Foreground" Value="{StaticResource SecondaryTextBrush}" />
+                                    </DataTrigger>
+                                    <!-- E12.2-fix1: "update available" status is a lime link (underline + hand cursor). -->
+                                    <DataTrigger Binding="{Binding About.IsUpdateStatusLink}" Value="True">
+                                        <Setter Property="TextDecorations" Value="Underline" />
+                                        <Setter Property="Cursor" Value="Hand" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                </StackPanel>
+                <TextBlock Margin="0,28,0,0" Style="{StaticResource BodyText}" FontSize="{Binding BlockFontSize}"
+                           Text="{Binding Loc[About_FreeText]}" HorizontalAlignment="Center" />
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,10,0,0">
+                    <TextBlock Style="{StaticResource BodyText}" Foreground="{StaticResource AccentBrush}" FontSize="{Binding BlockFontSize}"
+                               TextDecorations="Underline" Cursor="Hand" MouseLeftButtonUp="MitLink_Click"
+                               Text="{Binding Loc[About_MitLink]}" />
+                    <TextBlock Style="{StaticResource BodyText}" Foreground="{StaticResource SecondaryTextBrush}" FontSize="{Binding BlockFontSize}"
+                               Text=" | " />
+                    <TextBlock Style="{StaticResource BodyText}" Foreground="{StaticResource AccentBrush}" FontSize="{Binding BlockFontSize}"
+                               TextDecorations="Underline" Cursor="Hand" MouseLeftButtonUp="ThirdPartyLink_Click"
+                               Text="{Binding Loc[About_ThirdPartyLink]}" />
+                </StackPanel>
+                <TextBlock Margin="0,22,0,0" Style="{StaticResource SecondaryText}" FontSize="{Binding DropdownFontSize}"
+                           Text="{Binding Loc[About_IndependentText]}" HorizontalAlignment="Center" />
+            </StackPanel>
+        </Border>
+    </Grid>
+</UserControl>

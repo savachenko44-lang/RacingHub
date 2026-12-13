@@ -1,0 +1,67 @@
+<Window x:Class="RacingHub.App.Views.PedalsSettingsDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Racing Hub"
+        Width="580" Height="250" ResizeMode="NoResize" WindowStartupLocation="CenterOwner"
+        Background="{StaticResource BackgroundBrush}" Foreground="{StaticResource TextBrush}" FontFamily="Segoe UI">
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="45" ResizeBorderThickness="0" CornerRadius="0"
+                      GlassFrameThickness="0" UseAeroCaptionButtons="False" />
+    </WindowChrome.WindowChrome>
+    <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="1">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="45" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <Border Grid.Row="0" Background="{StaticResource PanelBrush}">
+                <Grid>
+                    <TextBlock Style="{StaticResource PanelTitleText}" VerticalAlignment="Center" Margin="20,0,0,0"
+                               Text="{Binding Loc[Dialog_Pedals_Title]}" />
+                    <Button Style="{StaticResource CaptionButton}" HorizontalAlignment="Right" Click="Close_Click"
+                            AutomationProperties.Name="Close">
+                        <Path Style="{StaticResource CaptionGlyph}" Data="{StaticResource CaptionCloseGeometry}" />
+                    </Button>
+                </Grid>
+            </Border>
+
+            <StackPanel Grid.Row="1" Margin="22,18,22,0">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0" Style="{StaticResource BodyText}" VerticalAlignment="Center"
+                               Text="{Binding Loc[Dialog_Pedals_Port]}" />
+                    <ComboBox Grid.Column="1" Style="{StaticResource WheelComboBox}" Margin="10,0,10,0"
+                              Height="34" ItemsSource="{Binding Ports}" SelectedItem="{Binding SelectedPort}" />
+                    <Button Grid.Column="2" Style="{StaticResource SecondaryWideButton}" Width="110" Height="34"
+                            Margin="0,0,10,0" Content="{Binding Loc[Dialog_Pedals_Refresh]}"
+                            Command="{Binding RefreshPortsCmdCommand}" />
+                    <Button Grid.Column="3" Style="{StaticResource SecondaryWideButton}" Width="120" Height="34"
+                            Content="{Binding ConnectButtonText}"
+                            IsEnabled="{Binding ConnectToggleEnabled}"
+                            Command="{Binding ToggleConnectCommand}" />
+                </Grid>
+                <TextBlock Style="{StaticResource BodyText}" Margin="0,16,0,0" Text="{Binding SettingsConnectionText}" />
+                <TextBlock Style="{StaticResource SecondaryText}" Margin="0,6,0,0" TextWrapping="Wrap"
+                           Text="{Binding SettingsResultText}" />
+            </StackPanel>
+
+            <Grid Grid.Row="2" Margin="22,0,22,18">
+                <Button HorizontalAlignment="Left" Width="170" Height="32"
+                        Style="{StaticResource SecondaryWideButton}"
+                        Content="{Binding Loc[Dialog_Pedals_FullReset]}"
+                        IsEnabled="{Binding ControlsAvailable}"
+                        Command="{Binding FormatCommand}" />
+                <Button HorizontalAlignment="Right" Width="120" Height="32" Click="Close_Click" IsCancel="True"
+                        Style="{StaticResource SecondaryWideButton}"
+                        Content="{Binding Loc[Common_Close]}" />
+            </Grid>
+        </Grid>
+    </Border>
+</Window>

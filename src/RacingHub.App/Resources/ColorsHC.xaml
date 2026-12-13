@@ -1,0 +1,26 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- Windows High Contrast variants under the same keys as Colors.xaml (Q9). -->
+    <SolidColorBrush x:Key="BackgroundBrush" Color="{x:Static SystemColors.WindowColor}" />
+    <SolidColorBrush x:Key="PanelBrush" Color="{x:Static SystemColors.ControlColor}" />
+    <SolidColorBrush x:Key="ActiveSurfaceBrush" Color="{x:Static SystemColors.HighlightColor}" />
+    <SolidColorBrush x:Key="BorderBrush" Color="{x:Static SystemColors.ControlTextColor}" />
+    <SolidColorBrush x:Key="GridBrush" Color="{x:Static SystemColors.ControlDarkColor}" />
+    <SolidColorBrush x:Key="InputBrush" Color="{x:Static SystemColors.WindowColor}" />
+    <SolidColorBrush x:Key="GraphBrush" Color="{x:Static SystemColors.WindowColor}" />
+    <SolidColorBrush x:Key="TextBrush" Color="{x:Static SystemColors.WindowTextColor}" />
+    <SolidColorBrush x:Key="SecondaryTextBrush" Color="{x:Static SystemColors.ControlTextColor}" />
+    <SolidColorBrush x:Key="AccentBrush" Color="{x:Static SystemColors.HighlightColor}" />
+    <SolidColorBrush x:Key="DangerBrush" Color="{x:Static SystemColors.HighlightColor}" />
+    <SolidColorBrush x:Key="WarningBrush" Color="{x:Static SystemColors.HighlightColor}" />
+    <SolidColorBrush x:Key="ButtonHoverBrush" Color="{x:Static SystemColors.HighlightColor}" />
+    <SolidColorBrush x:Key="OnAccentBrush" Color="{x:Static SystemColors.HighlightTextColor}" />
+    <!-- E11: key parity with Colors.xaml (unused today, kept so the two
+         dictionaries stay interchangeable wholesale). -->
+    <SolidColorBrush x:Key="SystemWindowBrush" Color="{x:Static SystemColors.WindowColor}" />
+    <SolidColorBrush x:Key="SystemWindowTextBrush" Color="{x:Static SystemColors.WindowTextColor}" />
+    <SolidColorBrush x:Key="SystemControlBrush" Color="{x:Static SystemColors.ControlColor}" />
+    <SolidColorBrush x:Key="SystemControlTextBrush" Color="{x:Static SystemColors.ControlTextColor}" />
+    <SolidColorBrush x:Key="SystemHighlightBrush" Color="{x:Static SystemColors.HighlightColor}" />
+    <SolidColorBrush x:Key="SystemHighlightTextBrush" Color="{x:Static SystemColors.HighlightTextColor}" />
+</ResourceDictionary>
