@@ -12,11 +12,6 @@
         Background="{StaticResource BackgroundBrush}"
         Foreground="{StaticResource TextBrush}"
         FontFamily="Segoe UI">
-    <WindowChrome.WindowChrome>
-        <WindowChrome CaptionHeight="62" ResizeBorderThickness="6" CornerRadius="0"
-                      GlassFrameThickness="0" UseAeroCaptionButtons="False" />
-    </WindowChrome.WindowChrome>
-
     <Grid x:Name="RootGrid">
         <Grid.RowDefinitions>
             <RowDefinition Height="62" />
@@ -36,8 +31,8 @@
             <Border.BorderThickness>0,0,0,1</Border.BorderThickness>
             <Grid>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="24,0,0,0">
-                    <TextBlock Text="RACING" FontSize="29" FontWeight="Bold" Foreground="{StaticResource TextBrush}" />
-                    <TextBlock Text=" HUB" FontSize="29" FontWeight="Bold" Foreground="{StaticResource AccentBrush}" />
+                    <TextBlock Text="RACING" FontSize="34" FontWeight="Bold" Foreground="{StaticResource TextBrush}" />
+                    <TextBlock Text=" HUB" FontSize="34" FontWeight="Bold" Foreground="{StaticResource AccentBrush}" />
                 </StackPanel>
 
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
@@ -75,27 +70,6 @@
                         </Ellipse>
                         <TextBlock Text="FFBeast" Margin="8,0,0,0" Style="{StaticResource BodyText}" FontSize="17" />
                     </StackPanel>
-
-                    <Button Style="{StaticResource LanguageButtonRu}" Content="RU"
-                            Command="{Binding SetLanguageCommand}" CommandParameter="ru"
-                            AutomationProperties.Name="RU" />
-                    <Button Style="{StaticResource LanguageButtonEn}" Content="EN"
-                            Command="{Binding SetLanguageCommand}" CommandParameter="en"
-                            AutomationProperties.Name="EN" Margin="0,0,16,0" />
-
-                    <Button Style="{StaticResource CaptionButton}" Click="Minimize_Click"
-                            AutomationProperties.Name="{Binding CaptionMinimizeText}">
-                        <Path Style="{StaticResource CaptionGlyph}" Data="{StaticResource CaptionMinimizeGeometry}" />
-                    </Button>
-                    <Button x:Name="MaximizeRestoreButton" Style="{StaticResource CaptionButton}" Click="MaximizeRestore_Click"
-                            AutomationProperties.Name="{Binding CaptionMaximizeText}">
-                        <Path x:Name="MaximizeGlyph" Style="{StaticResource CaptionGlyph}"
-                              Data="{StaticResource CaptionMaximizeGeometry}" />
-                    </Button>
-                    <Button Style="{StaticResource CaptionButton}" Click="Close_Click"
-                            AutomationProperties.Name="{Binding CaptionCloseText}">
-                        <Path Style="{StaticResource CaptionGlyph}" Data="{StaticResource CaptionCloseGeometry}" />
-                    </Button>
                 </StackPanel>
             </Grid>
         </Border>
@@ -140,7 +114,8 @@
                 </ScrollViewer>
                 <StackPanel Grid.Row="1">
                     <Border Height="1" Background="{StaticResource GridBrush}" Margin="16,10,16,12" />
-                    <!-- E12.2: update notification directly above Diagnostics. Collapsed
+                    <!-- E12.2/E15.1: update notification above the whole bottom group
+                         (Settings, Diagnostics, About), per owner correction 2026-12-17. Collapsed
                          when no update is known, so the menu geometry is unchanged;
                          the bottom group is anchored, hence Diagnostics/About and the
                          footer never move when the block appears (the scrolling main
@@ -171,8 +146,8 @@
             </Grid>
         </Border>
 
-        <!-- Content: Main page fills the viewport (no scrolling at/above the minimum
-             size); placeholder pages keep their own scroll area. -->
+        <!-- Content: pages are shown/hidden by SelectedPageKey triggers;
+             the Main page fills the viewport (no scrolling at/above the minimum size). -->
         <views:MainPage Grid.Row="1" Grid.Column="1">
             <views:MainPage.Style>
                 <Style TargetType="views:MainPage">
@@ -245,6 +220,18 @@
                 </Style>
             </views:PedalsPage.Style>
         </views:PedalsPage>
+        <views:SettingsPage Grid.Row="1" Grid.Column="1">
+            <views:SettingsPage.Style>
+                <Style TargetType="views:SettingsPage">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding SelectedPageKey}" Value="settings">
+                            <Setter Property="Visibility" Value="Visible" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </views:SettingsPage.Style>
+        </views:SettingsPage>
         <views:DiagnosticsPage Grid.Row="1" Grid.Column="1">
             <views:DiagnosticsPage.Style>
                 <Style TargetType="views:DiagnosticsPage">
@@ -269,49 +256,15 @@
                 </Style>
             </views:AboutPage.Style>
         </views:AboutPage>
-        <ScrollViewer Grid.Row="1" Grid.Column="1" VerticalScrollBarVisibility="Auto"
-                      HorizontalScrollBarVisibility="Disabled" Padding="0">
-            <ScrollViewer.Style>
-                <Style TargetType="ScrollViewer">
-                    <Setter Property="Visibility" Value="Visible" />
-                    <Style.Triggers>
-                        <DataTrigger Binding="{Binding SelectedPageKey}" Value="main">
-                            <Setter Property="Visibility" Value="Collapsed" />
-                        </DataTrigger>
-                        <DataTrigger Binding="{Binding SelectedPageKey}" Value="effects">
-                            <Setter Property="Visibility" Value="Collapsed" />
-                        </DataTrigger>
-                        <DataTrigger Binding="{Binding SelectedPageKey}" Value="engineering">
-                            <Setter Property="Visibility" Value="Collapsed" />
-                        </DataTrigger>
-                        <DataTrigger Binding="{Binding SelectedPageKey}" Value="periphery">
-                            <Setter Property="Visibility" Value="Collapsed" />
-                        </DataTrigger>
-                        <DataTrigger Binding="{Binding SelectedPageKey}" Value="presets">
-                            <Setter Property="Visibility" Value="Collapsed" />
-                        </DataTrigger>
-                        <DataTrigger Binding="{Binding SelectedPageKey}" Value="pedals">
-                            <Setter Property="Visibility" Value="Collapsed" />
-                        </DataTrigger>
-                        <DataTrigger Binding="{Binding SelectedPageKey}" Value="diagnostics">
-                            <Setter Property="Visibility" Value="Collapsed" />
-                        </DataTrigger>
-                        <DataTrigger Binding="{Binding SelectedPageKey}" Value="about">
-                            <Setter Property="Visibility" Value="Collapsed" />
-                        </DataTrigger>
-                    </Style.Triggers>
-                </Style>
-            </ScrollViewer.Style>
-            <views:PlaceholderPage />
-        </ScrollViewer>
 
         <!-- Footer: 48 DIP content height; the 1 DIP separator overlays the top edge
              instead of consuming layout space, so the button keeps exact 8 DIP pads. -->
         <Border Grid.Row="2" Grid.ColumnSpan="2" Background="{StaticResource PanelBrush}">
             <Grid>
                 <Rectangle Height="1" VerticalAlignment="Top" Fill="{StaticResource GridBrush}" />
-                <TextBlock Text="{Binding DeviceStatusText}" Style="{StaticResource SecondaryText}"
+                <TextBlock Text="{Binding FooterStatusText}" Style="{StaticResource SecondaryText}"
                            FontSize="{Binding FooterFontSize}"
+                           TextTrimming="CharacterEllipsis"
                            VerticalAlignment="Center" Margin="24,0,0,0" />
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                     <TextBlock Text="{Binding SaveStatusText}" Style="{StaticResource SecondaryText}"

@@ -40,7 +40,7 @@ public sealed class PresetsPageTests
             try
             {
                 var loc = new LocalizationService("en");
-                var vm = new MainViewModel(loc, "main", _ => { }, _ => { }, session, 15.0, _ => { }, presetStore: store);
+                var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session, 15.0, _ => { }, presetStore: store);
                 body(new Harness(channel, session, vm, store, dir));
             }
             finally
@@ -135,7 +135,7 @@ public sealed class PresetsPageTests
         var loc = new LocalizationService("en");
         var vm = new PresetsViewModel(loc);
         SettingsSnapshot snapshot = ManualSnapshot(registered: false, SeedValues());
-        var compat = new FirmwareCompatibility([new FirmwareVersion(1, 26, 1, 1)]);
+        var compat = new FirmwareCompatibility();
         vm.PreflightProvider = preset => PresetPreflight.Evaluate(snapshot, preset, compat);
 
         DevicePreset preset = DevicePreset.Create(Guid.NewGuid(), "P",
@@ -172,7 +172,7 @@ public sealed class PresetsPageTests
     {
         var loc = new LocalizationService("en");
         var vm = new PresetsViewModel(loc);
-        var compat = new FirmwareCompatibility([new FirmwareVersion(1, 26, 1, 1)]);
+        var compat = new FirmwareCompatibility();
         SettingsSnapshot? current = ManualSnapshot(registered: true, SeedValues());
         vm.PreflightProvider = preset => current is null ? null : PresetPreflight.Evaluate(current, preset, compat);
 
@@ -209,7 +209,29 @@ public sealed class PresetsPageTests
         vm.SelectedItem = vm.Items[0];
         vm.ApplySnapshot(null);
         Assert.All(vm.Rows, r => Assert.Equal("—", r.BaseText));
-        Assert.Equal("Differing parameters: 0", vm.DifferingText);
+        // E12.4 (D5): no base snapshot → unknown count, not a fabricated zero.
+        Assert.Equal("Differing parameters: —", vm.DifferingText);
+    }
+
+    [Fact]
+    public void Compare_DisconnectedShowsDash_RecomputesOnConnect()
+    {
+        var loc = new LocalizationService("en");
+        var vm = new PresetsViewModel(loc);
+        SettingsSnapshot snapshot = ManualSnapshot(registered: true, SeedValues());
+        vm.PreflightProvider = preset => preset is null
+            ? null
+            : PresetPreflight.Evaluate(snapshot, preset, new FirmwareCompatibility());
+        vm.ReplacePresets([FullPreset("A")], null);
+        vm.SelectedItem = vm.Items[0];
+
+        vm.ApplySnapshot(null);
+        Assert.Equal("Differing parameters: —", vm.DifferingText);
+
+        // Recomputed automatically on (re)connect; comparison logic untouched.
+        vm.ApplySnapshot(snapshot);
+        Assert.StartsWith("Differing parameters: ", vm.DifferingText);
+        Assert.False(vm.DifferingText.EndsWith("—"));
     }
 
     // ---------- Library operations through MainViewModel ----------
@@ -371,7 +393,7 @@ public sealed class PresetsPageTests
                 void Render(string language, double width, double height, string fileName)
                 {
                     var loc = new LocalizationService(language);
-                    var vm = new MainViewModel(loc, "main", _ => { }, _ => { }, session, 15.0, _ => { }, presetStore: store);
+                    var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session, 15.0, _ => { }, presetStore: store);
                     vm.ShowSnapshot(session.Snapshot);
                     vm.Presets.SelectedItem = vm.Presets.Items[0];
                     var window = new MainWindow { DataContext = vm, Width = width, Height = height };
@@ -445,7 +467,7 @@ public sealed class PresetsPageTests
                     void Render(string language, string fileName)
                     {
                         var loc = new LocalizationService(language);
-                        var vm = new MainViewModel(loc, "main", _ => { }, _ => { }, session, 15.0, _ => { }, presetStore: store);
+                        var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session, 15.0, _ => { }, presetStore: store);
                         vm.ShowSnapshot(session.Snapshot);
                         // View the differing card; the badge must stay on the matching one.
                         vm.Presets.SelectedItem = vm.Presets.Items[1];

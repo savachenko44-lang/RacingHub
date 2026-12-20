@@ -89,10 +89,6 @@
                         <TextBlock Style="{StaticResource BodyText}" Foreground="{StaticResource SecondaryTextBrush}" FontSize="{Binding BlockFontSize}" Text="USB VID / PID" />
                         <TextBlock Style="{StaticResource BodyText}" FontSize="{Binding BlockFontSize}" Text="045B / 59D7" HorizontalAlignment="Right" />
                     </Grid>
-                    <Grid>
-                        <TextBlock Style="{StaticResource BodyText}" Foreground="{StaticResource SecondaryTextBrush}" FontSize="{Binding BlockFontSize}" Text="{Binding Loc[Page_Diag_Compat]}" />
-                        <TextBlock Style="{StaticResource BodyText}" FontSize="{Binding BlockFontSize}" Foreground="{Binding Diagnostics.CompatibilityState, Converter={StaticResource StatusBrushConverter}}" Text="{Binding Diagnostics.CompatibilityText}" HorizontalAlignment="Right" />
-                    </Grid>
                 </StackPanel>
             </Border>
 
@@ -103,7 +99,7 @@
                     <Border Height="1" Background="{StaticResource GridBrush}" Margin="0,12,0,0" />
                     <Grid Margin="{Binding FirstFieldTopMargin}">
                         <TextBlock Style="{StaticResource BodyText}" Foreground="{StaticResource SecondaryTextBrush}" FontSize="{Binding BlockFontSize}" Text="{Binding Loc[Page_Diag_UsbConnection]}" />
-                        <TextBlock Style="{StaticResource BodyText}" FontSize="{Binding BlockFontSize}" Foreground="{StaticResource AccentBrush}" Text="{Binding Diagnostics.ConnectionText}" HorizontalAlignment="Right" />
+                        <TextBlock Style="{StaticResource BodyText}" FontSize="{Binding BlockFontSize}" Foreground="{Binding Diagnostics.ConnectionKind, Converter={StaticResource StatusBrushConverter}}" Text="{Binding Diagnostics.ConnectionText}" HorizontalAlignment="Right" />
                     </Grid>
                     <Grid Margin="{Binding DiagRowBottomMargin}">
                         <TextBlock Style="{StaticResource BodyText}" Foreground="{StaticResource SecondaryTextBrush}" FontSize="{Binding BlockFontSize}" Text="{Binding Loc[Page_Diag_TelemetryRate]}" />
@@ -138,43 +134,67 @@
                     </StackPanel>
                 </Grid>
                 <Border Margin="0,14,0,0" Height="{Binding LogAreaHeight}" Background="{StaticResource GraphBrush}" CornerRadius="4" Padding="16,10">
-                    <ScrollViewer x:Name="LogViewer" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                        <ScrollViewer.Resources>
+                    <ListBox x:Name="LogList"
+                             ItemsSource="{Binding Diagnostics.VisibleEntries}"
+                             Background="Transparent"
+                             BorderThickness="0"
+                             Padding="0"
+                             FontFamily="Segoe UI"
+                             FontSize="{Binding DropdownFontSize}"
+                             Focusable="False"
+                             ScrollViewer.CanContentScroll="True"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                             ScrollViewer.VerticalScrollBarVisibility="Auto"
+                             VirtualizingPanel.IsVirtualizing="True"
+                             VirtualizingPanel.VirtualizationMode="Recycling"
+                             VirtualizingPanel.ScrollUnit="Pixel">
+                        <ListBox.Resources>
                             <Style TargetType="ScrollBar" BasedOn="{StaticResource DarkScrollBar}" />
-                        </ScrollViewer.Resources>
-                        <ItemsControl ItemsSource="{Binding Diagnostics.VisibleEntries}">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Grid Margin="0,2">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="110" />
-                                            <ColumnDefinition Width="80" />
-                                            <ColumnDefinition Width="*" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBlock Grid.Column="0" Style="{StaticResource BodyText}" Foreground="{StaticResource SecondaryTextBrush}"
-                                                   FontSize="{Binding DataContext.DropdownFontSize, RelativeSource={RelativeSource AncestorType=Window}}" Text="{Binding TimeText}" />
-                                        <TextBlock Grid.Column="1"
-                                                   FontSize="{Binding DataContext.DropdownFontSize, RelativeSource={RelativeSource AncestorType=Window}}" Text="{Binding LevelText}">
-                                            <TextBlock.Style>
-                                                <Style TargetType="TextBlock" BasedOn="{StaticResource LevelText}">
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding Level}" Value="Warn">
-                                                            <Setter Property="Foreground" Value="{StaticResource WarningBrush}" />
-                                                        </DataTrigger>
-                                                        <DataTrigger Binding="{Binding Level}" Value="Error">
-                                                            <Setter Property="Foreground" Value="{StaticResource DangerBrush}" />
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </TextBlock.Style>
-                                        </TextBlock>
-                                        <TextBlock Grid.Column="2" Style="{StaticResource BodyText}"
-                                                   FontSize="{Binding DataContext.DropdownFontSize, RelativeSource={RelativeSource AncestorType=Window}}" Text="{Binding Message}" TextWrapping="Wrap" />
-                                    </Grid>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </ScrollViewer>
+                            <Style TargetType="ListBoxItem">
+                                <Setter Property="Padding" Value="0" />
+                                <Setter Property="Margin" Value="0" />
+                                <Setter Property="Focusable" Value="False" />
+                                <Setter Property="IsTabStop" Value="False" />
+                                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="ListBoxItem">
+                                            <ContentPresenter HorizontalAlignment="Stretch" />
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                            </Style>
+                        </ListBox.Resources>
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <Grid Margin="0,2">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="110" />
+                                        <ColumnDefinition Width="80" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" FontFamily="Segoe UI" Foreground="{StaticResource SecondaryTextBrush}"
+                                               Text="{Binding TimeText}" />
+                                    <TextBlock Grid.Column="1" Text="{Binding LevelText}">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock" BasedOn="{StaticResource LevelText}">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Level}" Value="Warn">
+                                                        <Setter Property="Foreground" Value="{StaticResource WarningBrush}" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding Level}" Value="Error">
+                                                        <Setter Property="Foreground" Value="{StaticResource DangerBrush}" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                    <TextBlock Grid.Column="2" FontFamily="Segoe UI" Foreground="{StaticResource TextBrush}"
+                                               Text="{Binding Message}" TextWrapping="Wrap" />
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
                 </Border>
                 <Grid Margin="0,16,0,0">
                     <StackPanel Orientation="Horizontal">

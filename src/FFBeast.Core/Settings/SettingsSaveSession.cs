@@ -86,7 +86,7 @@ public sealed class SettingsSaveSession
         }
     }
 
-    private SaveResult SendSaveAfterVerifyCore(SettingsSnapshot original, long expectedStatic)
+    private SaveResult SendSaveAfterVerifyCore(SettingsSnapshot original, long expectedStatic, Func<bool>? armBeforeSend = null)
     {
         ArgumentNullException.ThrowIfNull(original);
         SaveResult Result(SaveOutcome outcome, long? observed, string detail)
@@ -156,9 +156,19 @@ public sealed class SettingsSaveSession
             return Result(SaveOutcome.Disconnected, expectedStatic, "channel disconnected before Save send");
 
         var authorization = new SaveAuthorization(_channel, expectedStatic);
+        if (armBeforeSend is not null && !armBeforeSend())
+        {
+            return Result(SaveOutcome.Disconnected, null, "connection/state changed before Save send");
+        }
         try
         {
             _channel.SendSaveReport(BuildSaveReport(), authorization);
+        }
+        catch (ReportRefusedException ex)
+        {
+            // Pre-send boundary refusal (nothing reached the stream): Denied,
+            // not an undefined post-send outcome; no lockout latch.
+            return Result(SaveOutcome.Denied, null, $"channel refused Save before send ({ex.GetType().Name})");
         }
         catch (Exception ex)
         {
@@ -227,6 +237,21 @@ public sealed class SettingsSaveSession
     public SaveResult SendSaveAfterVerifySet(
         SettingsSnapshot original, IReadOnlyList<ExpectedPersistedValue> expected)
         => SendSaveAfterVerifyCore(original, expected, expected);
+
+    /// <summary>E21.2: caller already holds the shared ChannelOperationGate lease
+    /// (FFBeastSession restart cycle); optional callback arms the session's
+    /// expected-restart reservation immediately before the physical Send.</summary>
+    internal SaveResult SendSaveAfterVerifySetForCycle(
+        SettingsSnapshot original, IReadOnlyList<ExpectedPersistedValue> expected, Func<bool>? armBeforeSend = null)
+        => SendSaveAfterVerifySetCore(original, expected, expected, armBeforeSend);
+
+    internal SaveResult SendSaveAfterVerifyDeferredMultiForCycle(
+        SettingsSnapshot original,
+        IReadOnlyList<ExpectedPersistedValue> visibleExpected,
+        IReadOnlyList<ExpectedPersistedValue> persistedIntent,
+        IReadOnlyList<DeferredWriteReceipt> receipts,
+        Func<bool>? armBeforeSend = null)
+        => SendSaveAfterVerifySetCore(original, visibleExpected, persistedIntent, armBeforeSend);
 
     /// <summary>
     /// Deferred Save (E8.5.3 §6): sends exactly one Save after verifying that the
@@ -423,7 +448,8 @@ public sealed class SettingsSaveSession
     private SaveResult SendSaveAfterVerifySetCore(
         SettingsSnapshot original,
         IReadOnlyList<ExpectedPersistedValue> expected,
-        IReadOnlyList<ExpectedPersistedValue> persistedIntent)
+        IReadOnlyList<ExpectedPersistedValue> persistedIntent,
+        Func<bool>? armBeforeSend = null)
     {
         ArgumentNullException.ThrowIfNull(original);
         ArgumentNullException.ThrowIfNull(expected);
@@ -502,9 +528,19 @@ public sealed class SettingsSaveSession
         }
 
         var authorization = new SaveAuthorization(_channel, _channel.SessionGeneration, ComputeExpectedSetHash(persistedIntent));
+        if (armBeforeSend is not null && !armBeforeSend())
+        {
+            return Result(SaveOutcome.Disconnected, null, "connection/state changed before Save send");
+        }
         try
         {
             _channel.SendSaveReport(BuildSaveReport(), authorization);
+        }
+        catch (ReportRefusedException ex)
+        {
+            // Pre-send boundary refusal (nothing reached the stream): Denied,
+            // not an undefined post-send outcome; no lockout latch.
+            return Result(SaveOutcome.Denied, null, $"channel refused Save before send ({ex.GetType().Name})");
         }
         catch (Exception ex)
         {

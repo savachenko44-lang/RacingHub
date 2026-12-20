@@ -1,4 +1,5 @@
 using System.IO;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -27,8 +28,14 @@ public sealed class PresetStore
         AllowTrailingCommas = false,
     };
 
+    // D-21: strict UTF-8 — invalid byte sequences must fail the load/import
+    // instead of being silently replaced with U+FFFD and accepted as valid JSON.
+    private static readonly UTF8Encoding StrictUtf8 = new(false, throwOnInvalidBytes: true);
+
     private readonly string _path;
     private bool _loadFailed;
+    private string? _loadedHash;
+    private bool _loadAttempted;
 
     public PresetStore(string? path = null)
     {
@@ -50,20 +57,30 @@ public sealed class PresetStore
     /// malformed/oversized/invalid content sets the load-failed state.</summary>
     public LoadResult Load()
     {
+        _loadAttempted = true;
         if (!File.Exists(_path))
         {
             _loadFailed = false;
+            _loadedHash = null;
             return new LoadResult([], false);
         }
 
-        string? error = TryReadJson(_path, out string json);
-        if (error is not null || !TryParseLibrary(json, out IReadOnlyList<DevicePreset> presets))
+        if (!TryReadFile(_path, out byte[] bytes, out string json, out string? error))
         {
             _loadFailed = true;
+            _loadedHash = null;
+            return new LoadResult([], true);
+        }
+
+        if (!TryParseLibrary(json, out IReadOnlyList<DevicePreset> presets))
+        {
+            _loadFailed = true;
+            _loadedHash = null;
             return new LoadResult([], true);
         }
 
         _loadFailed = false;
+        _loadedHash = HashBytes(bytes);
         return new LoadResult(presets, false);
     }
 
@@ -78,6 +95,52 @@ public sealed class PresetStore
             errorToken = "load-failed";
             return false;
         }
+
+        // Detect an external replacement/truncation before writing. The loaded
+        // byte hash is the snapshot; a mismatch means someone else changed the
+        // library, so reload and refuse this save (no merge/retry).
+        if (_loadedHash is null)
+        {
+            if (_loadAttempted && File.Exists(_path))
+            {
+                // Loaded as missing, but a file appeared since: it was created
+                // externally and must not be silently overwritten (audit A P2).
+                Load();
+                errorToken = _loadFailed ? "load-failed" : "conflict";
+                return false;
+            }
+
+            if (!_loadAttempted)
+            {
+                // Never loaded (e.g. the store instance was used before Load):
+                // baseline it on the current disk content.
+                Load();
+                if (_loadFailed)
+                {
+                    errorToken = "load-failed";
+                    return false;
+                }
+            }
+        }
+
+        if (File.Exists(_path))
+        {
+            if (!TryReadFile(_path, out byte[] current, out _, out _) ||
+                !string.Equals(HashBytes(current), _loadedHash, StringComparison.Ordinal))
+            {
+                Load();
+                errorToken = _loadFailed ? "load-failed" : "conflict";
+                return false;
+            }
+        }
+        else if (_loadedHash is not null)
+        {
+            // The loaded library disappeared; reload and treat as a conflict.
+            Load();
+            errorToken = _loadFailed ? "load-failed" : "conflict";
+            return false;
+        }
+
         if (presets.Count > MaxPresets)
         {
             errorToken = "too-many";
@@ -95,7 +158,18 @@ public sealed class PresetStore
             ["schemaVersion"] = SchemaVersion,
             ["presets"] = new JsonArray([.. presets.Select(SerializeLibraryPreset)]),
         };
-        return TryWriteAtomic(_path, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }), out errorToken);
+        string json = root.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
+        byte[] bytes = Encoding.UTF8.GetBytes(json);
+        if (!TryWriteAtomic(_path, json, out errorToken))
+        {
+            return false;
+        }
+
+        // The file is the baseline from now on: an external change must be
+        // detected on the next save even if this instance never called Load().
+        _loadAttempted = true;
+        _loadedHash = HashBytes(bytes);
+        return true;
     }
 
     /// <summary>Reads one exported preset file with full strict validation.
@@ -226,6 +300,48 @@ public sealed class PresetStore
 
     // ---------- strict parsing ----------
 
+    private static bool TryReadFile(string path, out byte[] bytes, out string json, out string? error)
+    {
+        bytes = [];
+        json = string.Empty;
+        error = null;
+        try
+        {
+            var info = new FileInfo(path);
+            if (!info.Exists)
+            {
+                error = "io";
+                return false;
+            }
+
+            if (info.Length > MaxFileBytes)
+            {
+                error = "too-large";
+                return false;
+            }
+
+            bytes = File.ReadAllBytes(path);
+            json = StrictUtf8.GetString(bytes);
+            if (json.Length > 0 && json[0] == '\uFEFF')
+            {
+                json = json[1..]; // keep BOM tolerance of the previous StreamReader path
+            }
+            return true;
+        }
+        catch (DecoderFallbackException)
+        {
+            error = "invalid-utf8";
+            return false;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            error = "io";
+            return false;
+        }
+    }
+
+    private static string HashBytes(byte[] data) => Convert.ToHexString(SHA256.HashData(data));
+
     private static string? TryReadJson(string path, out string json)
     {
         json = string.Empty;
@@ -241,8 +357,16 @@ public sealed class PresetStore
                 return "too-large";
             }
 
-            json = File.ReadAllText(path, Encoding.UTF8);
+            json = StrictUtf8.GetString(File.ReadAllBytes(path));
+            if (json.Length > 0 && json[0] == '\uFEFF')
+            {
+                json = json[1..]; // keep BOM tolerance of the previous ReadAllText path
+            }
             return null;
+        }
+        catch (DecoderFallbackException)
+        {
+            return "invalid-utf8";
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
         {

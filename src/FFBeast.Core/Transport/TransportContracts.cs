@@ -40,6 +40,26 @@ public sealed record HidDeviceCandidate(
     int MaxFeatureReportLength,
     string? ProductName);
 
+/// <summary>
+/// E9 U2: the single strict vendor-interface predicate. All seven conditions
+/// (VID, PID, usage page, usage, and the three 65-byte report lengths) are
+/// load-bearing — this is the admission definition of "the one strict
+/// FFBeast vendor interface"; there is deliberately no partial variant.
+/// Internal: bench tools keep their own copies (they are not part of the
+/// product composition).
+/// </summary>
+internal static class StrictVendorCandidate
+{
+    public static bool Is(HidDeviceCandidate c) =>
+        c.VendorId == HidTransportConstants.VendorId &&
+        c.ProductId == HidTransportConstants.ProductId &&
+        c.UsagePage == HidTransportConstants.VendorUsagePage &&
+        c.Usage == HidTransportConstants.VendorUsage &&
+        c.MaxInputReportLength == HidTransportConstants.ApiBufferLength &&
+        c.MaxOutputReportLength == HidTransportConstants.ApiBufferLength &&
+        c.MaxFeatureReportLength == HidTransportConstants.ApiBufferLength;
+}
+
 public sealed class HidInputReportEventArgs(byte[] apiBuffer, Guid generation) : EventArgs
 {
     /// <summary>Copy of the full HID API buffer including Report ID byte.</summary>
@@ -143,10 +163,12 @@ public interface IFFBeastChannel : IDisposable
 
 /// <summary>
 /// Thrown by a production channel when a report is refused by boundary validation
-/// (unknown/DenyAlways field, semantically invalid value, or an Unknown-range
+/// (wrong report shape/length, unknown wire field, nonzero trailing byte,
+/// unknown/DenyAlways field, semantically invalid value, or an Unknown-range
 /// field without a trial admission) BEFORE anything reaches the stream. Callers
-/// (the Core writer) classify this as a pre-send denial, not an undefined
-/// post-send outcome: nothing was sent and no lockout latch applies.
+/// (the Core writer and Save/generic sessions) classify this as a pre-send
+/// denial, not an undefined post-send outcome: nothing was sent and no lockout
+/// latch applies.
 /// </summary>
 public sealed class ReportRefusedException(string message) : ArgumentException(message);
 
@@ -160,6 +182,9 @@ public static class ChannelClose
     /// Waits for confirmed physical release for at most <paramref name="timeout"/>.
     /// Returns true when the release is confirmed, false when it is not confirmed within the timeout
     /// (the device claim is then retained and the channel must be treated as unusable/poisoned).
+    /// E21.2 D-14: an unconfirmed release latches the process-wide write
+    /// lockout (<see cref="ProcessWriteLockout"/>; PhysicalReleaseFailed when
+    /// the channel reports a failed release, otherwise PhysicalReleaseUnconfirmed).
     /// </summary>
     /// <exception cref="OperationCanceledException">The wait itself was cancelled.</exception>
     public static async Task<bool> WaitForPhysicalCloseAsync(
@@ -176,8 +201,17 @@ public static class ChannelClose
             await channel.PhysicalCloseCompletion.WaitAsync(timeout, cancellationToken).ConfigureAwait(false);
             return true;
         }
-        catch (TimeoutException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
+            throw;
+        }
+        catch (Exception)
+        {
+            // Timeout or a faulted physical-close task both mean the release is
+            // unconfirmed: latch process-wide lockout before returning false.
+            ProcessWriteLockout.Latch(channel.PhysicalReleaseFailed
+                ? WriteLockoutReason.PhysicalReleaseFailed
+                : WriteLockoutReason.PhysicalReleaseUnconfirmed);
             return false;
         }
     }

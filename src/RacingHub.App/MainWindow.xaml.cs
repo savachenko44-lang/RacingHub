@@ -1,120 +1,83 @@
 ﻿using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
-using System.Windows.Media;
-using System.Windows.Shell;
 using RacingHub.App.Settings;
 
 namespace RacingHub.App;
 
-/// <summary>E8.1 shell window: WindowChrome header, fixed menu, footer save area.</summary>
+/// <summary>E8.1 shell window: standard system frame, fixed menu, footer save area.</summary>
 public partial class MainWindow : Window
 {
-    private const int WM_GETMINMAXINFO = 0x0024;
-    private const uint MONITOR_DEFAULTTONEAREST = 2;
+    private const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
+    private const int DWMWA_USE_IMMERSIVE_DARK_MODE_OLD = 19;
+    private const int DWMWA_BORDER_COLOR = 34;
+    private const int DWMWA_CAPTION_COLOR = 35;
+    private const int DWMWA_TEXT_COLOR = 36;
+    private const double DesignMinClientWidth = 1280;
+    private const double DesignMinClientHeight = 720;
+    private const int GWL_STYLE = -16;
+    private const int GWL_EXSTYLE = -20;
 
     public MainWindow()
     {
         InitializeComponent();
         StateChanged += (_, _) =>
         {
-            UpdateMaximizeGlyph();
-            UpdateMaximizedInset();
+            if (WindowState != WindowState.Minimized)
+            {
+                _stateBeforeMinimize = WindowState;
+            }
+            else
+            {
+                CancelWheelCenterCaptureForLifecycle();
+            }
+
+            PushWindowState();
         };
+        Deactivated += OnWindowDeactivated;
         Loaded += (_, _) =>
         {
-            UpdateMaximizeGlyph();
-            UpdateMaximizedInset();
+            ApplyEffectiveMinimumSize();
             PushWindowSize();
+            PushWindowState();
         };
-        SizeChanged += (_, _) => PushWindowSize();
-        // Install a window-procedure subclass before first placement. It runs ahead
-        // of WPF's HwndSource/WindowChrome handlers, which otherwise rewrite the
-        // maximized rect to extend past the work area (hiding the footer's padding
-        // under the taskbar). Returning our MINMAXINFO without calling the next
-        // procedure makes DWM place the maximized window exactly on the work area.
-        SourceInitialized += (_, _) =>
+        DpiChanged += (_, _) => ApplyEffectiveMinimumSize();
+        // E15.2: Hide() (tray) must feed the same E10 gate as minimizing.
+        // E21.3 D-10: deactivation, minimization and hiding cancel an active
+        // assignment capture; already assigned global hotkeys keep working.
+        IsVisibleChanged += (_, _) =>
         {
-            IntPtr hwnd = new WindowInteropHelper(this).Handle;
-            _subclassProc = SubclassWndProc;
-            _prevProc = SetWindowLongPtr(hwnd, GWLP_WNDPROC, _subclassProc);
+            if (!IsVisible)
+            {
+                CancelWheelCenterCaptureForLifecycle();
+            }
+
+            PushWindowState();
         };
+        RootGrid.SizeChanged += (_, _) => PushWindowSize();
+        SourceInitialized += (_, _) => ApplyDwmChrome(new WindowInteropHelper(this).Handle);
+        ApplyEffectiveMinimumSize();
     }
 
-    /// <summary>
-    /// A maximized WindowChrome window (GlassFrameThickness=0, so client == window)
-    /// is extended by DWM past the maximized rect on every side by the sizing frame
-    /// (measured: 8 px), hiding the footer's bottom padding under the taskbar.
-    /// WM_GETMINMAXINFO therefore pins the maximized rect to the monitor work area
-    /// exactly; the subclass below runs ahead of WindowChrome's own handler, whose
-    /// extension past the work area would otherwise hide the footer's bottom
-    /// padding under the taskbar.
-    /// </summary>
-    private const int GWLP_WNDPROC = -4;
+    // E15.2 D2 fix: last non-minimized state, so minimize-to-tray keeps a
+    // maximized window maximized across capture and restore.
+    private WindowState _stateBeforeMinimize = WindowState.Normal;
 
-    private delegate IntPtr WndProcDelegate(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam);
-
-    private WndProcDelegate? _subclassProc;
-    private IntPtr _prevProc;
-
-    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtr")]
-    private static extern IntPtr SetWindowLongPtr64(IntPtr hWnd, int index, WndProcDelegate newProc);
-
-    private static IntPtr SetWindowLongPtr(IntPtr hWnd, int index, WndProcDelegate newProc) =>
-        SetWindowLongPtr64(hWnd, index, newProc);
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
 
     [DllImport("user32.dll")]
-    private static extern IntPtr CallWindowProc(IntPtr prevProc, IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam);
-
-    private IntPtr SubclassWndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam)
-    {
-        if (msg != WM_GETMINMAXINFO)
-        {
-            return CallWindowProc(_prevProc, hwnd, msg, wParam, lParam);
-        }
-
-        var info = Marshal.PtrToStructure<MinMaxInfo>(lParam);
-        IntPtr monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
-        var monitorInfo = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
-        if (monitor != IntPtr.Zero && GetMonitorInfo(monitor, ref monitorInfo))
-        {
-            int workWidth = monitorInfo.Work.Right - monitorInfo.Work.Left;
-            int workHeight = monitorInfo.Work.Bottom - monitorInfo.Work.Top;
-            info.MaxSize = new PointInt(workWidth, workHeight);
-            info.MaxTrackSize = new PointInt(workWidth, workHeight);
-            // Swallowing GETMINMAXINFO also replaces the default min-track handling:
-            // pin it to MinWidth/MinHeight converted from DIP to physical pixels.
-            double dpiScale = GetDpiForWindow(hwnd) / 96.0;
-            info.MinTrackSize = new PointInt(
-                (int)Math.Ceiling(MinWidth * dpiScale),
-                (int)Math.Ceiling(MinHeight * dpiScale));
-            info.MaxPosition = new PointInt(
-                monitorInfo.Work.Left - monitorInfo.Monitor.Left,
-                monitorInfo.Work.Top - monitorInfo.Monitor.Top);
-            Marshal.StructureToPtr(info, lParam, false);
-        }
-
-        return IntPtr.Zero;
-    }
+    private static extern bool AdjustWindowRectExForDpi(
+        ref RECT rect, uint style, bool menu, uint exStyle, uint dpi);
 
     [DllImport("user32.dll")]
     private static extern uint GetDpiForWindow(IntPtr hwnd);
 
-    [StructLayout(LayoutKind.Sequential)]
-    private struct PointInt
-    {
-        public int X;
-        public int Y;
-
-        public PointInt(int x, int y)
-        {
-            X = x;
-            Y = y;
-        }
-    }
+    [DllImport("user32.dll")]
+    private static extern int GetWindowLong(IntPtr hwnd, int index);
 
     [StructLayout(LayoutKind.Sequential)]
-    private struct RectInt
+    private struct RECT
     {
         public int Left;
         public int Top;
@@ -122,37 +85,67 @@ public partial class MainWindow : Window
         public int Bottom;
     }
 
-    [StructLayout(LayoutKind.Sequential)]
-    private struct MinMaxInfo
+    /// <summary>Sets MinWidth/MinHeight to the outer window size that yields the
+    /// designed 1280x720 DIP client area with the current native frame/DPI.</summary>
+    private void ApplyEffectiveMinimumSize()
     {
-        public PointInt Reserved;
-        public PointInt MaxSize;
-        public PointInt MaxPosition;
-        public PointInt MinTrackSize;
-        public PointInt MaxTrackSize;
+        IntPtr hwnd = new WindowInteropHelper(this).EnsureHandle();
+        uint dpi = GetDpiForWindow(hwnd);
+        double scale = dpi / 96.0;
+        uint style = unchecked((uint)GetWindowLong(hwnd, GWL_STYLE));
+        uint exStyle = unchecked((uint)GetWindowLong(hwnd, GWL_EXSTYLE));
+        var rect = new RECT
+        {
+            Left = 0,
+            Top = 0,
+            Right = (int)Math.Round(DesignMinClientWidth * scale),
+            Bottom = (int)Math.Round(DesignMinClientHeight * scale),
+        };
+
+        if (AdjustWindowRectExForDpi(ref rect, style, false, exStyle, dpi))
+        {
+            MinWidth = (rect.Right - rect.Left) / scale;
+            MinHeight = (rect.Bottom - rect.Top) / scale;
+        }
+        else
+        {
+            MinWidth = DesignMinClientWidth;
+            MinHeight = DesignMinClientHeight;
+        }
+
+        if (IsLoaded && WindowState == WindowState.Normal)
+        {
+            if (Width < MinWidth) Width = MinWidth;
+            if (Height < MinHeight) Height = MinHeight;
+        }
     }
 
-    [StructLayout(LayoutKind.Sequential)]
-    private struct MonitorInfo
+    /// <summary>Applies the Racing Hub dark palette to the standard system
+    /// title bar and border through documented DWM attributes (ignored where
+    /// the OS does not support a given attribute).</summary>
+    private static void ApplyDwmChrome(IntPtr hwnd)
     {
-        public int Size;
-        public RectInt Monitor;
-        public RectInt Work;
-        public uint Flags;
+        int dark = 1;
+        if (DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, ref dark, sizeof(int)) != 0)
+        {
+            DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE_OLD, ref dark, sizeof(int));
+        }
+
+        // COLORREF 0x00BBGGRR matching Racing Hub palette.
+        int caption = 0x00221C12; // PanelBrush #121C22
+        int border = 0x002F281C;  // header separator #1C282F
+        int text = 0x00E9E5DD;    // TextBrush #DDE5E9
+        DwmSetWindowAttribute(hwnd, DWMWA_CAPTION_COLOR, ref caption, sizeof(int));
+        DwmSetWindowAttribute(hwnd, DWMWA_BORDER_COLOR, ref border, sizeof(int));
+        DwmSetWindowAttribute(hwnd, DWMWA_TEXT_COLOR, ref text, sizeof(int));
     }
-
-    [DllImport("user32.dll")]
-    private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);
-
-    [DllImport("user32.dll", CharSet = CharSet.Auto)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool GetMonitorInfo(IntPtr hMonitor, ref MonitorInfo info);
 
     /// <summary>
-    /// First launch (no usable saved placement): 1280×720 DIP normal window centered in the
-    /// primary work area. Otherwise restores saved bounds clamped to the virtual screen
-    /// (WPF values are DIP, so per-monitor DPI is handled by the platform) and the
-    /// saved maximized state. Minimum size 1280×720 is enforced by MinWidth/MinHeight.
+    /// First launch (no usable saved placement): normal window centered on the primary
+    /// work area with the effective minimum outer size that yields a 1280×720 DIP client.
+    /// Otherwise restores saved bounds clamped to the virtual screen (WPF values are DIP,
+    /// so per-monitor DPI is handled by the platform) and the saved maximized state.
+    /// Minimum client size 1280×720 DIP is enforced via effective MinWidth/MinHeight.
     /// </summary>
     public void ApplyWindowSettings(AppSettings settings)
     {
@@ -164,7 +157,8 @@ public partial class MainWindow : Window
                 SystemParameters.VirtualScreenHeight))
         {
             var work = SystemParameters.WorkArea;
-            var p = AppSettingsStore.ComputeFirstLaunchPlacement(work.Left, work.Top, work.Width, work.Height);
+            var p = AppSettingsStore.ComputeFirstLaunchPlacement(
+                work.Left, work.Top, work.Width, work.Height, MinWidth, MinHeight);
             WindowState = WindowState.Normal;
             Left = p.Left;
             Top = p.Top;
@@ -190,11 +184,25 @@ public partial class MainWindow : Window
         }
     }
 
+    /// <summary>E15.2 D2: restores the pre-minimize state (Normal or
+    /// Maximized) instead of always landing in Normal.</summary>
+    public void RestoreFromMinimizedState()
+    {
+        if (WindowState == WindowState.Minimized)
+        {
+            WindowState = _stateBeforeMinimize;
+        }
+    }
+
     public void CaptureWindowSettings(AppSettings settings)
     {
-        settings.WindowMaximized = WindowState == WindowState.Maximized;
+        // E15.2 D2: a minimized-from-maximized window still counts maximized.
+        WindowState effectiveState = WindowState == WindowState.Minimized
+            ? _stateBeforeMinimize
+            : WindowState;
+        settings.WindowMaximized = effectiveState == WindowState.Maximized;
         settings.HasWindowPlacement = true;
-        if (WindowState == WindowState.Normal)
+        if (effectiveState == WindowState.Normal)
         {
             settings.WindowLeft = Left;
             settings.WindowTop = Top;
@@ -210,23 +218,25 @@ public partial class MainWindow : Window
         }
     }
 
-    /// <summary>
-    /// DWM extends a maximized WindowChrome window past the work area on every side
-    /// by the sizing frame extension (measured: ResizeBorderThickness + 2 DIP = 8 DIP;
-    /// verified with GetWindowRect / DWM extended frame bounds / client rect, all
-    /// reporting an 8 DIP overflow past the work area). With GlassFrameThickness=0 the
-    /// client area extends with the window, hiding the footer's bottom 8 DIP under
-    /// the taskbar. Insetting the root layout by exactly that measured extension only
-    /// while maximized makes the visible client area coincide with the work area;
-    /// footer (48 DIP), button (32 DIP) and their layout pads (8 DIP) are unchanged,
-    /// and restored windows have no inset.
-    /// </summary>
-    private void UpdateMaximizedInset()
+    private void OnWindowDeactivated(object? sender, EventArgs e) => CancelWheelCenterCaptureForLifecycle();
+
+    internal void CancelWheelCenterCaptureForLifecycle()
     {
-        double ext = (WindowChrome.GetWindowChrome(this)?.ResizeBorderThickness.Left ?? 6) + 2;
-        RootGrid.Margin = WindowState == WindowState.Maximized
-            ? new Thickness(ext)
-            : new Thickness(0);
+        if (DataContext is RacingHub.App.ViewModels.MainViewModel vm)
+        {
+            vm.Settings.CancelWheelCenterCapture();
+        }
+    }
+
+    /// <summary>E10 П-3 / E15.2: feeds the minimized-or-hidden state into the view
+    /// model so the live telemetry tick skips visual work while the window is
+    /// minimized or hidden in the tray; background reception continues.</summary>
+    private void PushWindowState()
+    {
+        if (DataContext is RacingHub.App.ViewModels.MainViewModel vm)
+        {
+            vm.SetWindowMinimized(WindowState == WindowState.Minimized || !IsVisible);
+        }
     }
 
     /// <summary>Feeds the current window size (DIP) into the adaptive design tokens.</summary>
@@ -234,33 +244,10 @@ public partial class MainWindow : Window
     {
         if (DataContext is RacingHub.App.ViewModels.MainViewModel vm)
         {
-            vm.WindowWidth = ActualWidth;
-            vm.WindowHeight = ActualHeight;
+            // Adaptive tokens follow the actual client area, not the outer
+            // window dimensions (which include the system frame/title bar).
+            vm.WindowWidth = RootGrid.ActualWidth;
+            vm.WindowHeight = RootGrid.ActualHeight;
         }
     }
-
-    private void UpdateMaximizeGlyph()
-    {
-        string key = WindowState == WindowState.Maximized
-            ? "CaptionRestoreGeometry"
-            : "CaptionMaximizeGeometry";
-        if (TryFindResource(key) is StreamGeometry geometry)
-        {
-            MaximizeGlyph.Data = geometry;
-        }
-
-        if (DataContext is RacingHub.App.ViewModels.MainViewModel vm)
-        {
-            System.Windows.Automation.AutomationProperties.SetName(
-                MaximizeRestoreButton,
-                WindowState == WindowState.Maximized ? vm.CaptionRestoreText : vm.CaptionMaximizeText);
-        }
-    }
-
-    private void Minimize_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
-
-    private void MaximizeRestore_Click(object sender, RoutedEventArgs e) =>
-        WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
-
-    private void Close_Click(object sender, RoutedEventArgs e) => Close();
 }

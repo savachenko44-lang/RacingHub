@@ -4,5 +4,15 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <!-- Dual-graph lock files (portable + win-x64 in one packages.lock.json):
+         plain restore/build/test keep portable output paths, while the
+         self-contained win-x64 publish restores locked against the RID graph.
+         Proven by the E11 locked-restore experiments (NU1004 otherwise). -->
+    <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(GITHUB_ACTIONS)' == 'true'">
+    <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
   </PropertyGroup>
 </Project>

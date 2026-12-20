@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
 using System.IO;
+using System.Text.RegularExpressions;
 using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -21,16 +22,27 @@ public partial class PedalChannelViewModel(bool isGas) : ObservableObject
 
     [ObservableProperty] private int _axisPercentValue;
     [ObservableProperty] private string _axisPercentText = "0%";
-    [ObservableProperty] private int _deadzone;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DeadzoneText))]
+    private int _deadzone;
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsUserCurve))]
     [NotifyPropertyChangedFor(nameof(EditorPoints))]
+    [NotifyPropertyChangedFor(nameof(CurveModeDisplay))]
     private int _curveMode;
     [ObservableProperty] private int _span;
     [ObservableProperty] private int _raw;
     [ObservableProperty] private int _zero;
     [ObservableProperty] private int _axis;
     [ObservableProperty] private bool _valid;
+    // E12.4 (D7): display-only data flag. False after disconnect (or before the
+    // first snapshot): percentages/Deadzone render as dashes, the curve type
+    // highlight is dropped and the curve editor hides the curve. Stored
+    // settings (CurveMode/CustomPoints/Deadzone) are never cleared or sent.
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DeadzoneText))]
+    [NotifyPropertyChangedFor(nameof(CurveModeDisplay))]
+    private bool _hasData;
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(EditorPoints))]
     private int[] _customPoints = PedalProtocol.LinearPoints();
@@ -40,6 +52,9 @@ public partial class PedalChannelViewModel(bool isGas) : ObservableObject
     [NotifyPropertyChangedFor(nameof(CanDeletePreset))]
     private int _selectedPresetIndex;
     [ObservableProperty] private bool _controlsEnabled;
+    /// <summary>E12.4 (D4-1): Ready-only command gating (presets/reset/editor);
+    /// false during Changing/Refreshing while slider edits stay queued.</summary>
+    [ObservableProperty] private bool _commandsEnabled;
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanDeletePreset))]
     private bool _presetsEnabled;
@@ -62,6 +77,13 @@ public partial class PedalChannelViewModel(bool isGas) : ObservableObject
         ? CustomPoints
         : PedalProtocol.PresetPoints(IsGas, CurveMode);
 
+    /// <summary>E12.4 (D7): "—" without device data; percent otherwise.</summary>
+    public string DeadzoneText => HasData ? Deadzone + "%" : "—";
+
+    /// <summary>E12.4 (D7): curve mode for the tile highlight; -1 (no tile
+    /// highlighted) while disconnected. The real CurveMode is untouched.</summary>
+    public int CurveModeDisplay => HasData ? CurveMode : -1;
+
     /// <summary>Built-in points per tile (independent of the selected mode).</summary>
     public int[] Mode1Points { get; } = PedalProtocol.PresetPoints(isGas, 1)!;
 
@@ -82,8 +104,9 @@ public partial class PedalChannelViewModel(bool isGas) : ObservableObject
 /// Racing Pedals page/dialogs view model (E10). Owns only pedals state:
 /// session snapshot application, deadzone/curve edits (400 ms debounced SET
 /// inside the session), curve presets, RESET/FORMAT, D08 connection and
-/// calibration entry points. No diagnostics-journal integration (owner
-/// decision): command results are local status text only.
+/// calibration entry points. Command/preset/calibration errors are journaled
+/// through the optional shared <see cref="Journal"/> sink (wired by
+/// MainViewModel); user-facing text stays localized and free of absolute paths.
 /// </summary>
 public partial class PedalsViewModel : ObservableObject
 {
@@ -123,11 +146,20 @@ public partial class PedalsViewModel : ObservableObject
             _session.StateChanged += (_, _) => Ui(RefreshSessionState);
             _session.CommandResult += (_, r) => Ui(() => OnCommandResult(r));
             _session.PresetSelectionConfirmed += (_, e) => Ui(() => OnPresetSelectionConfirmed(e.IsGas, e.Name));
+            // E12.4 (D4-2): journal calibration errors and unsuccessful save
+            // outcomes through the shared journal; protocol/logic unchanged.
+            _session.CalibrationErrorLine += (_, line) => Ui(() =>
+                Journal?.Invoke(DiagLevel.Error, "Diag_MsgPedalCalibration", new object[] { SafeDetail(line) }));
+            _session.CalibrationSaveCompleted += (_, e) => Ui(() =>
+            {
+                if (e.Outcome == PedalSaveOutcome.Saved) return;
+                Journal?.Invoke(DiagLevel.Warn, "Diag_MsgPedalCalibration",
+                    new object[] { "save: " + e.Outcome });
+            });
         }
 
         _loc.PropertyChanged += (_, _) => RefreshTexts();
         StatusText = _loc["Pedals_Status_Waiting"];
-        RefreshFirmwareStrip();
         RefreshSessionState();
     }
 
@@ -139,6 +171,14 @@ public partial class PedalsViewModel : ObservableObject
     public LocalizationService Loc => _loc;
 
     public PedalSession? Session => _session;
+
+    /// <summary>E21.3 D-12: Windows session ending closes the owner window and
+    /// the calibration dialog without an automatic CAL CANCEL; the firmware
+    /// aborts the active transaction by USB disconnect/heartbeat and rolls
+    /// back its RAM preview without a flash write.</summary>
+    internal bool SuppressCalibrationCancelForSessionEnding { get; private set; }
+
+    internal void SetSessionEnding(bool ending) => SuppressCalibrationCancelForSessionEnding = ending;
 
     public PedalChannelViewModel Brake { get; }
 
@@ -158,13 +198,61 @@ public partial class PedalsViewModel : ObservableObject
     internal Action<string, string>? InfoOverride { get; set; }
     internal Action? SettingsDialogOverride { get; set; }
     internal Func<bool, bool, bool>? CalibrationDialogOverride { get; set; }
+    // E12.4 (D4): optional sink to the shared DiagnosticJournal (wired by
+    // MainViewModel). Pedal command/preset errors are logged there with
+    // technical details; user-facing text stays localized and free of paths.
+    internal Action<DiagLevel, string, object[]?>? Journal { get; set; }
+
+    /// <summary>E12.4 (D4-5): matches absolute paths (drive/UNC/`\?\`) so journal
+    /// diagnostics never disclose filesystem paths, even when embedded in
+    /// protocol/store text.</summary>
+    private static readonly Regex AbsolutePathPattern = new(
+        @"(?:[A-Za-z]:\\[^\s]*)|\\[^\s]*",
+        RegexOptions.Compiled);
+
+    private static string RedactAbsolutePaths(string input)
+        => AbsolutePathPattern.Replace(input, "<path>");
+
+    private static string SafeDetail(string? detail)
+    {
+        if (string.IsNullOrWhiteSpace(detail))
+        {
+            return "—";
+        }
+
+        string sanitized = RedactAbsolutePaths(detail);
+        return sanitized.Length > 400 ? sanitized[..400] + "…" : sanitized;
+    }
+
+    private string PresetDetail(PedalPresetStore store, string? detail)
+    {
+        string? raw = detail ?? (store.LoadFailed ? store.LoadError : null);
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return "unknown";
+        }
+
+        // Never disclose absolute file paths in the journal: replace the known
+        // store path and any other absolute path embedded in the detail.
+        string sanitized = RedactAbsolutePaths(raw.Replace(store.FilePath, "<preset file>"));
+        return sanitized.Length > 400 ? sanitized[..400] + "…" : sanitized;
+    }
+
+    private void JournalPreset(PedalPresetStore store, string? detail, bool isError)
+        => Journal?.Invoke(isError ? DiagLevel.Error : DiagLevel.Warn, "Diag_MsgPedalPresetError",
+            new object[] { PresetDetail(store, detail) });
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ConnectButtonText))]
     private bool _isSessionConnected;
 
     [ObservableProperty] private bool _controlsAvailable;
-    [ObservableProperty] private bool _canEdit;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanEditCommands))]
+    private bool _canEdit;
+
+    /// <summary>E12.4 (D4-1): Ready-only gating for reset/full-reset controls.</summary>
+    public bool CanEditCommands => CanEdit;
     [ObservableProperty] private bool _applyPending;
     [ObservableProperty] private bool _connectToggleEnabled = true;
     [ObservableProperty] private string _statusText = string.Empty;
@@ -266,7 +354,6 @@ public partial class PedalsViewModel : ObservableObject
         }
         else if (snapshot.IsFullData)
         {
-            RefreshFirmwareStrip();
             if (!_brakePresetSynced)
             {
                 SyncPresetSelection(Brake);
@@ -280,16 +367,80 @@ public partial class PedalsViewModel : ObservableObject
             }
         }
 
-        RefreshSessionState();
+        // E10 П-4: STREAM snapshots (~10 Hz) update only the live axis readings
+        // (ApplyChannel above); the session-state reconciliation (statuses,
+        // availability, firmware strip, connection text) runs only for full DATA
+        // snapshots or when the session/snapshot signature actually changed.
+        // State transitions additionally arrive via StateChanged/OnCommandResult,
+        // which call RefreshSessionState directly, and RefreshTexts (language
+        // switch) refreshes unconditionally — so no transition is skipped.
+        bool signatureChanged = snapshot is not null && SessionStateChanged(snapshot);
+        if (snapshot is null || snapshot.IsFullData || signatureChanged)
+        {
+            RefreshSessionState();
+        }
     }
+
+    private (bool, bool, int, bool, bool, bool, string?, string?, bool, PedalLinkState, PedalResultKind?, int, int, bool, bool, string?, int, bool, bool, bool, bool, string?, bool) _lastSessionSignature;
+    private bool _hasSessionSignature;
+
+    private bool SessionStateChanged(PedalSnapshot snapshot)
+    {
+        var sig = ComputeSessionSignature(snapshot);
+        if (_hasSessionSignature && sig.Equals(_lastSessionSignature))
+        {
+            return false;
+        }
+
+        _lastSessionSignature = sig;
+        _hasSessionSignature = true;
+        return true;
+    }
+
+    private (bool, bool, int, bool, bool, bool, string?, string?, bool, PedalLinkState, PedalResultKind?, int, int, bool, bool, string?, int, bool, bool, bool, bool, string?, bool) ComputeSessionSignature(PedalSnapshot snapshot) =>
+        (
+            _session?.IsConnected == true,
+            _session?.CanEditDevice ?? false,
+            _session?.CalibrationCs ?? 2,
+            _session?.ApplyPending ?? false,
+            _session?.IsBusyClosing ?? false,
+            _session?.DeviceControlsAvailable ?? false,
+            _session?.PortName,
+            _session?.FirmwareVersion,
+            _session?.AutoConnectSuppressed ?? false,
+            _session?.State ?? default,
+            _lastResult?.Kind,
+            snapshot.Cs,
+            snapshot.Flash,
+            snapshot.CalApiSupported,
+            snapshot.CompatibleReceived,
+            snapshot.FirmwareVersion,
+            snapshot.Gen,
+            snapshot.Brake.Valid,
+            snapshot.Throttle.Valid,
+            CalibrationDialogOpen,
+            // Review B: live CalibrationApiSupported flag and the ports-combo
+            // reconciliation inputs (RefreshSessionState re-selects the session
+            // port and re-adds it to Ports when connected).
+            _session?.CalibrationApiSupported ?? false,
+            SelectedPort,
+            _session?.PortName is { } port && Ports.Contains(port));
 
     private void ApplyChannel(PedalChannelViewModel channel, PedalSnapshot? snapshot)
     {
         if (snapshot is null)
         {
+            // E12.4 (D7): clear stale readings for display only. Deadzone,
+            // CurveMode and CustomPoints are NOT cleared (stored settings;
+            // restored from the next full DATA after reconnect). No writes,
+            // no QueueApply.
+            channel.HasData = false;
             channel.Axis = 0;
             channel.AxisPercentValue = 0;
-            channel.AxisPercentText = "0%";
+            channel.AxisPercentText = "—";
+            channel.Raw = 0;
+            channel.Span = 0;
+            channel.Zero = 0;
             channel.Valid = false;
             channel.SensorStatusText = string.Empty;
             channel.SensorStatusKind = "none";
@@ -297,6 +448,7 @@ public partial class PedalsViewModel : ObservableObject
             return;
         }
 
+        channel.HasData = true;
         var data = snapshot.For(channel.IsGas);
         channel.Raw = data.Raw;
         channel.Axis = data.Axis;
@@ -307,7 +459,12 @@ public partial class PedalsViewModel : ObservableObject
         // custom points) are authoritative only from full DATA, exactly like
         // the original (STREAM never touches them). Applying them from every
         // STREAM snapshot reverted local slider/tile edits at 10 Hz.
-        if (snapshot.IsFullData)
+        // E10 acceptance fix (A2): while a newer user edit is armed in the session
+        // (ApplyPending), a DATA read-back of the previous write must not roll the
+        // editor values back to the older device values. After a failed write the
+        // session drops the armed edit (ApplyPending=false), so controller truth
+        // from the recovery DATA applies normally again.
+        if (snapshot.IsFullData && !(_session?.ApplyPending ?? false))
         {
             channel.Deadzone = data.Deadzone;
             channel.CurveMode = data.Curve;
@@ -354,12 +511,52 @@ public partial class PedalsViewModel : ObservableObject
         }
     }
 
+    internal int SessionStateRefreshCountForTests { get; private set; }
+
+    /// <summary>True while a pedal hardware operation/calibration is actively in flight.</summary>
+    public bool HasActiveOperation => CalibrationDialogOpen || (_session?.HasActiveOperation ?? false);
+
+    public event EventHandler? ActiveOperationChanged;
+
+    private bool _lastHasActiveOperation;
+
+    private void ReportActiveOperationChanged()
+    {
+        bool active = HasActiveOperation;
+        if (active == _lastHasActiveOperation)
+        {
+            return;
+        }
+
+        _lastHasActiveOperation = active;
+        ActiveOperationChanged?.Invoke(this, EventArgs.Empty);
+    }
+
     private void RefreshSessionState()
     {
+        SessionStateRefreshCountForTests++;
+        ReportActiveOperationChanged();
+        // Keep the П-4 signature baseline in sync with every refresh cause
+        // (StateChanged / command result / language), not only snapshot-driven ones.
+        if (_session?.Snapshot is { } currentSnapshot)
+        {
+            _lastSessionSignature = ComputeSessionSignature(currentSnapshot);
+            _hasSessionSignature = true;
+        }
         bool connected = _session?.IsConnected == true;
         IsSessionConnected = connected;
-        ControlsAvailable = _session?.DeviceControlsAvailable ?? false;
         CanEdit = _session?.CanEditDevice ?? false;
+        // E10 acceptance fix (A): VISUAL availability is decoupled from the write
+        // flight. ControlsAvailable now follows DeviceControlsAvailable
+        // (Ready||Changing||Refreshing, calibration not busy, flash known), so the
+        // page and editor markers no longer grey out for the duration of every
+        // settings write (the E8 I-9 flicker). CanEdit (Ready-only) remains the
+        // COMMAND guard for immediate commands (curve-point commit, preset save);
+        // debounced slider/tile edits made during flight are coalesced by the
+        // session QueueApply and sent after Ready — never silently dropped.
+        ControlsAvailable = (_session?.DeviceControlsAvailable ?? false) &&
+            (_session?.CalibrationCs ?? 2) != 2 &&
+            (_session?.Snapshot?.Flash ?? 1) != 1;
         ApplyPending = _session?.ApplyPending ?? false;
         ConnectToggleEnabled = _session is null || _session.IsConnected || !_session.IsBusyClosing;
         RefreshChannelAvailability(Brake);
@@ -402,13 +599,25 @@ public partial class PedalsViewModel : ObservableObject
 
     private void RefreshChannelAvailability(PedalChannelViewModel channel)
     {
-        bool available = ControlsAvailable;
+        // E12.4 (D7): editing is locked without device data (disconnected).
+        bool available = ControlsAvailable && channel.HasData;
         channel.ControlsEnabled = available;
-        channel.PresetsEnabled = available && channel.IsUserCurve;
+        // E12.4 (D4-1 residual): the preset LIST (combo + delete) is Ready-only.
+        // Verified: selecting a preset during Changing/Refreshing silently
+        // reverted (OnPresetSelectionChanged -> RevertPresetSelection), so using
+        // the list would silently ignore the command. In Ready it is available
+        // per the selected preset (delete requires index > 0). CommandsEnabled
+        // gates direct commands (save/reset/editor/reset-all/full-reset).
+        // Slider edits stay queued via ControlsEnabled; QueueApply untouched.
+        channel.PresetsEnabled = CanEdit && channel.HasData && channel.IsUserCurve;
+        channel.CommandsEnabled = CanEdit && channel.HasData;
         var snap = _session?.Snapshot;
-        channel.CalibrationEnabled = available &&
+        // Calibration START follows the Core calibration gate (Ready plus
+        // Changing/Refreshing), additionally blocked while cs==2 or flash=1.
+        channel.CalibrationEnabled = (_session?.DeviceControlsAvailable ?? false) &&
             (_session?.CalibrationApiSupported ?? false) &&
             (_session?.CalibrationCs ?? 2) != 2 &&
+            (snap?.Flash ?? 1) != 1 &&
             !CalibrationDialogOpen &&
             (snap?.For(channel.IsGas).Valid ?? false);
     }
@@ -417,6 +626,7 @@ public partial class PedalsViewModel : ObservableObject
     {
         RefreshChannelAvailability(Brake);
         RefreshChannelAvailability(Gas);
+        ReportActiveOperationChanged();
     }
 
     private void RefreshFirmwareStrip()
@@ -439,6 +649,11 @@ public partial class PedalsViewModel : ObservableObject
         }
         else
         {
+            // E12.4 (D4): every non-None command result is a user-facing error
+            // AND is journaled with its technical detail (no file paths occur
+            // here; the text is localized).
+            Journal?.Invoke(DiagLevel.Error, "Diag_MsgPedalCommandFailed",
+                new object[] { result.Kind.ToString(), SafeDetail(result.Detail) });
             string text = TextFor(result);
             SetStatus(text, isError: true);
             SettingsResultText = text;
@@ -449,9 +664,10 @@ public partial class PedalsViewModel : ObservableObject
 
     private string TextFor(PedalCommandResult result) => result.Kind switch
     {
-        PedalResultKind.FirmwareError => result.Detail is { } d && d.StartsWith("DATA:", StringComparison.Ordinal)
-            ? string.Format(CultureInfo.InvariantCulture, _loc["Pedals_DataFormatFmt"], d["DATA:".Length..].Trim())
-            : result.Detail ?? _loc["Pedals_DataFormatFmt"],
+        // E12.4 (D4): firmware errors show a localized message to the user;
+        // the raw device line stays only in the journal (logged in
+        // OnCommandResult).
+        PedalResultKind.FirmwareError => _loc["Pedals_FirmwareError"],
         PedalResultKind.FlashUnknownBlocked => _loc["Pedals_FlashUnknown"],
         PedalResultKind.CalibrationBusyBlocked => _loc["Pedals_CalBusyBlocked"],
         PedalResultKind.WaitApplyPending => _loc["Pedals_WaitApply"],
@@ -482,6 +698,7 @@ public partial class PedalsViewModel : ObservableObject
         if (_applyingSnapshot || _session is null) return;
         if (sender is PedalChannelViewModel channel) RefreshChannelAvailability(channel);
         _session.QueueApply(Brake.Deadzone, Gas.Deadzone, Brake.CurveMode, Gas.CurveMode);
+        ReportActiveOperationChanged();
     }
 
     [RelayCommand]
@@ -518,13 +735,25 @@ public partial class PedalsViewModel : ObservableObject
         if (_session is null || string.IsNullOrEmpty(key)) return;
         var channel = ChannelFor(key[0] == 'T');
         if (!channel.IsUserCurve) return;
+        if (!CanEdit)
+        {
+            if (_session.IsConnected)
+                SetStatus(_loc["Pedals_WaitApply"], isError: true);
+            return;
+        }
         _session.ResetCustomCurve(channel.IsGas);
     }
 
     [RelayCommand]
     private void ResetAll()
     {
-        if (_session is null || !CanEdit) return;
+        if (_session is null) return;
+        if (!CanEdit)
+        {
+            if (_session.IsConnected)
+                SetStatus(_loc["Pedals_WaitApply"], isError: true);
+            return;
+        }
         if (Confirm(_loc["Dialog_Pedals_ResetAllTitle"], _loc["Dialog_Pedals_ResetAllMessage"],
                 _loc["Dialog_Pedals_ResetAction"], _loc["Common_Cancel"]))
             _session.SendResetAll();
@@ -617,21 +846,36 @@ public partial class PedalsViewModel : ObservableObject
             RefreshPresetItems(channel);
             SyncPresetSelection(channel);
             SetStatus(_loc["Pedals_PresetConflict"], isError: true);
+            JournalPreset(store, detail, isError: false);
+        }
+        else if (outcome == PedalPresetSaveOutcome.Busy)
+        {
+            // E12.4 (D4-3): uniform with SavePreset/DeletePreset — localized
+            // busy text and Warn journal level.
+            SetStatus(_loc["Pedals_PresetBusy"], isError: true);
+            JournalPreset(store, detail, isError: false);
         }
         else
         {
             SetStatus(StoreFailureText(store, detail), isError: true);
+            JournalPreset(store, detail, isError: true);
         }
     }
 
-    private string StoreFailureText(PedalPresetStore store, string? detail) => store.LoadFailed
-        ? string.Format(CultureInfo.InvariantCulture, _loc["Pedals_PresetStoreFailedFmt"], store.FilePath, store.LoadError ?? detail ?? "?")
-        : detail ?? _loc["Pedals_PresetBusy"];
+    /// <summary>E12.4 (D4): user-facing store failure is localized and contains
+    /// no absolute paths; the sanitized detail goes to the journal instead.</summary>
+    private string StoreFailureText(PedalPresetStore store, string? detail) => _loc["Pedals_PresetStoreFailed"];
 
     [RelayCommand]
     private void SavePreset(string? key)
     {
-        if (_session is null || !CanEdit || string.IsNullOrEmpty(key)) return;
+        if (_session is null || string.IsNullOrEmpty(key)) return;
+        if (!CanEdit)
+        {
+            if (_session.IsConnected)
+                SetStatus(_loc["Pedals_WaitApply"], isError: true);
+            return;
+        }
         var channel = ChannelFor(key[0] == 'T');
         if (!channel.IsUserCurve) return;
         var store = StoreFor(channel.IsGas);
@@ -653,6 +897,7 @@ public partial class PedalsViewModel : ObservableObject
             if (!PedalPresetStore.IsValidPresetName(entered, out string trimmed))
             {
                 ShowInfo(_loc["Dialog_Pedals_Title"], _loc["Dialog_PedalPreset_NameInvalid"]);
+                Journal?.Invoke(DiagLevel.Warn, "Diag_MsgPedalPresetError", new object[] { "invalid preset name" });
                 return;
             }
 
@@ -674,34 +919,27 @@ public partial class PedalsViewModel : ObservableObject
         if (outcome == PedalPresetSaveOutcome.Saved)
         {
             RefreshPresetItems(channel);
-            _presetsLoading = true;
-            try
-            {
-                int idx = store.Items.FindIndex(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
-                channel.SelectedPresetIndex = idx + 1;
-                channel.PreviousPresetIndex = idx + 1;
-            }
-            finally
-            {
-                _presetsLoading = false;
-            }
-
-            if (channel.IsGas) _gasPresetSynced = true;
-            else _brakePresetSynced = true;
+            // E9 U11: TrySave set store.Selected = name and Items = items, so
+            // SyncPresetSelection reproduces the former manual block (its
+            // UserCurve check holds here via the SavePreset entry guard).
+            SyncPresetSelection(channel);
         }
         else if (outcome == PedalPresetSaveOutcome.SnapshotConflict)
         {
             RefreshPresetItems(channel);
             SyncPresetSelection(channel);
             SetStatus(_loc["Pedals_PresetConflict"], isError: true);
+            JournalPreset(store, detail, isError: false);
         }
         else if (outcome == PedalPresetSaveOutcome.Busy)
         {
             SetStatus(_loc["Pedals_PresetBusy"], isError: true);
+            JournalPreset(store, detail, isError: false);
         }
         else
         {
             ShowInfo(_loc["Dialog_Pedals_Title"], StoreFailureText(store, detail));
+            JournalPreset(store, detail, isError: true);
         }
     }
 
@@ -739,14 +977,17 @@ public partial class PedalsViewModel : ObservableObject
             RefreshPresetItems(channel);
             SyncPresetSelection(channel);
             SetStatus(_loc["Pedals_PresetConflict"], isError: true);
+            JournalPreset(store, detail, isError: false);
         }
         else if (outcome == PedalPresetSaveOutcome.Busy)
         {
             SetStatus(_loc["Pedals_PresetBusy"], isError: true);
+            JournalPreset(store, detail, isError: false);
         }
         else
         {
             ShowInfo(_loc["Dialog_Pedals_Title"], StoreFailureText(store, detail));
+            JournalPreset(store, detail, isError: true);
         }
     }
 
@@ -879,7 +1120,6 @@ public partial class PedalsViewModel : ObservableObject
 
     public void RefreshTexts()
     {
-        RefreshFirmwareStrip();
         RefreshPresetItems(Brake);
         RefreshPresetItems(Gas);
         var snap = _session?.Snapshot;

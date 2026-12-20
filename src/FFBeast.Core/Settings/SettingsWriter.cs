@@ -26,21 +26,44 @@ public sealed record ConfirmationRequest(
     Guid Generation);
 
 /// <summary>Confirmation hook for the shared engineering-confirmation fields
-/// {18,23,24} (E8.6 PRO ranges owner decision 2026-12-12 supersedes the N2
-/// five-field D06 set for directions). Core contract only; UI dialogs are E8.6.</summary>
+/// {18,23,24,25,26} (E8.6 PRO ranges owner decision 2026-12-12 supersedes the N2
+/// five-field D06 set for directions; E5 extends the shared set to PGain/IGain).
+/// Core contract only; UI dialogs are E8.6.</summary>
 public interface ISettingsConfirmation
 {
     ConfirmationDecision Confirm(ConfirmationRequest request);
 }
 
 /// <summary>Field set requiring explicit confirmation: BrakingLimit, PolePairs,
-/// EncoderCPR — one shared warning per connection in the UI. EncoderDirection
-/// and ForceDirection edits proceed without a dialog (owner decision
-/// 2026-12-12); all other safety gates still apply.</summary>
+/// EncoderCPR, PGain, IGain (E5 extension) — one shared warning per connection
+/// in the UI. EncoderDirection and ForceDirection edits proceed without a
+/// dialog (owner decision 2026-12-12); all other safety gates still apply.</summary>
 public static class SettingsConfirmationFields
 {
     public static bool Requires(FieldId field)
-        => field is FieldId.BrakingLimit or FieldId.PolePairs or FieldId.EncoderCPR;
+        => field is FieldId.BrakingLimit or FieldId.PolePairs or FieldId.EncoderCPR
+            or FieldId.PGain or FieldId.IGain;
+}
+
+/// <summary>
+/// E9 U4: the single per-input PinMode allowed-value matrix (owner-confirmed
+/// 2026-12-12; PIN8 hardware proof 2026-12-14). Analog (2) only on Pin 1-3
+/// (indices 0-2); Generic (1) only on indices 0-7; Z0/Z1 (8-9) exclude both;
+/// Braking PWM (8) only on Pin 8 (idx 7). The fallback arm serves idx 8-9
+/// (and any out-of-range index reaching a check point) and is load-bearing.
+/// Both admission check points (session deferred entry and writer deferred
+/// eligibility) delegate here; the check points themselves are unchanged.
+/// </summary>
+internal static class PinModePolicy
+{
+    public static bool IsAllowed(int index, long value)
+        => index switch
+        {
+            >= 0 and <= 2 => value is 0 or 1 or 2 or 3 or 4 or 5 or 6 or 7 or 9 or 10,
+            >= 3 and <= 6 => value is 0 or 1 or 3 or 4 or 5 or 6 or 7 or 9 or 10,
+            7 => value is 0 or 1 or 3 or 4 or 5 or 6 or 7 or 8 or 9 or 10,
+            _ => value is 0 or 3 or 4 or 5 or 6 or 7 or 9 or 10,
+        };
 }
 
 /// <summary>
@@ -126,8 +149,8 @@ public sealed record GroupWriteResult(
 /// proof admissions and owner-approved trial admissions, used by trial tools
 /// and (in E8.6) by the app. Sequence per call mirrors the proven E6 session:
 /// gate → generation capture → fresh capture → compatibility → policy/trial
-/// check on the fresh snapshot → stale full-diff guard → nonstandard-sibling
-/// guard → D06 confirmation with re-validation → encode → lockout/generation
+/// check on the fresh snapshot → stale full-diff guard → D06 confirmation
+/// with re-validation → encode → lockout/generation
 /// re-checks → one-time authorization → exactly one send → read-back → exact
 /// value match → no-other-change verification. No retry, no automatic rollback;
 /// restore is a separate explicit operation. Save is never sent here.
@@ -183,22 +206,19 @@ public sealed class SettingsWriter
     /// from-value of an agreed transition) yields <see cref="SettingsWriteOutcome.DeferredNotApplied"/>
     /// without the terminal lockout latch, because the send completed, release is
     /// confirmed and non-application is the defined expected outcome. Eligibility is
-    /// restricted to the exact agreed transitions (ForceEnabled 1↔0,
-    /// PinMode[2] 0↔1); anything else is refused before capture/send. Every other
+    /// restricted to the agreed transitions: the exact pairs (ForceEnabled 1↔0,
+    /// PinMode[2] 0↔1/7, ResetCenterOnZ0, CalibrationSpeed) and the generic
+    /// per-input PinMode deferred path below; anything else is refused before
+    /// capture/send. Every other
     /// post-send deviation keeps the existing terminal classification and latch.
     /// </summary>
     /// <summary>Original-Setup per-input PinMode lists (R2-04): ordinary pins include
-    /// Generic/Analog; encoder Z0/Z1 exclude them; Braking PWM (8) is in neither list.</summary>
-    // Agreed per-input matrix (owner-confirmed 2026-12-12, identical to the
-    // session/UI lists): Analog (2) only on Pin 1-3 (indices 0-2); Generic (1)
-    // only on indices 0-7; Z0/Z1 (8-9) exclude both; Braking PWM (8) on no pin.
+    /// Generic/Analog; encoder Z0/Z1 exclude them; Braking PWM (8) only on Pin 8
+    /// (idx 7) after the PIN8 hardware proof of 2026-12-14.</summary>
+    // Agreed per-input matrix — single definition in PinModePolicy (E9 U4);
+    // this check point is unchanged.
     private static bool IsAllowedPinModeValue(int index, long value)
-        => index switch
-        {
-            >= 0 and <= 2 => value is 0 or 1 or 2 or 3 or 4 or 5 or 6 or 7 or 9 or 10,
-            >= 3 and <= 7 => value is 0 or 1 or 3 or 4 or 5 or 6 or 7 or 9 or 10,
-            _ => value is 0 or 3 or 4 or 5 or 6 or 7 or 9 or 10,
-        };
+        => PinModePolicy.IsAllowed(index, value);
 
     private static bool IsAllowedPinModeFrom(int index, long from) => true; // current visible value may be nonstandard; stale guard verifies it
 
@@ -215,7 +235,8 @@ public sealed class SettingsWriter
                 && ((!isRestore && expectedDeferredReadback == 0 && targetValue is 1 or 7)
                     || (isRestore && targetValue == 0 && expectedDeferredReadback is 1 or 7))
             // E8.6 generic PRO PinMode deferred path (any index): per-input allowed
-            // sets from the original Setup lists (Braking PWM=8 absent; Z0/Z1 without
+            // sets from the original Setup lists (Braking PWM=8 only on idx 7 since
+            // the PIN8 hardware proof; Z0/Z1 without
             // Generic/Analog). Retarget-to-baseline (target == from) is the pre-Save
             // cancellation write and is allowed when the from-value itself is allowed.
             || field == FieldId.PinMode && index is >= 0 and <= 9
@@ -434,7 +455,7 @@ public sealed class SettingsWriter
         // set), a trial admission may proceed on wire validation only: the exact
         // owner-approved trial transition is the authorization, and inventing a
         // catalog range would disguise Unknown as knowledge. All other guards
-        // (policy/trial exactness, stale diff, sibling, D06, lockout, read-back)
+        // (policy/trial exactness, stale diff, D06, lockout, read-back)
         // apply unchanged.
         // Fix6-fix4 (PRO ranges): an exact trial transition also bypasses a
         // ReferenceUi catalog range (product editing policy), e.g. the
@@ -478,23 +499,29 @@ public sealed class SettingsWriter
         // range from catalog/Setup). Fields with no exact entry are unaffected.
         // (Bug found E8.6 fix3: range values of exact-bearing fields were denied
         // here despite Evaluate admitting them — every ordinary user edit failed.)
+        // E12.3 (D6/R6): product transition rules are license-scoped and identical
+        // on every firmware tuple; an attempt verdict does not bypass this gate.
+        // On the bench-proven tuple the license-scoped answers coincide with the
+        // former exact-tuple ones (all baseline entries carry that tuple).
         bool transitionOk = trialMatches
             || (_trial is null
-                && (_compatibility.Registry.HasRangeValueProof(field, fresh.Firmware, fresh.IsRegistered, index, targetValue)
-                    || !_compatibility.Registry.HasExactEntryFor(field, fresh.Firmware, fresh.IsRegistered)
-                    || _compatibility.Registry.HasExactTransition(field, fresh.Firmware, fresh.IsRegistered, index, effectiveExpectedBefore.Value, targetValue)));
+                && (_compatibility.Registry.HasRangeValueProofForLicense(field, fresh.IsRegistered, index, targetValue)
+                    || !_compatibility.Registry.HasExactEntryForLicense(field, fresh.IsRegistered)
+                    || _compatibility.Registry.HasExactTransitionForLicense(field, fresh.IsRegistered, index, effectiveExpectedBefore.Value, targetValue)));
         if (!transitionOk)
         {
             return Finish(Result(SettingsWriteOutcome.Denied, expectedBefore, null,
                 $"transition {effectiveExpectedBefore.Value}->{targetValue} is not authorized for this session/proof; write refused"), fresh, "policy");
         }
 
-        string? nonstandard = FindNonstandardSibling(fresh, field);
-        if (nonstandard is not null)
-        {
-            return Finish(Result(SettingsWriteOutcome.NonstandardSiblingValue, expectedBefore, fresh.GetValue(field, index),
-                $"nonstandard value present ({nonstandard}); conservative block until TGT-IDX/TGT-PIN closure"), fresh, "sibling-guard");
-        }
+        // E2 (RH-10): no nonstandard-sibling block. The 0x14 packet addresses
+        // exactly one index (SettingFieldEncoder builds field+index+value
+        // only; the transport rejects any other shape), so neighbor values
+        // are never retransmitted by a write. The target value itself passed
+        // admission/semantic/transition gates above; a firmware side effect
+        // on neighbors, if any, is caught terminally by the post-send
+        // OtherFieldsChanged diff below. Nonstandard actual values therefore
+        // no longer block independent writes or repairs of the target itself.
 
         if (generation != _channel.SessionGeneration)
         {
@@ -693,86 +720,11 @@ public sealed class SettingsWriter
         if (attemptNotApplied)
         {
             return Finish(Result(SettingsWriteOutcome.NotAppliedByController, expectedBefore, readback,
-                "attempt only (Light CalibrationSpeed): controller did not apply the value; read-back equals from-value"), after, "attempt-not-applied");
+                "attempt only: controller did not apply the value; read-back equals from-value"), after, "attempt-not-applied");
         }
 
         return Finish(Result(SettingsWriteOutcome.AppliedVerified, expectedBefore, readback,
             "write applied and verified by read-back"), after, "verified");
-    }
-
-    /// <summary>
-    /// Conservative nonstandard-sibling guard (R4): if the fresh array for the
-    /// target field contains any value outside the reference-Setup admissible set
-    /// for this tuple, the write is blocked — including when the target element
-    /// itself is the nonstandard one. There is no restoring-write exception.
-    /// </summary>
-    private static string? FindNonstandardSibling(SettingsSnapshot fresh, FieldId field)
-    {
-        switch (field)
-        {
-            case FieldId.PinMode:
-                for (int i = 0; i <= 9; i++)
-                {
-                    long? v = fresh.GetValue(field, i);
-                    if (v is null)
-                    {
-                        continue;
-                    }
-
-                    bool ok = i >= 8
-                        ? v is 0 or 3 or 4 or 5 or 6 or 7 or 9 or 10
-                        : v is 0 or 1 or 2 or 3 or 4 or 5 or 6 or 7 or 9 or 10;
-                    if (!ok)
-                    {
-                        return $"{field} index {i} = {v}";
-                    }
-                }
-
-                return null;
-            case FieldId.ButtonMode:
-                for (int i = 0; i <= 31; i++)
-                {
-                    long? v = fresh.GetValue(field, i);
-                    if (v is not null and not (0 or 1 or 2))
-                    {
-                        return $"{field} index {i} = {v}";
-                    }
-                }
-
-                return null;
-            case FieldId.AdcMinDeadZone:
-            case FieldId.AdcMaxDeadZone:
-                return null; // any wire value is representable; range admission is the proof gate
-            case FieldId.AdcToButtonLow:
-            case FieldId.AdcToButtonHigh:
-            case FieldId.AdcSmoothing:
-                for (int i = 0; i <= 2; i++)
-                {
-                    long? v = fresh.GetValue(field, i);
-                    if (v is not null and not (>= 0 and <= 100))
-                    {
-                        return $"{field} index {i} = {v}";
-                    }
-                }
-
-                return null;
-            case FieldId.AdcInvert:
-                for (int i = 0; i <= 2; i++)
-                {
-                    long? v = fresh.GetValue(field, i);
-                    if (v is not null and not (0 or 1))
-                    {
-                        return $"{field} index {i} = {v}";
-                    }
-                }
-
-                return null;
-            case FieldId.ExtensionMode:
-                long? ext = fresh.GetValue(field, 0);
-                return ext is not null and not (0 or 1) ? $"{field} = {ext}" : null;
-            default:
-                return null;
-        }
     }
 
     private static SettingsSnapshot CloneWithValue(SettingsSnapshot source, FieldId field, int index, long value)
@@ -830,9 +782,10 @@ public sealed class SettingsWriter
         return SendGenericCore(subcommand);
     }
 
-    internal GenericCommandResult SendGenericForCycle(byte subcommand) => SendGenericCore(subcommand);
+    internal GenericCommandResult SendGenericForCycle(byte subcommand, Func<bool>? armBeforeSend = null)
+        => SendGenericCore(subcommand, armBeforeSend);
 
-    private GenericCommandResult SendGenericCore(byte subcommand)
+    private GenericCommandResult SendGenericCore(byte subcommand, Func<bool>? armBeforeSend = null)
     {
         string kind = subcommand switch { 0x01 => "reboot", 0x03 => "dfu", _ => "center" };
         GenericCommandResult Done(GenericCommandOutcome outcome, string detail, SettingsSnapshot? snapshot = null)
@@ -870,6 +823,10 @@ public sealed class SettingsWriter
         }
 
         var authorization = new GenericCommandAuthorization(_channel, generation, subcommand);
+        if (armBeforeSend is not null && !armBeforeSend())
+        {
+            return Done(GenericCommandOutcome.Disconnected, "connection/state changed before command send");
+        }
         try
         {
             _channel.SendGenericCommandReport(BuildGenericReport(subcommand), authorization);
@@ -877,6 +834,12 @@ public sealed class SettingsWriter
         catch (WriteLockoutException ex)
         {
             return Done(GenericCommandOutcome.LockedOut, $"write lockout latched ({ex.Reason}) during send");
+        }
+        catch (ReportRefusedException ex)
+        {
+            // Pre-send boundary refusal (nothing reached the stream): Denied,
+            // not an undefined post-send outcome; no lockout latch.
+            return Done(GenericCommandOutcome.Denied, $"channel refused command before send ({ex.GetType().Name})");
         }
         catch (Exception ex)
         {

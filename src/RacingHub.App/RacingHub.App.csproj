@@ -28,18 +28,35 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
+    <!-- E15.2: WinForms only for the system-tray NotifyIcon; UI stays WPF. -->
+    <UseWindowsForms>true</UseWindowsForms>
+    <!-- E15.2: WFO0003 suppressed narrowly — this is a WPF app (Forms is
+         used only for the tray NotifyIcon); DPI awareness stays declared
+         in app.manifest (PerMonitorV2) exactly as before, and the property
+         route does not inject into an explicit ApplicationManifest. -->
+    <NoWarn>$(NoWarn);WFO0003</NoWarn>
     <ApplicationIcon>RacingHub.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AssemblyName>RacingHub</AssemblyName>
-    <!-- SemVer single source (fix6-fix3): E12 = 0.3.0 first public release (E11 was 0.3.0-beta.1);
+    <!-- SemVer single source (fix6-fix3): E12 = 0.3.0 first public release
+         (E11 was 0.3.0-beta.1); E12.5 in development = 0.4.0.
          see AppVersion.cs, DESIGN_SPEC "Версионирование". Assembly/File footers
          derive from this via InformationalVersion (footer + About + future
-         update checks). app.manifest numeric quad stays 0.3.0.0 (prerelease stripped). -->
-    <Version>0.3.0</Version>
+         update checks). app.manifest numeric quad stays 0.4.0.0 (prerelease stripped). -->
+    <Version>0.4.0</Version>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <RootNamespace>RacingHub.App</RootNamespace>
     <Product>Racing Hub</Product>
     <Title>Racing Hub</Title>
   </PropertyGroup>
+
+  <!-- E15.2: keep the implicit WPF-only global usings; WinForms/Drawing
+       global usings would make existing WPF type names ambiguous
+       (Application, UserControl, Brush, ...). TrayIcon.cs imports them
+       explicitly instead. -->
+  <ItemGroup>
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+  </ItemGroup>
 
 </Project>

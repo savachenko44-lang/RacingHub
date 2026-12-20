@@ -92,6 +92,56 @@ public sealed class PresetStoreTests : IDisposable
     }
 
     [Fact]
+    public void ExternalChange_ValidFile_ConflictRefusesSave_AndReloadsDiskState()
+    {
+        DevicePreset matching = FullPreset("External");
+        DevicePreset added = FullPreset("External Added");
+
+        var store = new PresetStore(_libraryPath);
+        Assert.True(store.TrySaveAll([matching], out string? firstError), firstError);
+
+        // Another writer (external tool/import) replaced the library with a
+        // valid but different version; the in-memory snapshot is stale.
+        var external = new PresetStore(_libraryPath);
+        Assert.True(external.TrySaveAll([matching, added], out string? externalError), externalError);
+        byte[] before = File.ReadAllBytes(_libraryPath);
+
+        Assert.False(store.TrySaveAll([matching, added], out string? error));
+        Assert.Equal("conflict", error);
+        // The save was not applied and the file was not rewritten.
+        Assert.Equal(before, File.ReadAllBytes(_libraryPath));
+
+        // The store reloaded the on-disk version and now offers it again.
+        PresetStore.LoadResult reloaded = store.Load();
+        Assert.False(reloaded.Failed);
+        Assert.Equal(2, reloaded.Presets.Count);
+        Assert.Equal(added.Id, reloaded.Presets[1].Id);
+    }
+
+    [Fact]
+    public void LoadedMissing_ExternallyCreatedFile_ConflictRefusesSave()
+    {
+        // Baseline was "missing" at load; a library created externally afterwards
+        // must be treated as a conflict, not silently overwritten (audit A P2).
+        var store = new PresetStore(_libraryPath);
+        Assert.False(store.Load().Failed);
+
+        DevicePreset external = FullPreset("External");
+        var externalStore = new PresetStore(_libraryPath);
+        Assert.True(externalStore.TrySaveAll([external], out string? externalError), externalError);
+        byte[] before = File.ReadAllBytes(_libraryPath);
+
+        Assert.False(store.TrySaveAll([FullPreset("Mine")], out string? error));
+        Assert.Equal("conflict", error);
+        Assert.Equal(before, File.ReadAllBytes(_libraryPath));
+
+        PresetStore.LoadResult reloaded = store.Load();
+        Assert.False(reloaded.Failed);
+        Assert.Single(reloaded.Presets);
+        Assert.Equal("External", reloaded.Presets[0].Name);
+    }
+
+    [Fact]
     public void Load_DuplicateNamesInFile_Fails()
     {
         string id1 = Guid.NewGuid().ToString("D");
@@ -101,6 +151,61 @@ public sealed class PresetStoreTests : IDisposable
             "{\"id\":\"" + id1 + "\",\"name\":\"Same\",\"values\":{\"TotalEffectStrength\":10}}," +
             "{\"id\":\"" + id2 + "\",\"name\":\"same\",\"values\":{\"PowerLimit\":20}}]}");
         Assert.True(new PresetStore(_libraryPath).Load().Failed);
+    }
+
+    [Fact]
+    public void D21_Load_InvalidUtf8_FailsAndSaveRefused_FileUnchanged()
+    {
+        string id = Guid.NewGuid().ToString("D");
+        string prefix = "{\"schemaVersion\":1,\"presets\":[{\"id\":\"" + id +
+                        "\",\"name\":\"Bad";
+        string suffix = "\",\"values\":{\"TotalEffectStrength\":10}}]}";
+        byte[] bytes = [.. System.Text.Encoding.UTF8.GetBytes(prefix), 0xFF, .. System.Text.Encoding.UTF8.GetBytes(suffix)];
+        File.WriteAllBytes(_libraryPath, bytes);
+
+        var store = new PresetStore(_libraryPath);
+        PresetStore.LoadResult result = store.Load();
+
+        Assert.True(result.Failed);
+        Assert.Empty(result.Presets);
+        Assert.False(store.TrySaveAll([SubsetPreset()], out string? error));
+        Assert.Equal("load-failed", error);
+        Assert.Equal(bytes, File.ReadAllBytes(_libraryPath));
+    }
+
+    [Fact]
+    public void D21_Import_InvalidUtf8_Rejected()
+    {
+        string path = Path.Combine(_dir, "bad-utf8.json");
+        string prefix = "{\"schemaVersion\":1,\"name\":\"Bad";
+        string suffix = "\",\"values\":{\"TotalEffectStrength\":10}}";
+        File.WriteAllBytes(path, [.. System.Text.Encoding.UTF8.GetBytes(prefix), 0xC3, .. System.Text.Encoding.UTF8.GetBytes(suffix)]);
+
+        var store = new PresetStore(_libraryPath);
+        Assert.False(store.TryReadPresetFile(path, out DevicePreset? preset, out string? token));
+        Assert.Null(preset);
+        Assert.Equal("invalid-utf8", token);
+    }
+
+    [Fact]
+    public void D21_Utf8Bom_StillAcceptedForLibraryAndImport()
+    {
+        string id = Guid.NewGuid().ToString("D");
+        string libraryJson = "{\"schemaVersion\":1,\"presets\":[{\"id\":\"" + id +
+                             "\",\"name\":\"BomPreset\",\"values\":{\"TotalEffectStrength\":10}}]}";
+        byte[] bom = System.Text.Encoding.UTF8.GetPreamble();
+        File.WriteAllBytes(_libraryPath, [.. bom, .. System.Text.Encoding.UTF8.GetBytes(libraryJson)]);
+
+        var store = new PresetStore(_libraryPath);
+        PresetStore.LoadResult loaded = store.Load();
+        Assert.False(loaded.Failed);
+        Assert.Equal("BomPreset", Assert.Single(loaded.Presets).Name);
+
+        string importPath = Path.Combine(_dir, "bom-import.json");
+        string importJson = "{\"schemaVersion\":1,\"name\":\"BomImport\",\"values\":{\"PowerLimit\":33}}";
+        File.WriteAllBytes(importPath, [.. bom, .. System.Text.Encoding.UTF8.GetBytes(importJson)]);
+        Assert.True(store.TryReadPresetFile(importPath, out DevicePreset? preset, out string? error), error);
+        Assert.Equal("BomImport", preset!.Name);
     }
 
     [Fact]

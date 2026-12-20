@@ -185,7 +185,7 @@
                     <controls:ToggleField IsDisconnected="{Binding IsDeviceConnected, Converter={StaticResource BoolInverseConverter}}" Margin="{Binding ToggleTopMargin}"
                                           LabelText="{Binding Loc[Page_Periph_Z0Reset]}"
                                           LabelFontSize="{Binding BlockFontSize}"
-                                          Value="{Binding Periphery.ResetCenterZ0On, Mode=TwoWay}"
+                                          Value="{Binding Periphery.ResetCenterZ0On, Mode=TwoWay}" IsUnknown="{Binding Periphery.ResetCenterZ0Unknown}"
                                           IsEnabled="{Binding Periphery.ResetCenterZ0Editable}"
                                           OnText="{Binding Loc[Common_On]}" OffText="{Binding Loc[Common_Off]}"
                                           TextSize="{Binding ToggleTextSize}"
@@ -369,7 +369,7 @@
                                           Value="{Binding Periphery.Axes[0].ButtonHigh, Mode=TwoWay}" Maximum="100" ValueText="{Binding Periphery.Axes[0].ButtonHighText}"
                                           TrackHeight="{Binding SliderTrackHeight}" ThumbSize="{Binding SliderThumbSize}" ValueFontSize="{Binding ValueFontSize}" ValueBoxHeight="{Binding ValueBoxHeight}" ValueBoxWidth="{Binding E83ValueBoxWidth}" IsEnabled="{Binding Periphery.Axes[0].IsEditable}" IsDisconnected="{Binding IsDeviceConnected, Converter={StaticResource BoolInverseConverter}}" />
                     <controls:ToggleField IsDisconnected="{Binding IsDeviceConnected, Converter={StaticResource BoolInverseConverter}}" Margin="{Binding ToggleTopMargin}" LabelText="{Binding Loc[Page_Periph_Invert]}" LabelFontSize="{Binding BlockFontSize}"
-                                          Value="{Binding Periphery.Axes[0].InvertOn, Mode=TwoWay}" IsEnabled="{Binding Periphery.Axes[0].IsEditable}" OnText="{Binding Loc[Common_On]}" OffText="{Binding Loc[Common_Off]}"
+                                          Value="{Binding Periphery.Axes[0].InvertOn, Mode=TwoWay}" IsUnknown="{Binding Periphery.Axes[0].InvertOnUnknown}" IsEnabled="{Binding Periphery.Axes[0].IsEditable}" OnText="{Binding Loc[Common_On]}" OffText="{Binding Loc[Common_Off]}"
                                           TextSize="{Binding ToggleTextSize}" TrackWidth="{Binding ToggleTrackWidth}" TrackHeight="{Binding ToggleTrackHeight}" ThumbSize="{Binding ToggleThumbSize}" />
                 </StackPanel>
             </Border>
@@ -393,7 +393,7 @@
                                           Value="{Binding Periphery.Axes[1].ButtonHigh, Mode=TwoWay}" Maximum="100" ValueText="{Binding Periphery.Axes[1].ButtonHighText}"
                                           TrackHeight="{Binding SliderTrackHeight}" ThumbSize="{Binding SliderThumbSize}" ValueFontSize="{Binding ValueFontSize}" ValueBoxHeight="{Binding ValueBoxHeight}" ValueBoxWidth="{Binding E83ValueBoxWidth}" IsEnabled="{Binding Periphery.Axes[1].IsEditable}" IsDisconnected="{Binding IsDeviceConnected, Converter={StaticResource BoolInverseConverter}}" />
                     <controls:ToggleField IsDisconnected="{Binding IsDeviceConnected, Converter={StaticResource BoolInverseConverter}}" Margin="{Binding ToggleTopMargin}" LabelText="{Binding Loc[Page_Periph_Invert]}" LabelFontSize="{Binding BlockFontSize}"
-                                          Value="{Binding Periphery.Axes[1].InvertOn, Mode=TwoWay}" IsEnabled="{Binding Periphery.Axes[1].IsEditable}" OnText="{Binding Loc[Common_On]}" OffText="{Binding Loc[Common_Off]}"
+                                          Value="{Binding Periphery.Axes[1].InvertOn, Mode=TwoWay}" IsUnknown="{Binding Periphery.Axes[1].InvertOnUnknown}" IsEnabled="{Binding Periphery.Axes[1].IsEditable}" OnText="{Binding Loc[Common_On]}" OffText="{Binding Loc[Common_Off]}"
                                           TextSize="{Binding ToggleTextSize}" TrackWidth="{Binding ToggleTrackWidth}" TrackHeight="{Binding ToggleTrackHeight}" ThumbSize="{Binding ToggleThumbSize}" />
                 </StackPanel>
             </Border>
@@ -417,7 +417,7 @@
                                           Value="{Binding Periphery.Axes[2].ButtonHigh, Mode=TwoWay}" Maximum="100" ValueText="{Binding Periphery.Axes[2].ButtonHighText}"
                                           TrackHeight="{Binding SliderTrackHeight}" ThumbSize="{Binding SliderThumbSize}" ValueFontSize="{Binding ValueFontSize}" ValueBoxHeight="{Binding ValueBoxHeight}" ValueBoxWidth="{Binding E83ValueBoxWidth}" IsEnabled="{Binding Periphery.Axes[2].IsEditable}" IsDisconnected="{Binding IsDeviceConnected, Converter={StaticResource BoolInverseConverter}}" />
                     <controls:ToggleField IsDisconnected="{Binding IsDeviceConnected, Converter={StaticResource BoolInverseConverter}}" Margin="{Binding ToggleTopMargin}" LabelText="{Binding Loc[Page_Periph_Invert]}" LabelFontSize="{Binding BlockFontSize}"
-                                          Value="{Binding Periphery.Axes[2].InvertOn, Mode=TwoWay}" IsEnabled="{Binding Periphery.Axes[2].IsEditable}" OnText="{Binding Loc[Common_On]}" OffText="{Binding Loc[Common_Off]}"
+                                          Value="{Binding Periphery.Axes[2].InvertOn, Mode=TwoWay}" IsUnknown="{Binding Periphery.Axes[2].InvertOnUnknown}" IsEnabled="{Binding Periphery.Axes[2].IsEditable}" OnText="{Binding Loc[Common_On]}" OffText="{Binding Loc[Common_Off]}"
                                           TextSize="{Binding ToggleTextSize}" TrackWidth="{Binding ToggleTrackWidth}" TrackHeight="{Binding ToggleTrackHeight}" ThumbSize="{Binding ToggleThumbSize}" />
                 </StackPanel>
             </Border>

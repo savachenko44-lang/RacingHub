@@ -58,6 +58,13 @@ public sealed class PedalCurveEditor : FrameworkElement
         nameof(ApplyPending), typeof(bool), typeof(PedalCurveEditor),
         new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.None, OnLivePropertyChanged));
 
+    /// <summary>E12.4 (D7): false after disconnect — the editor draws only the
+    /// grid and axes (no curve, nodes or live marker). Display-only; the
+    /// view model keeps the stored curve settings.</summary>
+    public static readonly DependencyProperty HasDataProperty = DependencyProperty.Register(
+        nameof(HasData), typeof(bool), typeof(PedalCurveEditor),
+        new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsRender, OnLivePropertyChanged));
+
     private static void OnLivePropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         var editor = (PedalCurveEditor)d;
@@ -102,6 +109,7 @@ public sealed class PedalCurveEditor : FrameworkElement
     public bool Valid { get => (bool)GetValue(ValidProperty); set => SetValue(ValidProperty, value); }
     public bool CanEdit { get => (bool)GetValue(CanEditProperty); set => SetValue(CanEditProperty, value); }
     public bool ApplyPending { get => (bool)GetValue(ApplyPendingProperty); set => SetValue(ApplyPendingProperty, value); }
+    public bool HasData { get => (bool)GetValue(HasDataProperty); set => SetValue(HasDataProperty, value); }
     public Brush AccentBrush { get => (Brush)GetValue(AccentBrushProperty); set => SetValue(AccentBrushProperty, value); }
 
     /// <summary>(index, value) -> accepted. Wired by the page to the view model.</summary>
@@ -138,11 +146,12 @@ public sealed class PedalCurveEditor : FrameworkElement
 
     private (int X, int Y)? MarkerPixelKey()
     {
-        // E10-fix3 #2: ApplyPending must not hide the live marker. The original
-        // hid it while a settings change was debounced/in flight, which reads
-        // as marker blinking on every settings change; the marker is live
-        // telemetry and stays visible (command blocking is unchanged).
-        if (!CanEdit || _dragIndex >= 0 || !Valid) return null;
+        // E10-fix3 #2 / E12.6 (C-1): the live marker is telemetry, not an edit
+        // affordance. It stays visible whenever device data is present and
+        // valid, independently of the Ready-only CanEdit command guard (which
+        // locks editing during a write flight); otherwise every settings write
+        // makes it blink. Editing and commands remain gated by CanEdit.
+        if (!HasData || _dragIndex >= 0 || !Valid) return null;
         if (PedalProtocol.MarkerNormalized(Raw, Zero, Span, Axis) is not { } marker) return null;
         Rect plot = PlotRect();
         if (plot.Width <= 0 || plot.Height <= 0) return null;
@@ -204,12 +213,96 @@ public sealed class PedalCurveEditor : FrameworkElement
     private static Brush ResourceBrush(string key, Color fallback)
         => Application.Current?.TryFindResource(key) as Brush ?? new SolidColorBrush(fallback);
 
-    private static void DrawLabel(DrawingContext dc, string text, double x, double y, double size, Brush brush, bool rightAlign = false, bool center = false)
+    private static void DrawCachedLabel(DrawingContext dc, FormattedText ft, double x, double y, bool rightAlign = false, bool center = false)
     {
-        var ft = new FormattedText(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
-            new Typeface("Segoe UI"), size, brush, 1.0);
         double px = center ? x - ft.Width / 2 : rightAlign ? x - ft.Width : x;
         dc.DrawText(ft, new Point(px, y - ft.Height / 2));
+    }
+
+    // E22.2 D22-12: frozen pens/brushes and tick FormattedText are immutable
+    // between renders; cache them keyed by the source resource brushes and
+    // culture. Geometry still follows the live plot rectangle/points.
+    private static readonly Pen GuidePen = CreateFrozenPen(new SolidColorBrush(Color.FromArgb(150, 255, 255, 255)), 1,
+        new DashStyle(new DoubleCollection { 4, 4 }, 0));
+    private Pen? _gridPen;
+    private Pen? _axisPen;
+    private Pen? _outlinePen;
+    private Pen? _linePen;
+    private Pen? _markerPen;
+    private Pen? _focusPen;
+    private Brush? _fillBrush;
+    private Brush? _cGridBrush;
+    private Brush? _cLabelBrush;
+    private Brush? _cAxisBrush;
+    private Brush? _cAccentBrush;
+    private Brush? _cTickBrush;
+    private FormattedText[]? _tickLabels;
+    private string? _cCulture;
+
+    private static Pen CreateFrozenPen(Brush brush, double thickness, DashStyle? dash = null)
+    {
+        var pen = new Pen(brush, thickness);
+        if (dash is not null)
+        {
+            pen.DashStyle = dash;
+        }
+
+        if (pen.CanFreeze)
+        {
+            pen.Freeze();
+        }
+
+        return pen;
+    }
+
+    private void EnsureRenderCache(Brush gridBrush, Brush labelBrush, Brush axisBrush)
+    {
+        if (_gridPen is null
+            || !ReferenceEquals(_cGridBrush, gridBrush)
+            || !ReferenceEquals(_cLabelBrush, labelBrush)
+            || !ReferenceEquals(_cAxisBrush, axisBrush)
+            || !ReferenceEquals(_cAccentBrush, AccentBrush))
+        {
+            _cGridBrush = gridBrush;
+            _cLabelBrush = labelBrush;
+            _cAxisBrush = axisBrush;
+            _cAccentBrush = AccentBrush;
+            _gridPen = CreateFrozenPen(gridBrush, 1);
+            _axisPen = CreateFrozenPen(axisBrush, 1);
+            _outlinePen = CreateFrozenPen(axisBrush, 2);
+            // LineJoin is a mutable Pen property; set it before freezing.
+            var linePen = new Pen(AccentBrush, 2) { LineJoin = PenLineJoin.Round };
+            if (linePen.CanFreeze) linePen.Freeze();
+            _linePen = linePen;
+            _markerPen = CreateFrozenPen(AccentBrush, 2.5);
+            _focusPen = new Pen(AccentBrush, 1) { DashStyle = new DashStyle(new DoubleCollection { 4, 3 }, 0) };
+            if (_focusPen.CanFreeze) _focusPen.Freeze();
+            _fillBrush = AccentBrush is SolidColorBrush scb
+                ? new SolidColorBrush(Color.FromArgb(84, scb.Color.R, scb.Color.G, scb.Color.B))
+                : AccentBrush;
+            if (_fillBrush.CanFreeze) _fillBrush.Freeze();
+        }
+
+        string culture = CultureInfo.CurrentCulture.Name;
+        if (_tickLabels is null
+            || !ReferenceEquals(_cTickBrush, labelBrush)
+            || _cCulture != culture)
+        {
+            _cTickBrush = labelBrush;
+            _cCulture = culture;
+            _tickLabels = new FormattedText[5];
+            for (int i = 0; i < _tickLabels.Length; i++)
+            {
+                _tickLabels[i] = new FormattedText(
+                    (i * 25).ToString(CultureInfo.InvariantCulture),
+                    CultureInfo.CurrentCulture,
+                    FlowDirection.LeftToRight,
+                    new Typeface("Segoe UI"),
+                    11,
+                    labelBrush,
+                    1.0);
+            }
+        }
     }
 
     /// <summary>Diagnostic counter for flicker regression tests (E10-fix2).</summary>
@@ -223,29 +316,34 @@ public sealed class PedalCurveEditor : FrameworkElement
         Rect plot = PlotRect();
         if (plot.Width <= 0 || plot.Height <= 0) return;
 
-        var gridPen = new Pen(ResourceBrush("GridBrush", Color.FromRgb(0x1C, 0x28, 0x2F)), 1);
-        var textBrush = ResourceBrush("SecondaryTextBrush", Color.FromRgb(0xAA, 0xB9, 0xC0));
-        var axisPen = new Pen(ResourceBrush("TextBrush", Color.FromRgb(0xDD, 0xE5, 0xE9)), 1);
+        Brush gridBrush = ResourceBrush("GridBrush", Color.FromRgb(0x1C, 0x28, 0x2F));
+        Brush labelBrush = ResourceBrush("SecondaryTextBrush", Color.FromRgb(0xAA, 0xB9, 0xC0));
+        Brush axisBrush = ResourceBrush("TextBrush", Color.FromRgb(0xDD, 0xE5, 0xE9));
+        EnsureRenderCache(gridBrush, labelBrush, axisBrush);
 
         for (int i = 0; i <= 4; i++)
         {
             double x = plot.Left + i * plot.Width / 4;
             double y = plot.Bottom - i * plot.Height / 4;
-            string tick = (i * 25).ToString(CultureInfo.InvariantCulture);
-            dc.DrawLine(gridPen, new Point(x, plot.Top), new Point(x, plot.Bottom));
-            dc.DrawLine(gridPen, new Point(plot.Left, y), new Point(plot.Right, y));
-            if (i != 0) DrawLabel(dc, tick, plot.Left - 6, y, 11, textBrush, rightAlign: true);
-            DrawLabel(dc, tick, x + plot.Width / 8 - plot.Width / 8 + (i == 4 ? -8 : 0), plot.Bottom + 14, 11, textBrush, center: true);
+            FormattedText tick = _tickLabels![i];
+            dc.DrawLine(_gridPen!, new Point(x, plot.Top), new Point(x, plot.Bottom));
+            dc.DrawLine(_gridPen!, new Point(plot.Left, y), new Point(plot.Right, y));
+            if (i != 0) DrawCachedLabel(dc, tick, plot.Left - 6, y, rightAlign: true);
+            DrawCachedLabel(dc, tick, x + plot.Width / 8 - plot.Width / 8 + (i == 4 ? -8 : 0), plot.Bottom + 14, center: true);
         }
 
-        dc.DrawLine(axisPen, new Point(plot.Left, plot.Bottom), new Point(plot.Right, plot.Bottom));
-        dc.DrawLine(axisPen, new Point(plot.Left, plot.Top), new Point(plot.Left, plot.Bottom));
+        dc.DrawLine(_axisPen!, new Point(plot.Left, plot.Bottom), new Point(plot.Right, plot.Bottom));
+        dc.DrawLine(_axisPen!, new Point(plot.Left, plot.Top), new Point(plot.Left, plot.Bottom));
+
+        if (!HasData)
+        {
+            // E12.4 (D7): disconnected — grid and axes only, no stale curve.
+            DrawFocusRing(dc);
+            return;
+        }
 
         List<Point> pts = CurvePoints(plot);
         // Fill under curve (alpha 65) - preserved from the original (E10 OQ-5).
-        var fillBrush = AccentBrush is SolidColorBrush scb
-            ? new SolidColorBrush(Color.FromArgb(84, scb.Color.R, scb.Color.G, scb.Color.B))
-            : AccentBrush;
         var fillGeo = new StreamGeometry();
         using (var ctx = fillGeo.Open())
         {
@@ -255,7 +353,7 @@ public sealed class PedalCurveEditor : FrameworkElement
         }
 
         fillGeo.Freeze();
-        dc.DrawGeometry(fillBrush, null, fillGeo);
+        dc.DrawGeometry(_fillBrush!, null, fillGeo);
 
         var lineGeo = new StreamGeometry();
         using (var ctx = lineGeo.Open())
@@ -265,45 +363,42 @@ public sealed class PedalCurveEditor : FrameworkElement
         }
 
         lineGeo.Freeze();
-        dc.DrawGeometry(null, new Pen(AccentBrush, 2) { LineJoin = PenLineJoin.Round }, lineGeo);
+        dc.DrawGeometry(null, _linePen!, lineGeo);
 
         if (IsUserMode)
         {
-            var outline = new Pen(ResourceBrush("TextBrush", Color.FromRgb(0xDD, 0xE5, 0xE9)), 2);
             for (int i = 0; i < PedalProtocol.PointCount; i++)
             {
                 Point c = NodePoint(i, plot);
-                dc.DrawEllipse(AccentBrush, outline, c, 8, 8);
+                dc.DrawEllipse(AccentBrush, _outlinePen!, c, 8, 8);
                 if (i == _selectedIndex)
-                    dc.DrawEllipse(null, outline, c, 11.5, 11.5);
+                    dc.DrawEllipse(null, _outlinePen!, c, 11.5, 11.5);
             }
         }
 
-        // Live marker. E10-fix3: no ApplyPending gate (see MarkerPixelKey).
-        if (CanEdit && _dragIndex < 0 && Valid &&
+        // Live marker. E10-fix3 / E12.6 (C-1): gated by HasData (early return
+        // above), Valid and the drag state — never by the edit guard (see
+        // MarkerPixelKey).
+        if (_dragIndex < 0 && Valid &&
             PedalProtocol.MarkerNormalized(Raw, Zero, Span, Axis) is { } marker)
         {
             double mx = plot.Left + marker.X * plot.Width;
             double my = plot.Bottom - marker.Y * plot.Height;
-            var guide = new Pen(new SolidColorBrush(Color.FromArgb(150, 255, 255, 255)), 1)
-            {
-                DashStyle = new DashStyle(new DoubleCollection { 4, 4 }, 0),
-            };
-            dc.DrawLine(guide, new Point(mx, plot.Top), new Point(mx, plot.Bottom));
-            dc.DrawLine(guide, new Point(plot.Left, my), new Point(plot.Right, my));
-            dc.DrawEllipse(ResourceBrush("TextBrush", Color.FromRgb(0xDD, 0xE5, 0xE9)),
-                new Pen(AccentBrush, 2.5), new Point(mx, my), 6.5, 6.5);
+            dc.DrawLine(GuidePen, new Point(mx, plot.Top), new Point(mx, plot.Bottom));
+            dc.DrawLine(GuidePen, new Point(plot.Left, my), new Point(plot.Right, my));
+            dc.DrawEllipse(_cAxisBrush!, _markerPen!, new Point(mx, my), 6.5, 6.5);
         }
 
+        DrawFocusRing(dc);
+    }
+
+    private void DrawFocusRing(DrawingContext dc)
+    {
         // Keyboard focus ring (E11): dashed accent border while the editor
         // holds keyboard focus, so Tab reachability is visible.
         if (IsKeyboardFocused && ActualWidth > 2 && ActualHeight > 2)
         {
-            var focusPen = new Pen(AccentBrush, 1)
-            {
-                DashStyle = new DashStyle(new DoubleCollection { 4, 3 }, 0),
-            };
-            dc.DrawRectangle(null, focusPen, new Rect(0.5, 0.5, ActualWidth - 1, ActualHeight - 1));
+            dc.DrawRectangle(null, _focusPen!, new Rect(0.5, 0.5, ActualWidth - 1, ActualHeight - 1));
         }
     }
 
@@ -451,12 +546,22 @@ public sealed class MiniCurve : FrameworkElement
         return new Size(w, h);
     }
 
+    private Brush? _cachedAccentBrush;
+    private Pen? _cachedPen;
+
     protected override void OnRender(DrawingContext dc)
     {
         base.OnRender(dc);
         double left = 6, right = ActualWidth - 6, top = 3, bottom = ActualHeight - 3;
         if (right <= left || bottom <= top) return;
-        var pen = new Pen(AccentBrush, 2) { LineJoin = PenLineJoin.Round, StartLineCap = PenLineCap.Round };
+        if (_cachedPen is null || !ReferenceEquals(_cachedAccentBrush, AccentBrush))
+        {
+            _cachedAccentBrush = AccentBrush;
+            var pen = new Pen(AccentBrush, 2) { LineJoin = PenLineJoin.Round, StartLineCap = PenLineCap.Round };
+            if (pen.CanFreeze) pen.Freeze();
+            _cachedPen = pen;
+        }
+
         var geo = new StreamGeometry();
         using (var ctx = geo.Open())
         {
@@ -479,6 +584,6 @@ public sealed class MiniCurve : FrameworkElement
         }
 
         geo.Freeze();
-        dc.DrawGeometry(null, pen, geo);
+        dc.DrawGeometry(null, _cachedPen, geo);
     }
 }

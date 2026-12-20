@@ -27,14 +27,17 @@ public sealed class SerialPedalsTransport : IPedalsTransport
             using var results = searcher.Get();
             foreach (ManagementObject obj in results)
             {
-                string pnp = (obj["PNPDeviceID"] ?? "").ToString()!.ToUpperInvariant();
-                if (!pnp.Contains("VID_1EAF") || !pnp.Contains("PID_5710") || !pnp.Contains("MI_01")) continue;
-                string name = (obj["Name"] ?? "").ToString()!;
-                int open = name.LastIndexOf('(');
-                int close = name.LastIndexOf(')');
-                if (open < 0 || close <= open) continue;
-                string token = name[(open + 1)..close].ToUpperInvariant();
-                if (ports.Contains(token) && !result.Contains(token)) result.Add(token);
+                using (obj)
+                {
+                    string pnp = (obj["PNPDeviceID"] ?? "").ToString()!.ToUpperInvariant();
+                    if (!pnp.Contains("VID_1EAF") || !pnp.Contains("PID_5710") || !pnp.Contains("MI_01")) continue;
+                    string name = (obj["Name"] ?? "").ToString()!;
+                    int open = name.LastIndexOf('(');
+                    int close = name.LastIndexOf(')');
+                    if (open < 0 || close <= open) continue;
+                    string token = name[(open + 1)..close].ToUpperInvariant();
+                    if (ports.Contains(token) && !result.Contains(token)) result.Add(token);
+                }
             }
         }
         catch
@@ -54,7 +57,14 @@ public sealed class SerialPedalsTransport : IPedalsTransport
             DtrEnable = true,
             RtsEnable = true,
         };
-        port.Open();
+        try { port.Open(); }
+        catch
+        {
+            // E8 I-8: never leak the half-opened port object.
+            try { port.Dispose(); } catch { }
+            throw;
+        }
+
         try { port.DiscardInBuffer(); } catch { }
         return new SerialPedalLink(port);
     }
@@ -64,7 +74,7 @@ internal sealed class SerialPedalLink : IPedalLink
 {
     private readonly SerialPort _port;
     private readonly Thread _reader;
-    private volatile bool _closing;
+    private int _closing;
     private int _closedRaised;
 
     public SerialPedalLink(SerialPort port)
@@ -76,7 +86,7 @@ internal sealed class SerialPedalLink : IPedalLink
 
     public string PortName => _port.PortName;
 
-    public bool IsOpen => !_closing && _port.IsOpen;
+    public bool IsOpen => _closing == 0 && _port.IsOpen;
 
     public event EventHandler<string>? LineReceived;
 
@@ -84,7 +94,7 @@ internal sealed class SerialPedalLink : IPedalLink
 
     public bool WriteLine(string line)
     {
-        if (_closing) return false;
+        if (_closing != 0) return false;
         try
         {
             _port.WriteLine(line);
@@ -101,9 +111,10 @@ internal sealed class SerialPedalLink : IPedalLink
         var sb = new System.Text.StringBuilder();
         var chunk = new char[256];
         bool overflow = false;
+        bool handlerFault = false;
         try
         {
-            while (!_closing)
+            while (_closing == 0)
             {
                 int count;
                 try { count = _port.Read(chunk, 0, chunk.Length); }
@@ -114,10 +125,18 @@ internal sealed class SerialPedalLink : IPedalLink
                     char c = chunk[i];
                     if (c == '\n')
                     {
+                        if (handlerFault) break;
                         if (!overflow && sb.Length > 0)
                         {
                             string line = sb.ToString().Trim();
-                            if (line.Length > 0) LineReceived?.Invoke(this, line);
+                            if (line.Length > 0)
+                            {
+                                // E8 I-3: a handler fault must not masquerade as a
+                                // transport read failure. Stop the loop explicitly;
+                                // the session's own guard reports the fault detail.
+                                try { LineReceived?.Invoke(this, line); }
+                                catch { handlerFault = true; }
+                            }
                         }
 
                         overflow = false;
@@ -129,6 +148,8 @@ internal sealed class SerialPedalLink : IPedalLink
                         else overflow = true;
                     }
                 }
+
+                if (handlerFault) break;
             }
         }
         catch
@@ -145,16 +166,21 @@ internal sealed class SerialPedalLink : IPedalLink
     private void RaiseClosed()
     {
         if (Interlocked.Exchange(ref _closedRaised, 1) != 0) return;
-        Closed?.Invoke(this, EventArgs.Empty);
+        // E8 I-3: last-resort guard — a Closed subscriber fault on this reader
+        // thread must not escape as an unhandled process exception.
+        try { Closed?.Invoke(this, EventArgs.Empty); } catch { }
     }
 
     public void Dispose()
     {
-        if (_closing) return;
-        _closing = true;
+        if (Interlocked.Exchange(ref _closing, 1) != 0) return;
         try { _port.Dispose(); } catch { }
-        // Bounded join: the reader may be blocked acquiring session state;
-        // never wait unbounded (pattern from HidSharpChannel physical close).
-        try { _reader.Join(TimeSpan.FromMilliseconds(250)); } catch { }
+        // E8 I-4: never join ourselves; disconnect can be initiated from this
+        // very reader thread via the session's Closed handling. The bounded
+        // join from other threads stays (pattern from HidSharpChannel).
+        if (Thread.CurrentThread != _reader)
+        {
+            try { _reader.Join(TimeSpan.FromMilliseconds(250)); } catch { }
+        }
     }
 }

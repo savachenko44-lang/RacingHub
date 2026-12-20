@@ -48,19 +48,11 @@ public sealed class ProbeRunner
     private const int TorqueGraphLength = 64;
 
     private readonly ProbeOptions _options;
-    private readonly FirmwareCompatibility _compatibility;
 
-    /// <param name="compatibility">
-    /// Confirmed-tuple registry used only to decide whether the bytes at payload offset 14
-    /// of the effect group are semantically DynamicDampening. The default (empty) registry
-    /// keeps the value Unknown - padding is never interpreted as a guessed number. E5 supplies
-    /// the evidence that populates this registry.
-    /// </param>
-    public ProbeRunner(ProbeOptions? options = null, FirmwareCompatibility? compatibility = null)
+    public ProbeRunner(ProbeOptions? options = null)
     {
         _options = options ?? new ProbeOptions();
         _options.Validate();
-        _compatibility = compatibility ?? new FirmwareCompatibility();
     }
 
     private void EmitDiag(string name, IReadOnlyDictionary<string, object?>? fields = null)
@@ -131,7 +123,7 @@ public sealed class ProbeRunner
 
         // M-02: never choose silently between several strict controllers. E5 needs an
         // unambiguous selection or an explicit refusal with a masked candidate list.
-        List<HidDeviceCandidate> strict = [.. enumerated.Where(IsStrictVendorCandidate)];
+        List<HidDeviceCandidate> strict = [.. enumerated.Where(StrictVendorCandidate.Is)];
         List<ProbeDeviceSummary> summaries = [.. strict.Select(Summarize)];
 
         EmitDiag("enumerate.end", new Dictionary<string, object?> { ["count"] = enumerated.Count, ["strictCount"] = strict.Count });
@@ -423,21 +415,12 @@ public sealed class ProbeRunner
                                 hardware = FeatureReportParser.ParseHardware(buffer);
                                 break;
                             case FeatureReportParser.EffectSettingsReportId:
-                                bool dynamicDampeningConfirmed;
-                                lock (telemetryLock)
-                                {
-                                    dynamicDampeningConfirmed = firmware is { } fw && registered == true
-                                        && (FirmwareCompatibility.IsDynamicDampeningReadConfirmed(fw, isRegistered: true)
-                                            || _compatibility.IsKnownTuple(fw));
-                                }
-                                effect = FeatureReportParser.ParseEffect(buffer, dynamicDampeningConfirmed);
+                                // E12.3 (D6/R2): field 10 decodes from the fixed layout
+                                // on every tuple; no read-confirmation gate remains.
+                                effect = FeatureReportParser.ParseEffect(buffer);
                                 lock (telemetryLock)
                                 {
                                     motionRange = effect.MotionRange;
-                                }
-                                if (!dynamicDampeningConfirmed)
-                                {
-                                    notes.Add("DynamicDampeningStrength is reported as unknown: no confirmed firmware tuple in the catalog yet (E5 evidence required).");
                                 }
                                 break;
                             case FeatureReportParser.GpioSettingsReportId:
@@ -716,15 +699,6 @@ public sealed class ProbeRunner
             Notes: notes));
     }
 
-    private static bool IsStrictVendorCandidate(HidDeviceCandidate c)
-        => c.VendorId == HidTransportConstants.VendorId
-           && c.ProductId == HidTransportConstants.ProductId
-           && c.UsagePage == HidTransportConstants.VendorUsagePage
-           && c.Usage == HidTransportConstants.VendorUsage
-           && c.MaxInputReportLength == HidTransportConstants.ApiBufferLength
-           && c.MaxOutputReportLength == HidTransportConstants.ApiBufferLength
-           && c.MaxFeatureReportLength == HidTransportConstants.ApiBufferLength;
-
     private static ProbeDeviceSummary Summarize(HidDeviceCandidate c)
         => new(
             PathFingerprint: Fingerprint(c.DevicePath),
@@ -870,6 +844,7 @@ public sealed class ProbeRunner
         }
         catch (TimeoutException)
         {
+            Transport.ProcessWriteLockout.Latch(Transport.WriteLockoutReason.PhysicalReleaseUnconfirmed);
             return new LateOpenResult(
                 ProbeOpenState.PendingLateOpen,
                 ProbeReleaseState.Pending,
@@ -878,6 +853,7 @@ public sealed class ProbeRunner
         }
         catch (Exception ex)
         {
+            Transport.ProcessWriteLockout.Latch(Transport.WriteLockoutReason.PhysicalReleaseUnconfirmed);
             return new LateOpenResult(
                 ProbeOpenState.PendingLateOpen,
                 ProbeReleaseState.Pending,
@@ -908,17 +884,18 @@ public sealed class ProbeRunner
                         : $"The abandoned open failed ({ex.GetType().Name}) and created no channel.");
             }
 
-            bool disposeReturned = false;
             try
             {
                 await RunBlockingAsync(
                     () => { channel.Dispose(); return true; },
                     _options.PhysicalCloseTimeout,
-                    CancellationToken.None).ConfigureAwait(false);
-                disposeReturned = true;
+                    CancellationToken.None,
+                    onLateFault: _ => Transport.ProcessWriteLockout.Latch(Transport.WriteLockoutReason.PhysicalReleaseFailed))
+                    .ConfigureAwait(false);
             }
             catch (TimeoutException)
             {
+                Transport.ProcessWriteLockout.Latch(Transport.WriteLockoutReason.PhysicalReleaseUnconfirmed);
                 return new LateOpenResult(
                     ProbeOpenState.NotOpened,
                     ProbeReleaseState.NotConfirmed,
@@ -926,18 +903,11 @@ public sealed class ProbeRunner
             }
             catch (Exception ex)
             {
+                Transport.ProcessWriteLockout.Latch(Transport.WriteLockoutReason.PhysicalReleaseFailed);
                 return new LateOpenResult(
                     ProbeOpenState.NotOpened,
                     ProbeReleaseState.Failed,
                     $"The late channel's Dispose failed ({ex.GetType().Name}); physical state is unknown.");
-            }
-
-            if (!disposeReturned)
-            {
-                return new LateOpenResult(
-                    ProbeOpenState.NotOpened,
-                    ProbeReleaseState.NotConfirmed,
-                    "The late channel could not be disposed; release is unverified.");
             }
 
             try

@@ -7,10 +7,13 @@ namespace FFBeast.Core.Tests;
 /// <summary>
 /// E8.5.1 infrastructure tests on fake transport only (no HID): proof registry,
 /// generalized writer, connection-generation binding (R1), Busy serialization
-/// (R2), exact vs range proof (R3), nonstandard-sibling guard (R4), D06 token
-/// re-validation (R5), generalized Save (R6) and packet-exact assertions.
+/// (R2), exact vs range proof (R3) and packet-exact assertions. The former
+/// nonstandard-sibling guard (R4) was removed in E2 (RH-10): single-index
+/// packets never retransmit neighbors, so nonstandard actuals no longer block
+/// writes — see the E2 sibling tests below. D06 token re-validation (R5),
+/// generalized Save (R6).
 /// </summary>
-[Collection("ProcessLockout")]
+[Collection("ProcessWideState")]
 public sealed class E851Tests
 {
     public E851Tests() => ProcessWriteLockout.ResetForTests();
@@ -89,7 +92,7 @@ public sealed class E851Tests
     }
 
     private static FirmwareCompatibility MatrixWithRegistry(params ProofEntry[] entries)
-        => new([V2611], new ProofRegistry(entries));
+        => new(new ProofRegistry(entries));
 
     // ---- proof registry (R3) ----------------------------------------------
 
@@ -100,7 +103,7 @@ public sealed class E851Tests
         // range-admitted fields (Static 0-100 catalog, PGain 0-100 reference,
         // EncoderCPR 1-65535 owner-approved PRO ranges) admit inside their
         // range; values outside every admission still refuse.
-        var matrix = new FirmwareCompatibility([V2611]);
+        var matrix = new FirmwareCompatibility();
 
         Assert.Equal(WriteDecisionKind.WriteAdmitted,
             matrix.Evaluate(FieldId.StaticDampeningStrength, V2611, true, 0, 3).Kind);
@@ -136,7 +139,7 @@ public sealed class E851Tests
     }
 
     private static FirmwareCompatibility MatrixWithRegistryVia(ProofRegistry registry)
-        => new([V2611], registry);
+        => new(registry);
 
     // ---- generalized writer: product exact path ----------------------------
 
@@ -147,7 +150,7 @@ public sealed class E851Tests
         EnqueueSnapshot(channel, staticValue: 2); // expected
         EnqueueSnapshot(channel, staticValue: 2); // fresh
         EnqueueSnapshot(channel, staticValue: 3); // read-back
-        var writer = new SettingsWriter(channel, new FirmwareCompatibility([V2611]));
+        var writer = new SettingsWriter(channel, new FirmwareCompatibility());
         SettingsSnapshot expected = writer.CaptureSnapshot();
 
         SettingsWriteResult result = writer.WriteFieldAndVerify(expected, FieldId.StaticDampeningStrength, 0, 3);
@@ -170,7 +173,7 @@ public sealed class E851Tests
         EnqueueSnapshot(channel, staticValue: 2); // fresh
         var trial = new TrialAdmission("W1-test", V2611, true,
             [new AuthorizedWriteTransition(FieldId.StaticDampeningStrength, 0, 2, 3, false)]);
-        var writer = new SettingsWriter(channel, new FirmwareCompatibility([V2611]), trial);
+        var writer = new SettingsWriter(channel, new FirmwareCompatibility(), trial);
         SettingsSnapshot expected = writer.CaptureSnapshot();
 
         SettingsWriteResult result = writer.WriteFieldAndVerify(expected, FieldId.StaticDampeningStrength, 0, 50);
@@ -230,7 +233,7 @@ public sealed class E851Tests
             ProofEntry.Range(FieldId.BrakingLimit, V2611, true, 0, 100, "W2 group bench (fake for E8.5.1 tests)"),
         ]);
         var confirmation = new BlockingConfirmation();
-        var writer = new SettingsWriter(channel, new FirmwareCompatibility([V2611], registry),
+        var writer = new SettingsWriter(channel, new FirmwareCompatibility(registry),
             confirmation: confirmation);
         SettingsSnapshot expected = writer.CaptureSnapshot();
 
@@ -300,7 +303,7 @@ public sealed class E851Tests
         [
             ProofEntry.Range(FieldId.BrakingLimit, V2611, true, 0, 100, "W2 group bench (fake for E8.5.1 tests)"),
         ]);
-        var writer = new SettingsWriter(channel, new FirmwareCompatibility([V2611], registry),
+        var writer = new SettingsWriter(channel, new FirmwareCompatibility(registry),
             confirmation: new FlippingConfirmation(channel));
         SettingsSnapshot expected = writer.CaptureSnapshot();
 
@@ -320,7 +323,7 @@ public sealed class E851Tests
         [
             ProofEntry.Range(FieldId.BrakingLimit, V2611, true, 0, 100, "W2 group bench (fake for E8.5.1 tests)"),
         ]);
-        var writer = new SettingsWriter(channel, new FirmwareCompatibility([V2611], registry),
+        var writer = new SettingsWriter(channel, new FirmwareCompatibility(registry),
             confirmation: new FixedConfirmation(ConfirmationDecision.Denied));
         SettingsSnapshot expected = writer.CaptureSnapshot();
 
@@ -335,32 +338,231 @@ public sealed class E851Tests
         public ConfirmationDecision Confirm(ConfirmationRequest request) => decision;
     }
 
+    /// <summary>E5: recording confirmation provider (mutable decision so one
+    /// writer can deny then grant in the retry test).</summary>
+    private sealed class CountingConfirmation : ISettingsConfirmation
+    {
+        public ConfirmationDecision Decision { get; set; } = ConfirmationDecision.Denied;
+        public List<ConfirmationRequest> Requests { get; } = [];
+
+        public ConfirmationDecision Confirm(ConfirmationRequest request)
+        {
+            Requests.Add(request);
+            return Decision;
+        }
+    }
+
+    // ---- E5: five-field shared confirmation set ----------------------------
+
+    /// <summary>E5: the confirmation set is exactly the five owner-approved
+    /// engineering fields; representative non-set fields stay unconfirmed.</summary>
+    [Fact]
+    public void ConfirmationFields_Requires_ExactlyTheFive()
+    {
+        Assert.True(SettingsConfirmationFields.Requires(FieldId.BrakingLimit));
+        Assert.True(SettingsConfirmationFields.Requires(FieldId.PolePairs));
+        Assert.True(SettingsConfirmationFields.Requires(FieldId.EncoderCPR));
+        Assert.True(SettingsConfirmationFields.Requires(FieldId.PGain));
+        Assert.True(SettingsConfirmationFields.Requires(FieldId.IGain));
+
+        Assert.False(SettingsConfirmationFields.Requires(FieldId.EncoderDirection));
+        Assert.False(SettingsConfirmationFields.Requires(FieldId.ForceDirection));
+        Assert.False(SettingsConfirmationFields.Requires(FieldId.StaticDampeningStrength));
+        Assert.False(SettingsConfirmationFields.Requires(FieldId.PowerLimit));
+        Assert.False(SettingsConfirmationFields.Requires(FieldId.TotalEffectStrength));
+        Assert.False(SettingsConfirmationFields.Requires(FieldId.MotionRange));
+    }
+
+    private static DeferredApplyOperationTests.DeferredFakeChannel ImmediateChannel(Action<DeferredApplyOperationTests.DeferredFakeChannel> seed)
+    {
+        var channel = new DeferredApplyOperationTests.DeferredFakeChannel
+        {
+            Behavior = DeferredApplyOperationTests.DeferredFakeChannel.WriteBehavior.Immediate,
+            Registered = true,
+        };
+        seed(channel);
+        return channel;
+    }
+
+    /// <summary>E5: for every confirmation field, a denying provider is asked
+    /// exactly once with the exact bound request and nothing is sent; a
+    /// non-confirmation control field writes without any ask.</summary>
+    [Theory]
+    [InlineData(FieldId.BrakingLimit, 70, 80)]
+    [InlineData(FieldId.PolePairs, 15, 16)]
+    [InlineData(FieldId.EncoderCPR, 4096, 4095)]
+    [InlineData(FieldId.PGain, 10, 11)]
+    [InlineData(FieldId.IGain, 100, 110)]
+    public void Writer_ConfirmDeny_BlocksAllFive_ExactlyOneBoundRequest(FieldId field, long from, long to)
+    {
+        var channel = ImmediateChannel(c =>
+        {
+            c.BrakingVisible = 70;
+            c.PolePairsVisible = 15;
+            c.CprVisible = 4096;
+            c.PGainVisible = 10;
+            c.IGainVisible = 100;
+        });
+        var counting = new CountingConfirmation { Decision = ConfirmationDecision.Denied };
+        var writer = new SettingsWriter(channel, new FirmwareCompatibility(), confirmation: counting);
+        SettingsSnapshot expected = writer.CaptureSnapshot();
+        Assert.Equal(from, expected.GetValue(field, 0));
+
+        SettingsWriteResult result = writer.WriteFieldAndVerify(expected, field, 0, to);
+
+        Assert.Equal(SettingsWriteOutcome.ConfirmationDenied, result.Outcome);
+        Assert.Empty(channel.SentReports);
+        ConfirmationRequest request = Assert.Single(counting.Requests);
+        Assert.Equal(field, request.Field);
+        Assert.Equal(0, request.Index);
+        Assert.Equal(from, request.From);
+        Assert.Equal(to, request.To);
+        Assert.Equal(V2611, request.Tuple);
+        Assert.True(request.IsRegistered);
+        Assert.Equal(channel.SessionGeneration, request.Generation);
+    }
+
+    /// <summary>E5: without any provider, a PGain write fails closed
+    /// (ConfirmationDenied, nothing sent) — the pre-E5 silent success is gone.</summary>
+    [Fact]
+    public void Writer_PGainWithoutProvider_DeniedNothingSent()
+    {
+        var channel = ImmediateChannel(c => c.PGainVisible = 10);
+        var writer = new SettingsWriter(channel, new FirmwareCompatibility());
+        SettingsSnapshot expected = writer.CaptureSnapshot();
+
+        SettingsWriteResult result = writer.WriteFieldAndVerify(expected, FieldId.PGain, 0, 11);
+
+        Assert.Equal(SettingsWriteOutcome.ConfirmationDenied, result.Outcome);
+        Assert.Empty(channel.SentReports);
+    }
+
+    /// <summary>E5: a control field never asks the provider and writes
+    /// normally with the same counting provider attached.</summary>
+    [Fact]
+    public void Writer_NonConfirmationField_NeverAsked_Applies()
+    {
+        var channel = ImmediateChannel(c => c.StaticDampeningVisible = 2);
+        var counting = new CountingConfirmation { Decision = ConfirmationDecision.Denied };
+        var writer = new SettingsWriter(channel, new FirmwareCompatibility(), confirmation: counting);
+        SettingsSnapshot expected = writer.CaptureSnapshot();
+
+        SettingsWriteResult result = writer.WriteFieldAndVerify(expected, FieldId.StaticDampeningStrength, 0, 3);
+
+        Assert.Equal(SettingsWriteOutcome.AppliedVerified, result.Outcome);
+        Assert.Empty(counting.Requests);
+        Assert.Single(channel.SentReports);
+    }
+
+    /// <summary>E5: denial does not latch anything in Core — the same field
+    /// retried with a grant applies exactly once (second ask).</summary>
+    [Fact]
+    public void Writer_DeniedThenGranted_RetrySameFieldAppliesOnce()
+    {
+        var channel = ImmediateChannel(c => c.PGainVisible = 10);
+        var counting = new CountingConfirmation { Decision = ConfirmationDecision.Denied };
+        var writer = new SettingsWriter(channel, new FirmwareCompatibility(), confirmation: counting);
+        SettingsSnapshot expected = writer.CaptureSnapshot();
+
+        SettingsWriteResult denied = writer.WriteFieldAndVerify(expected, FieldId.PGain, 0, 11);
+        Assert.Equal(SettingsWriteOutcome.ConfirmationDenied, denied.Outcome);
+        Assert.Empty(channel.SentReports);
+
+        counting.Decision = ConfirmationDecision.Granted;
+        SettingsWriteResult granted = writer.WriteFieldAndVerify(expected, FieldId.PGain, 0, 11);
+
+        Assert.Equal(SettingsWriteOutcome.AppliedVerified, granted.Outcome);
+        Assert.Single(channel.SentReports);
+        Assert.Equal(2, counting.Requests.Count);
+    }
+
     // ---- nonstandard sibling guard (R4) ------------------------------------
 
+    // E2 (RH-10): the nonstandard-sibling block is gone — the 0x14 packet
+    // carries only the target index, so a nonstandard neighbor neither
+    // retransmits nor blocks; the previous asserting test
+    // (Writer_NonstandardSibling_BlocksEvenRestoringWrite) is rewritten to
+    // the approved semantics: independent and restoring writes both apply,
+    // one single-index packet each, neighbors unchanged in read-back.
     [Fact]
-    public void Writer_NonstandardSibling_BlocksEvenRestoringWrite()
+    public void Writer_NonstandardSibling_RestoringAndIndependentWritesApply()
     {
         byte[] gpio = GpioWithPinModes(0, 0, 0, 0, 0, 0, 0, 0, 2, 0); // Z0 = Analog (nonstandard for Setup)
+        byte[] gpioAfterOther = GpioWithPinModes(0, 0, 0, 0, 0, 0, 0, 0, 2, 3);
+        byte[] gpioAfterRestore = GpioWithPinModes(0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
         var channel = new ProbeFakeChannel(ProbeBuffers.Candidate());
         EnqueueSnapshot(channel, gpioBuffer: gpio); // expected
-        EnqueueSnapshot(channel, gpioBuffer: gpio); // fresh
+        EnqueueSnapshot(channel, gpioBuffer: gpio); // fresh (other-index write)
+        EnqueueSnapshot(channel, gpioBuffer: gpioAfterOther); // read-back
+        EnqueueSnapshot(channel, gpioBuffer: gpio); // fresh (restoring write; scripted device state)
+        EnqueueSnapshot(channel, gpioBuffer: gpioAfterRestore); // read-back
         var trial = new TrialAdmission("W6-test", V2611, true,
         [
             new AuthorizedWriteTransition(FieldId.PinMode, 9, 0, 3, false),
             new AuthorizedWriteTransition(FieldId.PinMode, 8, 2, 0, false),
         ]);
-        var writer = new SettingsWriter(channel, new FirmwareCompatibility([V2611]), trial);
+        var writer = new SettingsWriter(channel, new FirmwareCompatibility(), trial);
         SettingsSnapshot expected = writer.CaptureSnapshot();
 
         SettingsWriteResult otherIndex = writer.WriteFieldAndVerify(expected, FieldId.PinMode, 9, 3);
-        Assert.Equal(SettingsWriteOutcome.NonstandardSiblingValue, otherIndex.Outcome);
+        Assert.Equal(SettingsWriteOutcome.AppliedVerified, otherIndex.Outcome);
 
-        // No restoring-write exception: writing the nonstandard Z0 element itself
-        // back to Disabled is blocked too until TGT-IDX/TGT-PIN closure.
-        EnqueueSnapshot(channel, gpioBuffer: gpio); // fresh for second attempt
         SettingsWriteResult restoring = writer.WriteFieldAndVerify(expected, FieldId.PinMode, 8, 0);
-        Assert.Equal(SettingsWriteOutcome.NonstandardSiblingValue, restoring.Outcome);
-        Assert.Empty(channel.SentReports);
+        Assert.Equal(SettingsWriteOutcome.AppliedVerified, restoring.Outcome);
+
+        Assert.Equal(2, channel.SentReports.Count);
+        byte[] first = channel.SentReports[0];
+        Assert.Equal(28, first[2]); // PinMode wire id, target index only
+        Assert.Equal(9, first[3]);
+        Assert.Equal(3, first[4]);
+        byte[] second = channel.SentReports[1];
+        Assert.Equal(28, second[2]);
+        Assert.Equal(8, second[3]);
+        Assert.Equal(0, second[4]);
+    }
+
+    // E2 follow-up (2026-12-14): the PIN8 hardware proof is recorded as exact
+    // transitions in the baseline registry — PRO idx7 values 0/8 admitted,
+    // Light and other pins unchanged (no field proof there).
+    [Fact]
+    public void PinModeBrakingPwm_ProofScopedToIdx7Pro()
+    {
+        var matrix = new FirmwareCompatibility();
+
+        Assert.Equal(WriteDecisionKind.WriteAdmitted,
+            matrix.Evaluate(FieldId.PinMode, V2611, true, 7, 8).Kind);
+        Assert.Equal(WriteDecisionKind.WriteAdmitted,
+            matrix.Evaluate(FieldId.PinMode, V2611, true, 7, 0).Kind);
+        Assert.NotEqual(WriteDecisionKind.WriteAdmitted,
+            matrix.Evaluate(FieldId.PinMode, V2611, true, 3, 8).Kind);
+        Assert.Equal(WriteDenyReason.NotRegisteredLightPolicy,
+            matrix.Evaluate(FieldId.PinMode, V2611, false, 7, 8).Reason);
+    }
+
+    [Fact]
+    public void Writer_ExtensionModeNonstandardActual_RepairApplies()
+    {
+        byte[] gpio = GpioWithPinModes();
+        gpio[1 + 0] = 3; // ExtensionMode actual outside the offered {0,1}
+        byte[] gpioAfter = (byte[])gpio.Clone();
+        gpioAfter[1 + 0] = 1;
+        var channel = new ProbeFakeChannel(ProbeBuffers.Candidate());
+        EnqueueSnapshot(channel, gpioBuffer: gpio); // expected
+        EnqueueSnapshot(channel, gpioBuffer: gpio); // fresh
+        EnqueueSnapshot(channel, gpioBuffer: gpioAfter); // read-back
+        var trial = new TrialAdmission("W6-test", V2611, true,
+            [new AuthorizedWriteTransition(FieldId.ExtensionMode, 0, 3, 1, false)]);
+        var writer = new SettingsWriter(channel, new FirmwareCompatibility(), trial);
+        SettingsSnapshot expected = writer.CaptureSnapshot();
+
+        SettingsWriteResult result = writer.WriteFieldAndVerify(expected, FieldId.ExtensionMode, 0, 1);
+
+        Assert.Equal(SettingsWriteOutcome.AppliedVerified, result.Outcome);
+        Assert.Single(channel.SentReports);
+        byte[] packet = channel.SentReports[0];
+        Assert.Equal(27, packet[2]); // ExtensionMode wire id
+        Assert.Equal(0, packet[3]);
+        Assert.Equal(1, packet[4]);
     }
 
     // ---- group execution (R2/1.1) ------------------------------------------
@@ -373,8 +575,10 @@ public sealed class E851Tests
         EnqueueSnapshot(channel, staticValue: 2, pgain: 10); // op1 fresh
         EnqueueSnapshot(channel, staticValue: 3, pgain: 10); // op1 read-back
         EnqueueSnapshot(channel, staticValue: 3, pgain: 10); // op2 fresh
+        EnqueueSnapshot(channel, staticValue: 3, pgain: 10); // op2 recheck after confirmation (E5)
         EnqueueSnapshot(channel, staticValue: 3, pgain: 11); // op2 read-back
-        var writer = new SettingsWriter(channel, new FirmwareCompatibility([V2611]), journal: null);
+        var writer = new SettingsWriter(channel, new FirmwareCompatibility(),
+            confirmation: new FixedConfirmation(ConfirmationDecision.Granted), journal: null); // E5: PGain now requires confirmation
         SettingsSnapshot expected = writer.CaptureSnapshot();
 
         GroupWriteResult group = writer.ExecuteGroup(expected,
@@ -397,7 +601,7 @@ public sealed class E851Tests
         EnqueueSnapshot(channel, staticValue: 2, pgain: 10); // op1 fresh
         EnqueueSnapshot(channel, staticValue: 3, pgain: 10); // op1 read-back
         EnqueueSnapshot(channel, staticValue: 3, pgain: 10); // op2 fresh (policy denies PGain 101 before send; 99 is in-range since E8.6)
-        var writer = new SettingsWriter(channel, new FirmwareCompatibility([V2611]));
+        var writer = new SettingsWriter(channel, new FirmwareCompatibility());
         SettingsSnapshot expected = writer.CaptureSnapshot();
 
         GroupWriteResult group = writer.ExecuteGroup(expected,
@@ -436,6 +640,42 @@ public sealed class E851Tests
     }
 
     [Fact]
+    public void SaveGeneralized_PreSendReportRefused_DeniedWithoutLockout()
+    {
+        var channel = new ProbeFakeChannel(ProbeBuffers.Candidate())
+        {
+            SaveException = new ReportRefusedException("simulated pre-send Save refusal"),
+        };
+        EnqueueSnapshot(channel, staticValue: 2); // original
+        EnqueueSnapshot(channel, staticValue: 3); // fresh pre-Save
+        var session = new SettingsSaveSession(channel);
+        SettingsSnapshot original = session.CaptureSnapshot();
+
+        SaveResult result = session.SendSaveAfterVerifySet(original,
+            [new ExpectedPersistedValue(FieldId.StaticDampeningStrength, 0, 3)]);
+
+        Assert.Equal(SaveOutcome.Denied, result.Outcome);
+        Assert.Empty(channel.SentSaveReports);
+        Assert.False(ProcessWriteLockout.IsLatched);
+    }
+
+    [Fact]
+    public void GenericCommand_PreSendReportRefused_DeniedWithoutLockout()
+    {
+        var channel = new ProbeFakeChannel(ProbeBuffers.Candidate())
+        {
+            GenericException = new ReportRefusedException("simulated pre-send command refusal"),
+        };
+        var writer = new SettingsWriter(channel, new FirmwareCompatibility());
+
+        GenericCommandResult result = writer.SendReboot();
+
+        Assert.Equal(GenericCommandOutcome.Denied, result.Outcome);
+        Assert.Empty(channel.SentReports);
+        Assert.False(ProcessWriteLockout.IsLatched);
+    }
+
+    [Fact]
     public void SaveGeneralized_WrongExpectedSet_Unconfirmed()
     {
         var channel = new ProbeFakeChannel(ProbeBuffers.Candidate());
@@ -466,7 +706,7 @@ public sealed class E851Tests
         EnqueueSnapshot(channel, staticValue: 2);
         EnqueueSnapshot(channel, staticValue: 3);
         var journal = new CollectingJournal();
-        var writer = new SettingsWriter(channel, new FirmwareCompatibility([V2611]), journal: journal);
+        var writer = new SettingsWriter(channel, new FirmwareCompatibility(), journal: journal);
         SettingsSnapshot expected = writer.CaptureSnapshot();
 
         SettingsWriteResult result = writer.WriteFieldAndVerify(expected, FieldId.StaticDampeningStrength, 0, 3);
@@ -487,7 +727,7 @@ public sealed class E851Tests
         // Reboot has no snapshot reads; the post-send capture is best-effort and
         // its failure (device gone) must not change the send outcome.
         channel.DisconnectAfterGenericSend = true;
-        var writer = new SettingsWriter(channel, new FirmwareCompatibility([V2611]));
+        var writer = new SettingsWriter(channel, new FirmwareCompatibility());
 
         GenericCommandResult result = writer.SendReboot();
 
@@ -505,7 +745,7 @@ public sealed class E851Tests
     {
         var channel = new ProbeFakeChannel(ProbeBuffers.Candidate());
         EnqueueSnapshot(channel, staticValue: 2); // post-send capture (device stays)
-        var writer = new SettingsWriter(channel, new FirmwareCompatibility([V2611]));
+        var writer = new SettingsWriter(channel, new FirmwareCompatibility());
 
         GenericCommandResult result = writer.SendResetCenter();
 
@@ -524,7 +764,7 @@ public sealed class E851Tests
         var channel = new ProbeFakeChannel(ProbeBuffers.Candidate());
         // No snapshot enqueued: after a DFU send the device leaves app firmware,
         // the writer's post-send capture fails and must not change the outcome.
-        var writer = new SettingsWriter(channel, new FirmwareCompatibility([V2611]));
+        var writer = new SettingsWriter(channel, new FirmwareCompatibility());
 
         GenericCommandResult result = writer.SendSwitchToDfu();
 
@@ -543,7 +783,7 @@ public sealed class E851Tests
     {
         var channel = new ProbeFakeChannel(ProbeBuffers.Candidate());
         channel.Disconnect();
-        var writer = new SettingsWriter(channel, new FirmwareCompatibility([V2611]));
+        var writer = new SettingsWriter(channel, new FirmwareCompatibility());
 
         GenericCommandResult result = writer.SendSwitchToDfu();
 
@@ -563,7 +803,7 @@ public sealed class E851Tests
         [
             ProofEntry.Range(FieldId.BrakingLimit, V2611, true, 0, 100, "W2 group bench (fake for E8.5.1 tests)"),
         ]);
-        var compat = new FirmwareCompatibility([V2611], registry);
+        var compat = new FirmwareCompatibility(registry);
         var confirmation = new BlockingConfirmation();
         var writer1 = new SettingsWriter(channel, compat, confirmation: confirmation);
         var writer2 = new SettingsWriter(channel, compat, confirmation: new FixedConfirmation(ConfirmationDecision.Granted));
@@ -603,7 +843,7 @@ public sealed class E851Tests
         [
             ProofEntry.Range(FieldId.BrakingLimit, V2611, true, 0, 100, "W2 group bench (fake for E8.5.1 tests)"),
         ]);
-        var writer = new SettingsWriter(channel, new FirmwareCompatibility([V2611], registry),
+        var writer = new SettingsWriter(channel, new FirmwareCompatibility(registry),
             confirmation: new FixedConfirmation(ConfirmationDecision.Granted));
         SettingsSnapshot expected = writer.CaptureSnapshot();
 
@@ -623,8 +863,10 @@ public sealed class E851Tests
         EnqueueSnapshot(channel, staticValue: 2, pgain: 10); // op1 fresh
         EnqueueSnapshot(channel, staticValue: 3, pgain: 10); // op1 read-back
         EnqueueSnapshot(channel, staticValue: 3, pgain: 10); // op2 fresh
+        EnqueueSnapshot(channel, staticValue: 3, pgain: 10); // op2 recheck after confirmation (E5)
         EnqueueSnapshot(channel, staticValue: 3, pgain: 99); // op2 read-back mismatch (sent, wrong value)
-        var writer = new SettingsWriter(channel, new FirmwareCompatibility([V2611]));
+        var writer = new SettingsWriter(channel, new FirmwareCompatibility(),
+            confirmation: new FixedConfirmation(ConfirmationDecision.Granted)); // E5: PGain now requires confirmation
         SettingsSnapshot expected = writer.CaptureSnapshot();
 
         GroupWriteResult group = writer.ExecuteGroup(expected,
@@ -642,32 +884,35 @@ public sealed class E851Tests
 
     // ---- isolation: Button 5 vs Button 8 (TGT-IDX конкретный сценарий) -------
 
+    // E2 (RH-10): a nonstandard sibling ButtonMode no longer blocks an
+    // independent index write (single-index packet; read-back shows the
+    // sibling unchanged).
     [Fact]
-    public void Writer_ButtonIndexIsolation_NonstandardButton8BlocksButton5Write()
+    public void Writer_ButtonIndexIsolation_NonstandardButton8DoesNotBlockButton5Write()
     {
         byte[] gpio = GpioWithPinModes();
         gpio[1 + 11 + 7] = 3; // ButtonMode index 7 ("Button 8") = Pulse: nonstandard for Setup reference
+        byte[] gpioAfter = (byte[])gpio.Clone();
+        gpioAfter[1 + 11 + 4] = 2; // ButtonMode index 4 ("Button 5"): 1 -> 2, index 7 stays 3
         var channel = new ProbeFakeChannel(ProbeBuffers.Candidate());
         EnqueueSnapshot(channel, gpioBuffer: gpio); // expected
         EnqueueSnapshot(channel, gpioBuffer: gpio); // fresh
+        EnqueueSnapshot(channel, gpioBuffer: gpioAfter); // read-back
+        // GpioWithPinModes defaults all ButtonMode bytes from ProbeBuffers.Gpio()
+        // pattern (i % 3): index 4 starts at 1.
         var trial = new TrialAdmission("W6-test", V2611, true,
-            [new AuthorizedWriteTransition(FieldId.ButtonMode, 4, 0, 1, false)]);
-        var writer = new SettingsWriter(channel, new FirmwareCompatibility([V2611]), trial);
+            [new AuthorizedWriteTransition(FieldId.ButtonMode, 4, 1, 2, false)]);
+        var writer = new SettingsWriter(channel, new FirmwareCompatibility(), trial);
         SettingsSnapshot expected = writer.CaptureSnapshot();
 
-        // GpioWithPinModes defaults all ButtonMode bytes from ProbeBuffers.Gpio()
-        // pattern (i % 3): index 4 starts at 1, so adjust trial expectation by
-        // using the actual snapshot value as From via a matching trial transition.
-        long from = expected.GetValue(FieldId.ButtonMode, 4)!.Value;
-        var trial2 = new TrialAdmission("W6-test", V2611, true,
-            [new AuthorizedWriteTransition(FieldId.ButtonMode, 4, from, 2, false)]);
-        var writer2 = new SettingsWriter(channel, new FirmwareCompatibility([V2611]), trial2);
-        EnqueueSnapshot(channel, gpioBuffer: gpio); // fresh for second attempt
+        SettingsWriteResult result = writer.WriteFieldAndVerify(expected, FieldId.ButtonMode, 4, 2);
 
-        SettingsWriteResult result = writer2.WriteFieldAndVerify(expected, FieldId.ButtonMode, 4, 2);
-
-        Assert.Equal(SettingsWriteOutcome.NonstandardSiblingValue, result.Outcome);
-        Assert.Empty(channel.SentReports);
+        Assert.Equal(SettingsWriteOutcome.AppliedVerified, result.Outcome);
+        Assert.Single(channel.SentReports);
+        byte[] packet = channel.SentReports[0];
+        Assert.Equal(29, packet[2]); // ButtonMode wire id, target index only
+        Assert.Equal(4, packet[3]);
+        Assert.Equal(2, packet[4]);
     }
 
     // ---- MotionRange boundaries (дополнение матрицы) --------------------------
@@ -675,7 +920,7 @@ public sealed class E851Tests
     [Fact]
     public void MotionRange_Boundaries1080And1081_ByLicense()
     {
-        var matrix = new FirmwareCompatibility([V2611]);
+        var matrix = new FirmwareCompatibility();
 
         // Light: 1080 is admitted by the E8.6 Light range admission (<=1080);
         // 1081 is denied specifically by the Light<=1080 policy reason.
@@ -704,7 +949,7 @@ public sealed class E851Tests
         CancellationToken ct = TestContext.Current.CancellationToken;
         var channel = new ProbeFakeChannel(ProbeBuffers.Candidate());
         EnqueueSnapshot(channel, staticValue: 2); // expected capture only; Busy paths consume nothing
-        var writer = new SettingsWriter(channel, new FirmwareCompatibility([V2611]));
+        var writer = new SettingsWriter(channel, new FirmwareCompatibility());
         var saveSession = new SettingsSaveSession(channel);
         SettingsSnapshot expected = writer.CaptureSnapshot();
 
@@ -766,7 +1011,7 @@ public sealed class E851Tests
         long from = 1; // GpioWithPinModes pattern: button index i holds i % 3
         var trial = new TrialAdmission("W6-test", V2611, true,
             [new AuthorizedWriteTransition(FieldId.ButtonMode, 4, from, 2, false)]);
-        var writer = new SettingsWriter(channel, new FirmwareCompatibility([V2611]), trial);
+        var writer = new SettingsWriter(channel, new FirmwareCompatibility(), trial);
         SettingsSnapshot expected = writer.CaptureSnapshot();
 
         SettingsWriteResult result = writer.WriteFieldAndVerify(expected, FieldId.ButtonMode, 4, 2);
@@ -801,7 +1046,7 @@ public sealed class E851Tests
         EnqueueSnapshot(channel, adcBuffer: AdcWith(field, 1, to)); // verification capture
         var trial = new TrialAdmission("W6-test", V2611, true,
             [new AuthorizedWriteTransition(field, 1, from, to, false)]);
-        var writer = new SettingsWriter(channel, new FirmwareCompatibility([V2611]), trial);
+        var writer = new SettingsWriter(channel, new FirmwareCompatibility(), trial);
         SettingsSnapshot expected = writer.CaptureSnapshot();
         Assert.Equal(from, expected.GetValue(field, 1));
 
@@ -843,7 +1088,7 @@ public sealed class E851Tests
         EnqueueSnapshot(channel); // fresh
         var trial = new TrialAdmission("W6-test", V2611, true,
             [new AuthorizedWriteTransition(field, 1, from, to, false)]);
-        var writer = new SettingsWriter(channel, new FirmwareCompatibility([V2611]), trial);
+        var writer = new SettingsWriter(channel, new FirmwareCompatibility(), trial);
         SettingsSnapshot expected = writer.CaptureSnapshot();
 
         SettingsWriteResult result = writer.WriteFieldAndVerify(expected, field, 1, to);
@@ -852,22 +1097,31 @@ public sealed class E851Tests
         Assert.Empty(channel.SentReports);
     }
 
+    // E2 (RH-10): a nonstandard ADC sibling no longer blocks an independent
+    // index write; read-back keeps the sibling's nonstandard value untouched.
     [Fact]
-    public void Writer_AdcNonstandardSibling_BlocksWrite()
+    public void Writer_AdcNonstandardSibling_DoesNotBlockWrite()
     {
         byte[] adc = AdcWith(FieldId.AdcSmoothing, 2, 200); // index 2 smoothing > 100: nonstandard
-        var channel = new ProbeFakeChannel(ProbeBuffers.Candidate()) { ApplyWritesToReadback = false };
+        byte[] adcAfter = (byte[])adc.Clone();
+        adcAfter[1 + 12 + 1] = 50; // AdcSmoothing index 1: 6 -> 50, index 2 stays 200
+        var channel = new ProbeFakeChannel(ProbeBuffers.Candidate());
         EnqueueSnapshot(channel, adcBuffer: adc); // expected
         EnqueueSnapshot(channel, adcBuffer: adc); // fresh
+        EnqueueSnapshot(channel, adcBuffer: adcAfter); // read-back
         var trial = new TrialAdmission("W6-test", V2611, true,
             [new AuthorizedWriteTransition(FieldId.AdcSmoothing, 1, 6, 50, false)]);
-        var writer = new SettingsWriter(channel, new FirmwareCompatibility([V2611]), trial);
+        var writer = new SettingsWriter(channel, new FirmwareCompatibility(), trial);
         SettingsSnapshot expected = writer.CaptureSnapshot();
 
         SettingsWriteResult result = writer.WriteFieldAndVerify(expected, FieldId.AdcSmoothing, 1, 50);
 
-        Assert.Equal(SettingsWriteOutcome.NonstandardSiblingValue, result.Outcome);
-        Assert.Empty(channel.SentReports);
+        Assert.Equal(SettingsWriteOutcome.AppliedVerified, result.Outcome);
+        Assert.Single(channel.SentReports);
+        byte[] packet = channel.SentReports[0];
+        Assert.Equal((byte)FieldId.AdcSmoothing, packet[2]);
+        Assert.Equal(1, packet[3]);
+        Assert.Equal(50, packet[4]);
     }
 
     [Fact]
@@ -880,7 +1134,7 @@ public sealed class E851Tests
         [
             ProofEntry.Range(FieldId.BrakingLimit, V2611, true, 0, 100, "W2 group bench (fake for E8.5.1 tests)"),
         ]);
-        var writer = new SettingsWriter(channel, new FirmwareCompatibility([V2611], registry));
+        var writer = new SettingsWriter(channel, new FirmwareCompatibility(registry));
         SettingsSnapshot expected = writer.CaptureSnapshot();
 
         SettingsWriteResult result = writer.WriteFieldAndVerify(expected, FieldId.BrakingLimit, 0, 80);
@@ -905,7 +1159,7 @@ public sealed class E851Tests
         [
             ProofEntry.Range(FieldId.BrakingLimit, V2611, true, 0, 100, "W2 group bench (fake for E8.5.1 tests)"),
         ]);
-        var writer = new SettingsWriter(channel, new FirmwareCompatibility([V2611], registry),
+        var writer = new SettingsWriter(channel, new FirmwareCompatibility(registry),
             confirmation: new ThrowingConfirmation());
         SettingsSnapshot expected = writer.CaptureSnapshot();
 
@@ -918,7 +1172,7 @@ public sealed class E851Tests
         // operation (baseline proof writer over the same channel) proceeds normally.
         EnqueueSnapshot(channel, staticValue: 2); // fresh for Static write
         EnqueueSnapshot(channel, staticValue: 3); // read-back
-        var baselineWriter = new SettingsWriter(channel, new FirmwareCompatibility([V2611]));
+        var baselineWriter = new SettingsWriter(channel, new FirmwareCompatibility());
         SettingsWriteResult after = baselineWriter.WriteFieldAndVerify(expected, FieldId.StaticDampeningStrength, 0, 3);
         Assert.Equal(SettingsWriteOutcome.AppliedVerified, after.Outcome);
     }
@@ -946,7 +1200,7 @@ public sealed class E851Tests
         [
             ProofEntry.Range(FieldId.BrakingLimit, V2611, true, 0, 100, "W2 group bench (fake for E8.5.1 tests)"),
         ]);
-        var compat = new FirmwareCompatibility([V2611], registry);
+        var compat = new FirmwareCompatibility(registry);
         SettingsWriter? secondWriter = null;
         SettingsSnapshot? expectedRef = null;
         var confirmation = new NestedWriteConfirmation(
@@ -975,7 +1229,7 @@ public sealed class E851Tests
         [
             ProofEntry.Range(FieldId.BrakingLimit, V2611, true, 0, 100, "W2 group bench (fake for E8.5.1 tests)"),
         ]);
-        var writer = new SettingsWriter(channel, new FirmwareCompatibility([V2611], registry),
+        var writer = new SettingsWriter(channel, new FirmwareCompatibility(registry),
             confirmation: new FixedConfirmation(ConfirmationDecision.Granted));
         SettingsSnapshot expected = writer.CaptureSnapshot();
 
@@ -996,7 +1250,7 @@ public sealed class E851Tests
         [
             ProofEntry.Range(FieldId.BrakingLimit, V2611, true, 0, 100, "W2 group bench (fake for E8.5.1 tests)"),
         ]);
-        var writer = new SettingsWriter(channel, new FirmwareCompatibility([V2611, new FirmwareVersion(1, 24, 1, 4)], registry),
+        var writer = new SettingsWriter(channel, new FirmwareCompatibility(registry),
             confirmation: new FixedConfirmation(ConfirmationDecision.Granted));
         SettingsSnapshot expected = writer.CaptureSnapshot();
 
@@ -1016,7 +1270,7 @@ public sealed class E851Tests
         };
         EnqueueSnapshot(channel, staticValue: 2, pgain: 10); // expected
         EnqueueSnapshot(channel, staticValue: 2, pgain: 10); // op1 fresh; send disconnects, no read-back capture
-        var writer = new SettingsWriter(channel, new FirmwareCompatibility([V2611]));
+        var writer = new SettingsWriter(channel, new FirmwareCompatibility());
         SettingsSnapshot expected = writer.CaptureSnapshot();
 
         GroupWriteResult group = writer.ExecuteGroup(expected,

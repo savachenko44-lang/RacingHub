@@ -1,0 +1,189 @@
+# Racing Hub CI — build, full test suite and (on version tags) a release
+# package artifact (Inno Setup installer + portable ZIP, each with SHA-256).
+#
+# This workflow NEVER creates or publishes a GitHub Release. Publishing is
+# manual: download the artifact of a tag run, verify the SHA-256, then
+# attach it to a manually created Release (owner action, stage E23).
+#
+# Security: contents: read only, checkout credentials are not persisted,
+# no secrets, no self-hosted runners, no hardware access (tests use fakes).
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - 'v*'
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      package:
+        description: 'Also build the release package artifact (Installer + Portable ZIP + SHA-256). Does not publish any release.'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type == 'branch' }}
+
+jobs:
+  build-test:
+    name: Build and test
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          cache: true
+          cache-dependency-path: '**/packages.lock.json'
+
+      - name: Verify pinned SDK version
+        shell: pwsh
+        run: |
+          $actual = (dotnet --version).Trim()
+          Write-Host "SDK: $actual"
+          dotnet --list-sdks
+          if ($actual -ne '10.0.405') {
+            throw "Expected pinned SDK 10.0.405 from global.json, got '$actual'."
+          }
+
+      - name: Locked restore
+        shell: pwsh
+        run: dotnet restore RacingHub.slnx --locked-mode
+
+      - name: Build (Release)
+        shell: pwsh
+        run: dotnet build RacingHub.slnx -c Release --no-restore
+
+      - name: Test (full suite, Release)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path artifacts/test-results | Out-Null
+          dotnet test RacingHub.slnx -c Release --no-build --no-restore 2>&1 |
+            Tee-Object -FilePath artifacts/test-results/test-output.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Upload test output (on failure)
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-output-${{ github.sha }}
+          path: artifacts/test-results
+          retention-days: 14
+          if-no-files-found: warn
+
+  release-package:
+    name: Release package (artifact only, no publication)
+    if: ${{ startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.package) }}
+    needs: build-test
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          cache: true
+          cache-dependency-path: '**/packages.lock.json'
+
+      - name: Verify pinned SDK version
+        shell: pwsh
+        run: |
+          $actual = (dotnet --version).Trim()
+          Write-Host "SDK: $actual"
+          dotnet --list-sdks
+          if ($actual -ne '10.0.405') {
+            throw "Expected pinned SDK 10.0.405 from global.json, got '$actual'."
+          }
+
+      - name: Compute package artifact name
+        id: meta
+        shell: pwsh
+        run: |
+          [xml]$csproj = Get-Content src/RacingHub.App/RacingHub.App.csproj
+          $version = @($csproj.Project.PropertyGroup | ForEach-Object { $_.Version } | Where-Object { $_ })[0]
+          if ([string]::IsNullOrWhiteSpace($version)) { throw 'No <Version> in RacingHub.App.csproj.' }
+          $shortSha = $env:GITHUB_SHA.Substring(0, 7)
+          if ($env:GITHUB_REF_TYPE -eq 'tag') {
+            $artifactName = "RacingHub-$version-win-x64"
+          } else {
+            $artifactName = "RacingHub-$version-win-x64-$shortSha"
+          }
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "artifact_name=$artifactName" >> $env:GITHUB_OUTPUT
+          Write-Host "Artifact: $artifactName"
+
+      - name: Ensure pinned Inno Setup 6.7.3
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $pinned = '6.7.3'
+          $candidates = @(
+            (Join-Path $env:LOCALAPPDATA 'Programs\Inno Setup 6\ISCC.exe'),
+            (Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'),
+            (Join-Path $env:ProgramFiles 'Inno Setup 6\ISCC.exe')
+          )
+          $iscc = $candidates | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+          $installedVersion = ''
+          if ($iscc) {
+            $unins = Join-Path (Split-Path $iscc -Parent) 'unins000.exe'
+            if (Test-Path -LiteralPath $unins) {
+              $installedVersion = ([string](Get-Item -LiteralPath $unins).VersionInfo.ProductVersion).Trim()
+            }
+          }
+          if ($iscc -and $installedVersion -eq $pinned) {
+            Write-Host "Inno Setup $installedVersion already installed: $iscc"
+          } else {
+            $ErrorActionPreference = 'Continue'
+            winget install --id JRSoftware.InnoSetup --exact --version $pinned --source winget --silent --force --accept-package-agreements --accept-source-agreements --disable-interactivity
+            $wingetCode = $LASTEXITCODE
+            $ErrorActionPreference = 'Stop'
+            if ($wingetCode -ne 0) {
+              throw "Failed to install Inno Setup $pinned (winget exit code $wingetCode)."
+            }
+            $iscc = $candidates | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+            if (-not $iscc) { throw "ISCC.exe not found after installing Inno Setup $pinned." }
+            $unins = Join-Path (Split-Path $iscc -Parent) 'unins000.exe'
+            if (-not (Test-Path -LiteralPath $unins)) {
+              throw "Cannot verify Inno Setup version: uninstaller metadata not found next to $iscc."
+            }
+            $installedVersion = ([string](Get-Item -LiteralPath $unins).VersionInfo.ProductVersion).Trim()
+            if ($installedVersion -ne $pinned) {
+              throw "Expected Inno Setup $pinned, found '$installedVersion' at $iscc."
+            }
+            Write-Host "Inno Setup ready: $iscc"
+          }
+
+      - name: Package release (Installer + Portable ZIP + SHA-256, smoke)
+        shell: pwsh
+        run: |
+          Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
+          if ($env:GITHUB_REF_TYPE -eq 'tag') {
+            ./scripts/package-release.ps1 -OutputDir artifacts/release -ExpectedTag $env:GITHUB_REF_NAME
+          } else {
+            ./scripts/package-release.ps1 -OutputDir artifacts/release
+          }
+
+      - name: Upload package artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.meta.outputs.artifact_name }}
+          path: |
+            artifacts/release/*.exe
+            artifacts/release/*.exe.sha256
+            artifacts/release/*.zip
+            artifacts/release/*.zip.sha256
+          retention-days: 90
+          if-no-files-found: error

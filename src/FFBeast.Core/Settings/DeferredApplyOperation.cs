@@ -20,6 +20,11 @@ public enum DeferredScenario
     /// <summary>Light CalibrationSpeed deferred probe: 100->50 write was not applied
     /// immediately in Light (M1 stop); test whether Save+reboot applies it.</summary>
     CalibrationSpeed,
+    /// <summary>E2 bench scenario (PIN8 hardware check executed 2026-12-14):
+    /// exact PinMode[7] Disabled(0) -> Braking PWM(8) transition and restore,
+    /// PRO (1,26,1,1) only — preview refuses Light/other tuples. The product
+    /// session gate admits value 8 only at idx 7 (same per-input policy).</summary>
+    PinModeBrakingPwm,
 }
 
 /// <summary>Stages of the protected deferred-application operation. The
@@ -220,7 +225,8 @@ public sealed class DeferredApplyPlan
 }
 
 /// <summary>
-/// Protected E8.5.3 §6 deferred-application operation (ForceEnabled / PinMode[2]).
+/// Protected E8.5.3 §6 deferred-application operation (ForceEnabled / PinMode[2]),
+/// plus the E2 bench-only PIN8 Braking PWM exact transition (PinMode[7] 0&lt;-&gt;8).
 /// Built on the existing generalized writer (deferred entry point only), the
 /// generalized Save session (visible/intent form) and the shared channel gate;
 /// no direct HID send path. DeferredNotApplied is possible only here, only for
@@ -277,6 +283,8 @@ public sealed class DeferredApplyOperation
                 ["wheel-stationary", "hands-off", "reset-center-on-z0-alias-risk-acknowledged"],
             DeferredScenario.CalibrationSpeed =>
                 ["wheel-stationary", "hands-off", "no-calibration-launch"],
+            DeferredScenario.PinModeBrakingPwm =>
+                ["wheel-stationary", "hands-off", "pin8-no-external-load", "braking-pwm-effect-acknowledged"],
             _ => throw new ArgumentOutOfRangeException(nameof(scenario), scenario, "Unknown deferred scenario."),
         };
 
@@ -288,6 +296,7 @@ public sealed class DeferredApplyOperation
             DeferredScenario.PinModeResetCenter => ("E8.5.3-PINMODE-RC", FieldId.PinMode, 2, 0, 7),
             DeferredScenario.ResetCenterOnZ0 => ("E8.5.3-LIGHT-Z0", FieldId.ResetCenterOnZ0, 0, 0, 1),
             DeferredScenario.CalibrationSpeed => ("E8.5.3-LIGHT-CALSPEED", FieldId.CalibrationSpeed, 0, 100, 50),
+            DeferredScenario.PinModeBrakingPwm => ("PIN8-BRAKING-PWM", FieldId.PinMode, 7, 0, 8),
             _ => throw new ArgumentOutOfRangeException(nameof(scenario), scenario, "Unknown deferred scenario."),
         };
 
@@ -331,6 +340,19 @@ public sealed class DeferredApplyOperation
         {
             throw new InvalidOperationException(
                 $"Preview refused: {field}[{index}] is {focus?.ToString() ?? "unknown"}, scenario requires baseline {from}; no preview created.");
+        }
+
+        if (scenario == DeferredScenario.PinModeBrakingPwm)
+        {
+            // E2 bench preparation: the exact Braking PWM transition is only
+            // ever proven for the (1,26,1,1) PRO tuple. Refuse Light and any
+            // other tuple at preview — the bench path must never become a
+            // tuple/license bypass (trialMatches would otherwise skip Evaluate).
+            if (!baseline.IsRegistered || baseline.Firmware != new FirmwareVersion(1, 26, 1, 1))
+            {
+                throw new InvalidOperationException(
+                    "Preview refused: PinModeBrakingPwm requires the (1,26,1,1) PRO tuple; Light/other tuples are not proven for this transition.");
+            }
         }
 
         if (scenario is DeferredScenario.PinMode or DeferredScenario.PinModeResetCenter)
@@ -399,13 +421,7 @@ public sealed class DeferredApplyOperation
         }
 
         HidDeviceCandidate candidate = channel.Candidate;
-        bool strictCandidate = candidate.VendorId == HidTransportConstants.VendorId
-            && candidate.ProductId == HidTransportConstants.ProductId
-            && candidate.UsagePage == HidTransportConstants.VendorUsagePage
-            && candidate.Usage == HidTransportConstants.VendorUsage
-            && candidate.MaxInputReportLength == HidTransportConstants.ApiBufferLength
-            && candidate.MaxOutputReportLength == HidTransportConstants.ApiBufferLength
-            && candidate.MaxFeatureReportLength == HidTransportConstants.ApiBufferLength;
+        bool strictCandidate = StrictVendorCandidate.Is(candidate);
         if (!strictCandidate)
             throw new ArgumentException("Attached channel is not a strict FFBeast vendor candidate (VID/PID/usage/caps); refused.", nameof(channel));
 

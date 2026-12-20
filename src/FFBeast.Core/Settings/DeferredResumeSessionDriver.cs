@@ -67,8 +67,12 @@ public sealed class DeferredResumeSessionDriver
         }
         finally
         {
-            _current?.Dispose();
+            IFFBeastChannel? current = _current;
             _current = null;
+            if (!await DriverChannelRelease.ReleaseAsync(current))
+            {
+                _prompts.Show(DriverChannelRelease.UnconfirmedMessage);
+            }
             interlock?.Dispose();
         }
     }
@@ -220,19 +224,10 @@ public sealed class DeferredResumeSessionDriver
     {
         IFFBeastChannel? previous = _current;
         _current = null;
-        previous?.Dispose();
-        if (previous is not null)
+        if (previous is not null && !await DriverChannelRelease.ReleaseAsync(previous))
         {
-            // Wait (bounded, best effort) for the physical release so the reopen
-            // below does not race the device claim of a still-powered device.
-            try
-            {
-                await previous.PhysicalCloseCompletion.WaitAsync(TimeSpan.FromSeconds(5));
-            }
-            catch (Exception)
-            {
-                // Reopen will surface any remaining claim problem as a refusal.
-            }
+            _prompts.Show(DriverChannelRelease.UnconfirmedMessage);
+            return false;
         }
         IFFBeastChannel next;
         try
@@ -252,7 +247,10 @@ public sealed class DeferredResumeSessionDriver
         catch (Exception ex)
         {
             _prompts.Show($"Attach of the reconnected channel refused ({ex.GetType().Name}: {ex.Message}); stopping.");
-            next.Dispose();
+            if (!await DriverChannelRelease.ReleaseAsync(next))
+            {
+                _prompts.Show(DriverChannelRelease.UnconfirmedMessage);
+            }
             return false;
         }
 

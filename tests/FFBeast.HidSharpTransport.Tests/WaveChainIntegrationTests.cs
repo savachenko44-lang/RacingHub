@@ -129,7 +129,7 @@ public sealed class WaveChainIntegrationTests
         try
         {
             var state = new State();
-            var compat = new FirmwareCompatibility([V2611]);
+            var compat = new FirmwareCompatibility();
             var trial = new TrialAdmission("W3", V2611, true,
             [
                 new AuthorizedWriteTransition(FieldId.MotionRange, 0, 540, 720, false),

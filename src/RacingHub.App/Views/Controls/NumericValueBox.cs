@@ -191,6 +191,15 @@ public class NumericValueBox : TextBox
 
     private void UpdateSelectionHighlight()
     {
+        // E22.2 D22-13: LayoutUpdated fires for every layout pass on all ~40
+        // instances; when there is nothing selected and no highlight to clear,
+        // avoid per-pass property/template work.
+        if (!IsSelectionActive && !_selectionForeground
+            && (_selectionHighlight is null || _selectionHighlight.Visibility == Visibility.Collapsed))
+        {
+            return;
+        }
+
         bool fullSelection = IsSelectionActive && Text.Length > 0
             && SelectionStart == 0 && SelectionLength == Text.Length;
         ApplySelectionForeground(fullSelection);

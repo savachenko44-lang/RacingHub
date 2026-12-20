@@ -12,13 +12,20 @@ namespace FFBeast.Core.Tests;
 /// reconnect never restores or replays anything. Guards that remain (tuple,
 /// license, generation, common gate) keep their regression coverage here.
 /// </summary>
-[Collection("ProcessLockout")]
+[Collection("ProcessWideState")]
 public sealed class E86PostAuditTests
 {
     public E86PostAuditTests() => ProcessWriteLockout.ResetForTests();
 
     private static FFBeastSession NewSession(IFFBeastTransport transport)
         => new(transport);
+
+    // E5: PGain writes require confirmation; tests that drive PGain as a
+    // plain immediate write pass an explicit granting provider.
+    private sealed class GrantingConfirmation : ISettingsConfirmation
+    {
+        public ConfirmationDecision Confirm(ConfirmationRequest request) => ConfirmationDecision.Granted;
+    }
 
     private sealed class SwitchTransport(DeferredApplyOperationTests.DeferredFakeChannel initial)
         : IFFBeastTransport
@@ -56,9 +63,11 @@ public sealed class E86PostAuditTests
     }
 
     [Fact]
-    public void UnknownFirmwareTuple_DeferredStageRefusedNoPacket()
+    public void UnknownFirmwareTuple_DeferredStageSendsPacket()
     {
-        // Deferred semantics are proven only for the admitted tuple.
+        // E12.3 (D6/R7): deferred staging is allowed on any firmware version;
+        // the packet goes through the writer guards and staging is only claimed
+        // after the deferred read-back classification.
         var channel = new DeferredApplyOperationTests.DeferredFakeChannel
         {
             FirmwareTuple = new FirmwareVersion(3, 7, 7, 7),
@@ -68,10 +77,10 @@ public sealed class E86PostAuditTests
 
         var result = session.TryBeginDeferred(DeferredScenario.ForceEnabled, 0);
 
-        Assert.False(result.Ok);
-        Assert.Equal("tuple", result.Stage);
-        Assert.Empty(channel.SentReports);
-        Assert.False(session.HasPendingDeferred);
+        Assert.True(result.Ok, result.Detail);
+        Assert.Equal("deferred-written-awaiting-save", result.Stage);
+        Assert.Single(channel.SentReports);
+        Assert.True(session.HasPendingDeferred);
     }
 
     [Fact]
@@ -102,7 +111,7 @@ public sealed class E86PostAuditTests
         var channel = new DeferredApplyOperationTests.DeferredFakeChannel();
         using var session = NewSession(new SwitchTransport(channel));
         Assert.True(session.Connect());
-        var compat = new FirmwareCompatibility([new FirmwareVersion(1, 26, 1, 1)]);
+        var compat = new FirmwareCompatibility();
         var writer = new SettingsWriter(channel, compat);
         using (IDisposable? lease = writer.TryAcquireExclusiveScope())
         {
@@ -163,10 +172,10 @@ public sealed class E86PostAuditTests
     }
 
     [Fact]
-    public void UnsupportedTuple_SaveRefusedNoPacket_EvenWithNoChanges()
+    public void ArbitraryTuple_SaveSentOnce_EvenWithNoChanges()
     {
-        // Save availability requires a supported firmware tuple (core defense in
-        // depth behind the VM gate): refused before anything is sent.
+        // E12.3 (D6/R7): Save is allowed on any firmware version with a correct
+        // protocol; identity/verify-set checks in the save session still gate it.
         var channel = new DeferredApplyOperationTests.DeferredFakeChannel
         {
             FirmwareTuple = new FirmwareVersion(3, 7, 7, 7),
@@ -174,8 +183,8 @@ public sealed class E86PostAuditTests
         using var session = NewSession(new SwitchTransport(channel));
         Assert.True(session.Connect());
 
-        Assert.Equal(SaveOutcome.Denied, session.TrySavePending().Outcome);
-        Assert.Empty(channel.SentSaveReports);
+        Assert.Equal(SaveOutcome.SaveSent, session.TrySavePending().Outcome);
+        Assert.Equal(1, channel.SaveSendCount);
     }
 
     [Fact]
@@ -221,7 +230,7 @@ public sealed class E86PostAuditTests
 
         Guid current = session.CurrentGeneration;
         Assert.Equal(SettingsWriteOutcome.AppliedVerified,
-            session.TryWriteField(FieldId.PGain, 0, 30, expectedGeneration: current).Outcome);
+            session.TryWriteField(FieldId.PGain, 0, 30, new GrantingConfirmation(), current).Outcome);
         Assert.Single(channel.SentReports);
     }
 }

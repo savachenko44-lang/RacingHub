@@ -12,7 +12,7 @@ namespace RacingHub.App.Localization;
 /// </summary>
 public sealed class LocalizationService : INotifyPropertyChanged
 {
-    private readonly ResourceManager _resources =
+    private static readonly ResourceManager Resources =
         new("RacingHub.App.Localization.Strings", typeof(LocalizationService).Assembly);
 
     private CultureInfo _culture;
@@ -30,7 +30,12 @@ public sealed class LocalizationService : INotifyPropertyChanged
     public bool IsEnglish => _culture.TwoLetterISOLanguageName == "en";
 
     public string this[string key] =>
-        _resources.GetString(key, _culture) ?? key;
+        Resources.GetString(key, _culture) ?? key;
+
+    /// <summary>D-23: read a localized string before the runtime
+    /// LocalizationService exists (startup recovery/error dialogs).</summary>
+    public static string GetString(string key, string languageTag) =>
+        Resources.GetString(key, Normalize(languageTag)) ?? key;
 
     public void SetLanguage(string languageTag)
     {
@@ -47,6 +52,14 @@ public sealed class LocalizationService : INotifyPropertyChanged
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsEnglish)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(LanguageTag)));
     }
+
+    /// <summary>E15.3 first-run preselect (owner decision): a Russian
+    /// Windows UI culture maps to RU, every other culture maps to EN.
+    /// Pure function of the culture name so it stays unit-testable.</summary>
+    public static string SelectInitialLanguage(string? windowsCultureName) =>
+        windowsCultureName?.StartsWith("ru", StringComparison.OrdinalIgnoreCase) == true
+            ? "ru"
+            : "en";
 
     public static CultureInfo Normalize(string? languageTag) =>
         languageTag?.StartsWith("en", StringComparison.OrdinalIgnoreCase) == true

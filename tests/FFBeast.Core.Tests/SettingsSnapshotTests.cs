@@ -170,7 +170,7 @@ public sealed class SettingsSnapshotTests
         byte[] effectBuffer = ProbeBuffers.Effect();
         effectBuffer[1 + 2] = 3; // StaticDampeningStrength payload offset 2 (u16 LE low byte)
         effectBuffer[1 + 3] = 0;
-        var parsed = FeatureReportParser.ParseEffect(effectBuffer, dynamicDampeningConfirmed: false);
+        var parsed = FeatureReportParser.ParseEffect(effectBuffer);
         Assert.Equal(3, parsed.StaticDampeningStrength);
     }
 }

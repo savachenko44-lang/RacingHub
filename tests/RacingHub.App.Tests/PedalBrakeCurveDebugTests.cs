@@ -24,7 +24,7 @@ public sealed class PedalBrakeCurveRegressionTests
             var transport = new FakePedalsTransport();
             var session = new PedalSession(transport, () => null, _ => { });
             var loc = new LocalizationService("ru");
-            var vm = new MainViewModel(loc, "main", _ => { }, _ => { }, null, 15.0, _ => { }, pedalsSession: session);
+            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, null, 15.0, _ => { }, pedalsSession: session);
             Assert.True(session.Connect("COM3"));
             var link = transport.LastLink!;
             link.Inject(PedalTestDataUi.FullData(cB: 2, axB: 20000));

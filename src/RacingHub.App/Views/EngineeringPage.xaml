@@ -49,7 +49,7 @@
                     <controls:ToggleField IsDisconnected="{Binding IsDeviceConnected, Converter={StaticResource BoolInverseConverter}}" Margin="{Binding ToggleTopMargin}"
                                           LabelText="{Binding Loc[Page_Eng_EnableForces]}"
                                           LabelFontSize="{Binding BlockFontSize}"
-                                          Value="{Binding Engineering.EnableForcesOn, Mode=TwoWay}" IsEnabled="{Binding Engineering.EnableForcesEditable}"
+                                          Value="{Binding Engineering.EnableForcesOn, Mode=TwoWay}" IsUnknown="{Binding Engineering.EnableForcesOnUnknown}" IsEnabled="{Binding Engineering.EnableForcesEditable}"
                                           OnText="{Binding Loc[Common_On]}" OffText="{Binding Loc[Common_Off]}"
                                           TextSize="{Binding ToggleTextSize}"
                                           TrackWidth="{Binding ToggleTrackWidth}" TrackHeight="{Binding ToggleTrackHeight}" ThumbSize="{Binding ToggleThumbSize}" />
@@ -86,14 +86,14 @@
                         <controls:ToggleField IsDisconnected="{Binding IsDeviceConnected, Converter={StaticResource BoolInverseConverter}}" Margin="{Binding ToggleTopMargin}"
                                               LabelText="{Binding Loc[Page_Eng_InvertJoystick]}"
                                               LabelFontSize="{Binding BlockFontSize}"
-                                              Value="{Binding Engineering.InvertJoystickOn, Mode=TwoWay}" IsEnabled="{Binding Engineering.InvertJoystickEditable}"
+                                              Value="{Binding Engineering.InvertJoystickOn, Mode=TwoWay}" IsUnknown="{Binding Engineering.InvertJoystickOnUnknown}" IsEnabled="{Binding Engineering.InvertJoystickEditable}"
                                               OnText="{Binding Loc[Common_On]}" OffText="{Binding Loc[Common_Off]}"
                                               TextSize="{Binding ToggleTextSize}"
                                               TrackWidth="{Binding ToggleTrackWidth}" TrackHeight="{Binding ToggleTrackHeight}" ThumbSize="{Binding ToggleThumbSize}" />
                         <controls:ToggleField IsDisconnected="{Binding IsDeviceConnected, Converter={StaticResource BoolInverseConverter}}" Margin="{Binding ToggleTopMargin}"
                                               LabelText="{Binding Loc[Page_Eng_InvertForce]}"
                                               LabelFontSize="{Binding BlockFontSize}"
-                                              Value="{Binding Engineering.InvertForceOn, Mode=TwoWay}" IsEnabled="{Binding Engineering.InvertForceEditable}"
+                                              Value="{Binding Engineering.InvertForceOn, Mode=TwoWay}" IsUnknown="{Binding Engineering.InvertForceOnUnknown}" IsEnabled="{Binding Engineering.InvertForceEditable}"
                                               OnText="{Binding Loc[Common_On]}" OffText="{Binding Loc[Common_Off]}"
                                               TextSize="{Binding ToggleTextSize}"
                                               TrackWidth="{Binding ToggleTrackWidth}" TrackHeight="{Binding ToggleTrackHeight}" ThumbSize="{Binding ToggleThumbSize}" />
@@ -145,7 +145,7 @@
                     <controls:ToggleField IsDisconnected="{Binding IsDeviceConnected, Converter={StaticResource BoolInverseConverter}}" Margin="{Binding ToggleTopMargin}"
                                           LabelText="{Binding Loc[Page_Eng_DebugForces]}"
                                           LabelFontSize="{Binding BlockFontSize}"
-                                          Value="{Binding Engineering.DebugForcesOn, Mode=TwoWay}" IsEnabled="{Binding Engineering.DebugForcesEditable}"
+                                          Value="{Binding Engineering.DebugForcesOn, Mode=TwoWay}" IsUnknown="{Binding Engineering.DebugForcesOnUnknown}" IsEnabled="{Binding Engineering.DebugForcesEditable}"
                                           OnText="{Binding Loc[Common_On]}" OffText="{Binding Loc[Common_Off]}"
                                           TextSize="{Binding ToggleTextSize}"
                                           TrackWidth="{Binding ToggleTrackWidth}" TrackHeight="{Binding ToggleTrackHeight}" ThumbSize="{Binding ToggleThumbSize}" />

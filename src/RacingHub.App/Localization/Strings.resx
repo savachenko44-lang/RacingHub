@@ -12,36 +12,69 @@
   <data name="Nav_Periphery" xml:space="preserve"><value>Периферия</value></data>
   <data name="Nav_Presets" xml:space="preserve"><value>Пресеты</value></data>
   <data name="Nav_Pedals" xml:space="preserve"><value>Педали</value></data>
+  <data name="Nav_Settings" xml:space="preserve"><value>Настройки</value></data>
   <data name="Nav_Diagnostics" xml:space="preserve"><value>Диагностика</value></data>
   <data name="Nav_About" xml:space="preserve"><value>О программе</value></data>
-  <data name="Header_Pedals" xml:space="preserve"><value>Педали</value></data>
-  <data name="Shell_Placeholder" xml:space="preserve"><value>Каркас интерфейса (E8.1)</value></data>
+  <data name="Settings_Language" xml:space="preserve"><value>Язык</value></data>
+  <data name="Settings_Behavior" xml:space="preserve"><value>Поведение приложения</value></data>
+  <data name="Settings_StartWithWindows" xml:space="preserve"><value>Запускать с Windows</value></data>
+  <data name="Settings_StartInTray" xml:space="preserve"><value>Запускать в трее</value></data>
+  <data name="Settings_MinimizeToTray" xml:space="preserve"><value>Сворачивать в трей</value></data>
+  <data name="Settings_CloseToTray" xml:space="preserve"><value>Закрывать в трей</value></data>
+  <data name="Settings_WheelCenter" xml:space="preserve"><value>Центровка руля</value></data>
+  <data name="Settings_WheelCenter_Keyboard" xml:space="preserve"><value>Комбинация клавиш</value></data>
+  <data name="Settings_WheelCenter_Controller" xml:space="preserve"><value>Кнопка контроллера</value></data>
+  <data name="Settings_WheelCenter_Assign" xml:space="preserve"><value>Назначить</value></data>
+  <data name="Settings_WheelCenter_Clear" xml:space="preserve"><value>Удалить назначение</value></data>
+  <data name="Settings_WheelCenter_NotAssigned" xml:space="preserve"><value>Не назначена</value></data>
+  <data name="Settings_WheelCenter_PressKeyboard" xml:space="preserve"><value>Нажмите комбинацию клавиш…</value></data>
+  <data name="Settings_WheelCenter_PressController" xml:space="preserve"><value>Нажмите кнопку контроллера…</value></data>
+  <data name="Settings_WheelCenter_ButtonWord" xml:space="preserve"><value>Кнопка</value></data>
+  <data name="Settings_WheelCenter_ControllerHoldHint" xml:space="preserve"><value>Для центровки удерживайте назначенную кнопку контроллера в течение 2 секунд.</value></data>
+  <data name="Tray_Open" xml:space="preserve"><value>Открыть</value></data>
+  <data name="Tray_Center" xml:space="preserve"><value>Центрировать руль</value></data>
+  <data name="Tray_Exit" xml:space="preserve"><value>Выход</value></data>
+  <data name="Welcome_Title" xml:space="preserve"><value>Добро пожаловать</value></data>
+  <data name="Welcome_Text" xml:space="preserve"><value>Выберите язык и параметры поведения приложения. Их можно изменить позже в настройках.</value></data>
+  <data name="Welcome_Start" xml:space="preserve"><value>Начать работу</value></data>
   <data name="Footer_DeviceDisconnected" xml:space="preserve"><value>Устройство не подключено</value></data>
   <data name="Footer_SaveButton" xml:space="preserve"><value>Сохранить + перезапуск</value></data>
+  <data name="Footer_SettingsSaveFailed" xml:space="preserve"><value>Не удалось сохранить настройки. Повтор попытается при следующем сохранении.</value></data>
+  <data name="Footer_SettingsBlocked" xml:space="preserve"><value>Настройки заблокированы: файл недоступен или несовместим.</value></data>
+  <data name="Footer_WaitOperation" xml:space="preserve"><value>Дождитесь завершения текущей операции</value></data>
+  <data name="Footer_PresetConflictReloaded" xml:space="preserve"><value>Файл пресетов изменён вне приложения; библиотека перезагружена. Повторите сохранение.</value></data>
   <data name="Footer_Saving" xml:space="preserve"><value>Сохранение…</value></data>
   <data name="Footer_Saved" xml:space="preserve"><value>Сохранено</value></data>
   <data name="Footer_SaveFailed" xml:space="preserve"><value>Не удалось применить значение</value></data>
+  <data name="Footer_WriteLockout" xml:space="preserve"><value>Запись прервана ошибкой. Ожидается переподключение…</value></data>
+  <data name="Footer_WriteLockoutLocked" xml:space="preserve"><value>Запись заблокирована после ошибки. Перезапустите приложение.</value></data>
+  <data name="Footer_WriteLockoutRecovered" xml:space="preserve"><value>Соединение восстановлено. Показаны фактические настройки контроллера.</value></data>
   <data name="Footer_CalSpeedNotApplied" xml:space="preserve"><value>Контроллер не применил значение</value></data>
   <data name="Footer_DeferredPending" xml:space="preserve"><value>Применится после сохранения и перезапуска</value></data>
   <data name="Footer_UnsavedChanges" xml:space="preserve"><value>Есть несохранённые изменения</value></data>
   <data name="Page_Periph_Z0Reset" xml:space="preserve"><value>Сброс центра (Z0)</value></data>
   <data name="Page_Periph_Z0Note" xml:space="preserve"><value>Требуется перезагрузка после сохранения</value></data>
-  <data name="Confirm_D06Title" xml:space="preserve"><value>Подтверждение изменения</value></data>
-  <data name="Confirm_EngTitle" xml:space="preserve"><value>Изменение инженерных настроек</value></data>
-  <data name="Confirm_EngMessage" xml:space="preserve"><value>Неправильные настройки энкодера, количества пар полюсов или тормозного резистора могут привести к неконтролируемому движению руля или повреждению оборудования.</value></data>
-  <data name="Confirm_EngMessage2" xml:space="preserve"><value>Повторное предупреждение в рамках текущего подключения не отображается</value></data>
+  <data name="Confirm_EngTitle" xml:space="preserve"><value>Внимание! Изменение инженерных настроек</value></data>
+  <data name="Confirm_EngMessage" xml:space="preserve"><value>Неправильные значения инженерных параметров могут привести к нестабильной работе двигателя, колебаниям, резким рывкам руля и повреждению оборудования.</value></data>
+  <data name="Confirm_EngMessage2" xml:space="preserve"><value>Продолжайте только в том случае, если понимаете назначение изменяемых параметров.</value></data>
+  <data name="BrakingPwmWarningTitle" xml:space="preserve"><value>Внимание! Изменение режима GPIO8</value></data>
+  <data name="BrakingPwmWarningMessage" xml:space="preserve"><value>Режим Braking PWM переводит GPIO8 в режим управляющего выхода. Подключение несовместимого оборудования может привести к повреждению контроллера.&#xA;&#xA;Перед продолжением убедитесь, что GPIO8 свободен или подключён к совместимой схеме управления торможением.</value></data>
   <data name="Common_Continue" xml:space="preserve"><value>Продолжить</value></data>
-  <data name="Confirm_D06Message" xml:space="preserve"><value>Изменить {0}: {1} → {2}?</value></data>
   <data name="Diag_MsgWriteApplied" xml:space="preserve"><value>{0}: {1} → {2} применено</value></data>
   <data name="Diag_MsgWriteNotApplied" xml:space="preserve"><value>{0}: запрошено {2}, контроллер не применил (факт. {1})</value></data>
   <data name="Diag_MsgWriteRejected" xml:space="preserve"><value>{0}: запрошено {2} (было {1}), отклонено: {3}</value></data>
   <data name="Diag_MsgSaveSent" xml:space="preserve"><value>Сохранение отправлено в базу</value></data>
   <data name="Diag_MsgSaveFailed" xml:space="preserve"><value>Сохранение не выполнено ({0}): {1}</value></data>
+  <data name="Diag_MsgSettingsSaveFailed" xml:space="preserve"><value>Не удалось сохранить настройки: {0}</value></data>
+  <data name="Diag_MsgSettingsWarning" xml:space="preserve"><value>Настройки: {0}</value></data>
   <data name="Diag_MsgDeferredPending" xml:space="preserve"><value>{0}: {1} → {2} отложено до сохранения</value></data>
   <data name="Diag_MsgDeferredCancelled" xml:space="preserve"><value>{0}: {1} → {2} отменено до сохранения</value></data>
   <data name="Diag_MsgCenterSent" xml:space="preserve"><value>Команда сброса центра отправлена</value></data>
   <data name="Diag_MsgRebootSent" xml:space="preserve"><value>Команда перезагрузки отправлена</value></data>
   <data name="Diag_MsgCommandFailed" xml:space="preserve"><value>{0}: не выполнено ({1})</value></data>
+  <data name="Diag_MsgWriteLockout" xml:space="preserve"><value>Запись заблокирована после ошибки ({0})</value></data>
+  <data name="Diag_MsgRecoverySucceeded" xml:space="preserve"><value>Блокировка записи снята после переподключения</value></data>
+  <data name="Diag_MsgRecoveryFailed" xml:space="preserve"><value>Блокировку записи снять не удалось ({0})</value></data>
   <data name="Dialog_RebootMessage" xml:space="preserve"><value>Перезагрузить базу? Несохранённые значения RAM будут потеряны.</value></data>
   <data name="Dialog_RebootUnsavedMessage" xml:space="preserve"><value>Есть несохранённые изменения. Перезагрузка без сохранения потеряет их. Продолжить?</value></data>
   <data name="Caption_Minimize" xml:space="preserve"><value>Свернуть</value></data>
@@ -136,7 +169,6 @@
   <data name="Page_Diag_Device" xml:space="preserve"><value>Устройство</value></data>
   <data name="Page_Diag_License" xml:space="preserve"><value>Лицензия</value></data>
   <data name="Page_Diag_Firmware" xml:space="preserve"><value>Прошивка</value></data>
-  <data name="Page_Diag_Compat" xml:space="preserve"><value>Совместимость</value></data>
   <data name="Page_Diag_UsbConnection" xml:space="preserve"><value>USB-соединение</value></data>
   <data name="Page_Diag_TelemetryRate" xml:space="preserve"><value>Частота телеметрии</value></data>
   <data name="Page_Diag_Packets" xml:space="preserve"><value>Получено пакетов</value></data>
@@ -144,8 +176,6 @@
   <data name="Page_Diag_Disconnects" xml:space="preserve"><value>Разрывы соединения</value></data>
   <data name="Page_Diag_Connected" xml:space="preserve"><value>Подключено</value></data>
   <data name="Page_Diag_Disconnected" xml:space="preserve"><value>Не подключено</value></data>
-  <data name="Page_Diag_CompatConfirmed" xml:space="preserve"><value>Подтверждена</value></data>
-  <data name="Page_Diag_CompatUnknown" xml:space="preserve"><value>Не подтверждена</value></data>
   <data name="Page_Diag_Hz" xml:space="preserve"><value>Гц</value></data>
   <data name="Page_Diag_FilterAll" xml:space="preserve"><value>Все</value></data>
   <data name="Page_Diag_Clear" xml:space="preserve"><value>Очистить журнал</value></data>
@@ -160,6 +190,9 @@
   <data name="Diag_MsgExpectedDisconnect" xml:space="preserve"><value>Штатное отключение после команды {0}</value></data>
   <data name="Diag_MsgExpectedReconnectTimeout" xml:space="preserve"><value>Контроллер не вернулся после перезапуска ({0})</value></data>
   <data name="Diag_MsgParseErrors" xml:space="preserve"><value>Ошибки разбора телеметрии</value></data>
+  <data name="Diag_MsgPedalCommandFailed" xml:space="preserve"><value>Педали: {0} ({1})</value></data>
+  <data name="Diag_MsgPedalPresetError" xml:space="preserve"><value>Пресеты педалей: {0}</value></data>
+  <data name="Diag_MsgPedalCalibration" xml:space="preserve"><value>Педали: калибровка: {0}</value></data>
   <data name="About_GitHub" xml:space="preserve"><value>GitHub</value></data>
   <data name="About_Support" xml:space="preserve"><value>Поддержать разработку</value></data>
   <data name="About_SupportText" xml:space="preserve"><value>Racing Hub — бесплатное приложение с открытым исходным кодом.
@@ -179,6 +212,10 @@
   <data name="About_UpdateUpToDate" xml:space="preserve"><value>Установлена актуальная версия</value></data>
   <data name="About_UpdateAvailable" xml:space="preserve"><value>Доступна новая версия</value></data>
   <data name="About_UpdateFailed" xml:space="preserve"><value>Не удалось проверить обновления</value></data>
+  <data name="Diag_MsgUpdateCheckUpToDate" xml:space="preserve"><value>Проверка обновлений: актуальная версия ({0})</value></data>
+  <data name="Diag_MsgUpdateCheckAvailable" xml:space="preserve"><value>Проверка обновлений: доступна версия {0}</value></data>
+  <data name="Diag_MsgUpdateCheckFailed" xml:space="preserve"><value>Проверка обновлений не удалась: {0}</value></data>
+  <data name="Diag_MsgUpdateCheckNotConfigured" xml:space="preserve"><value>Проверка обновлений: источник не настроен</value></data>
   <data name="About_FreeText" xml:space="preserve"><value>Бесплатное приложение с открытым исходным кодом</value></data>
   <data name="About_MitLink" xml:space="preserve"><value>Лицензия MIT</value></data>
   <data name="About_ThirdPartyLink" xml:space="preserve"><value>Сторонние библиотеки</value></data>
@@ -224,6 +261,9 @@ Racing Hub — независимый проект и не является оф
 <data name="Page_Presets_CaptureFailed" xml:space="preserve"><value>Не удалось создать пресет из текущих настроек.</value></data>
 <data name="Page_Presets_CaptureFailedField" xml:space="preserve"><value>Не удалось захватить параметр «{0}»: значение недоступно или недопустимо.</value></data>
 <data name="Page_Presets_Error_SaveFailed" xml:space="preserve"><value>Не удалось сохранить библиотеку пресетов.</value></data>
+  <data name="Page_Presets_ExternalChangeReloaded" xml:space="preserve"><value>Файл пресетов изменён вне приложения. Библиотека перезагружена с диска; текущее сохранение отменено.</value></data>
+<data name="Page_Presets_Error_ConsentsSaveFailed" xml:space="preserve"><value>Не удалось сохранить список игр: сохранение пресета отменено.</value></data>
+<data name="Page_Presets_Partial_ConsentsRevoked" xml:space="preserve"><value>Пресет не сохранён, но разрешения Power Limit связанных игр сняты.</value></data>
 <data name="Page_Presets_Error_FlushFailed" xml:space="preserve"><value>Не удалось применить ожидающие изменения перед захватом пресета.</value></data>
 <data name="Page_Presets_Error_FileTooLarge" xml:space="preserve"><value>Файл слишком большой (более 1 MiB).</value></data>
 <data name="Page_Presets_Error_FileInvalid" xml:space="preserve"><value>Недопустимый файл пресета.</value></data>
@@ -245,6 +285,7 @@ Racing Hub — независимый проект и не является оф
 <data name="Dialog_PresetDuplicate_Confirm" xml:space="preserve"><value>Создать копию</value></data>
 <data name="Dialog_PresetDelete_Title" xml:space="preserve"><value>Удаление пресета</value></data>
 <data name="Dialog_PresetDelete_Message" xml:space="preserve"><value>Удалить сохранённый пресет «{0}»? Текущие настройки рулевой базы не изменятся. Удаление невозможно отменить.</value></data>
+<data name="Dialog_PresetDeleteBound_Message" xml:space="preserve"><value>Пресет «{0}» привязан к играм: {1}. Удалить пресет и снять эти привязки? Текущие настройки рулевой базы не изменятся. Удаление невозможно отменить.</value></data>
 <data name="Dialog_PresetDelete_Confirm" xml:space="preserve"><value>Удалить</value></data>
 <data name="Dialog_PresetImport_Title" xml:space="preserve"><value>Импорт пресета</value></data>
 <data name="Dialog_PresetImport_Hint" xml:space="preserve"><value>Пресет с таким именем уже есть в библиотеке. Укажите другое имя для импортируемого пресета.</value></data>
@@ -254,11 +295,15 @@ Racing Hub — независимый проект и не является оф
 <data name="Diag_MsgPresetRenamed" xml:space="preserve"><value>Пресет «{0}» переименован в «{1}»</value></data>
 <data name="Diag_MsgPresetDuplicated" xml:space="preserve"><value>Создана копия пресета «{0}»</value></data>
 <data name="Diag_MsgPresetDeleted" xml:space="preserve"><value>Пресет «{0}» удалён</value></data>
+  <data name="Diag_MsgPresetDeletePartial" xml:space="preserve"><value>Пресет «{0}» удалён, но снятие привязок не удалось. Привязки остались и будут отображаться как «Пресет не найден». Автоматического восстановления, повторной записи или очистки нет.</value></data>
 <data name="Diag_MsgPresetImported" xml:space="preserve"><value>Импортирован пресет «{0}»</value></data>
 <data name="Diag_MsgPresetExported" xml:space="preserve"><value>Пресет «{0}» экспортирован</value></data>
 <data name="Diag_MsgPresetCaptureFailed" xml:space="preserve"><value>Не удалось захватить пресет: параметр {0}</value></data>
 <data name="Diag_MsgPresetCaptureFailedGeneric" xml:space="preserve"><value>Не удалось захватить параметры пресета</value></data>
 <data name="Diag_MsgPresetSaveFailed" xml:space="preserve"><value>Не удалось сохранить библиотеку пресетов</value></data>
+<data name="Diag_MsgPresetConsentsSaveFailed" xml:space="preserve"><value>Не удалось сохранить список игр; сохранение пресета отменено</value></data>
+<data name="Diag_MsgPresetSavePartialConsentsRevoked" xml:space="preserve"><value>Пресет не сохранён; разрешения Power Limit связанных игр сняты, автоматического восстановления нет</value></data>
+  <data name="Diag_MsgPresetExternalChangeReloaded" xml:space="preserve"><value>Библиотека пресетов изменена вне приложения; перезагружена с диска, сохранение отменено</value></data>
 <data name="Diag_MsgPresetStoreLoadFailed" xml:space="preserve"><value>Не удалось загрузить библиотеку пресетов</value></data>
 <data name="Diag_MsgPresetImportFailed" xml:space="preserve"><value>Не удалось импортировать пресет</value></data>
 <data name="Diag_MsgPresetImportTooLarge" xml:space="preserve"><value>Файл пресета слишком большой</value></data>
@@ -272,6 +317,16 @@ Racing Hub — независимый проект и не является оф
 <data name="Dialog_PresetApply_MotionClamped" xml:space="preserve"><value>Угол поворота будет ограничен максимумом текущей лицензии: {0}°.</value></data>
 <data name="Dialog_PresetApply_Skipped" xml:space="preserve"><value>Недоступные на текущей лицензии параметры будут пропущены: {0}.</value></data>
 <data name="Dialog_PresetApply_Confirm" xml:space="preserve"><value>Применить</value></data>
+  <data name="Dialog_PresetPowerLimit_Title" xml:space="preserve"><value>Ограничение мощности</value></data>
+  <data name="Dialog_PresetPowerLimit_Question" xml:space="preserve"><value>Изменить ограничение мощности при применении пресета?</value></data>
+  <data name="Dialog_PresetPowerLimit_Current" xml:space="preserve"><value>Текущее значение: {0}%</value></data>
+  <data name="Dialog_PresetPowerLimit_Preset" xml:space="preserve"><value>Значение пресета: {0}%</value></data>
+  <data name="Dialog_PresetPowerLimit_KeepCurrent" xml:space="preserve"><value>Оставить текущий</value></data>
+  <data name="Dialog_PresetPowerLimit_Change" xml:space="preserve"><value>Изменить</value></data>
+  <data name="Diag_MsgPresetPowerLimitKept" xml:space="preserve"><value>Пресет: Power Limit оставлен текущим ({0}%)</value></data>
+  <data name="Diag_MsgPresetAppliedWithoutPowerLimit" xml:space="preserve"><value>Пресет «{0}» применён без изменения Power Limit</value></data>
+  <data name="Page_Presets_PowerLimitKeptOnly" xml:space="preserve"><value>Power Limit оставлен без изменений</value></data>
+  <data name="Diag_MsgPresetPowerLimitKeptOnly" xml:space="preserve"><value>Пресет «{0}»: Power Limit оставлен без изменений</value></data>
 <data name="Diag_MsgPresetApplied" xml:space="preserve"><value>Пресет «{0}» применён</value></data>
 <data name="Diag_MsgPresetPartial" xml:space="preserve"><value>Пресет «{0}» применён частично: {1} из {2}</value></data>
 <data name="Diag_MsgPresetApplyFailed" xml:space="preserve"><value>Не удалось применить пресет «{0}»: {1}</value></data>
@@ -280,6 +335,39 @@ Racing Hub — независимый проект и не является оф
 <data name="Diag_MsgPresetFieldSkipped" xml:space="preserve"><value>Пресет: параметр {0} пропущен ({1})</value></data>
 <data name="Diag_MsgPresetMotionClamped" xml:space="preserve"><value>Пресет: угол MotionRange ограничен: {0} -&gt; {1}</value></data>
 <data name="Diag_MsgPresetFlushFailed" xml:space="preserve"><value>Не удалось применить ожидающие изменения перед пресетом</value></data>
+  <data name="Diag_MsgAutoApplyStarted" xml:space="preserve"><value>Автоматическое применение пресета при запуске игры: {0}</value></data>
+  <data name="Diag_MsgAutoApplyFailed" xml:space="preserve"><value>Ошибка автоматического применения пресета: {0}</value></data>
+  <data name="Diag_MsgAutoApplySkippedDisabled" xml:space="preserve"><value>Автоматическое применение пресета пропущено (выключено): {0}</value></data>
+  <data name="Diag_MsgAutoApplySkippedAmbiguous" xml:space="preserve"><value>Автоматическое применение пресета пропущено (неоднозначный одновременный запуск игр): {0}</value></data>
+  <data name="Diag_MsgAutoApplySkippedGameEnded" xml:space="preserve"><value>Автоматическое применение пресета пропущено (игра уже завершена): {0}</value></data>
+  <data name="Diag_MsgAutoApplySkippedStaleBinding" xml:space="preserve"><value>Автоматическое применение пресета пропущено (привязка изменилась): {0}</value></data>
+  <data name="Diag_MsgAutoApplySkippedAnotherRunning" xml:space="preserve"><value>Автоматическое применение пресета пропущено (уже запущена другая игра): {0}</value></data>
+  <data name="Diag_MsgAutoApplySkippedPresetMissing" xml:space="preserve"><value>Автоматическое применение пресета пропущено (пресет отсутствует): {0}</value></data>
+  <data name="Diag_MsgAutoApplySkippedStoreLoadFailed" xml:space="preserve"><value>Автоматическое применение пресета пропущено (хранилище пресетов недоступно): {0}</value></data>
+  <data name="Diag_MsgAutoApplySkippedDisconnected" xml:space="preserve"><value>Автоматическое применение пресета пропущено (база отключена): {0}</value></data>
+  <data name="Diag_MsgAutoApplySkippedLockout" xml:space="preserve"><value>Автоматическое применение пресета пропущено (блокировка записи): {0}</value></data>
+  <data name="Diag_MsgAutoApplySkippedBusy" xml:space="preserve"><value>Автоматическое применение пресета пропущено (другая операция оборудования): {0}</value></data>
+  <data name="Diag_MsgAutoApplySkippedPendingEdits" xml:space="preserve"><value>Автоматическое применение пресета пропущено (есть неприменённые правки пользователя): {0}</value></data>
+  <data name="Diag_MsgAutoApplySkippedDialog" xml:space="preserve"><value>Автоматическое применение пресета пропущено (открыт диалог): {0}</value></data>
+  <data name="Diag_MsgAutoApplySkippedGameEditing" xml:space="preserve"><value>Автоматическое применение пресета пропущено (редактируется игра): {0}</value></data>
+  <data name="Diag_MsgAutoApplySkippedDeferred" xml:space="preserve"><value>Автоматическое применение пресета пропущено (есть отложенные изменения): {0}</value></data>
+  <data name="Consent_Dialog_Title" xml:space="preserve"><value>Привязка пресета</value></data>
+  <data name="Consent_Dialog_Title_Rebind" xml:space="preserve"><value>Привязка пресета</value></data>
+  <data name="Consent_CheckboxText" xml:space="preserve"><value>Разрешить автоматическое изменение Power Limit</value></data>
+  <data name="Consent_HintText" xml:space="preserve"><value>При включённом разрешении Power Limit применяется вместе с пресетом при запуске игры, иначе остаётся без изменений. При изменении Power Limit в пресете или смене привязки разрешение сбрасывается.</value></data>
+  <data name="Consent_Apply" xml:space="preserve"><value>Привязать</value></data>
+  <data name="Consent_Menu_Title" xml:space="preserve"><value>Разрешение Power Limit</value></data>
+  <data name="Consent_Dialog_Title_Manage" xml:space="preserve"><value>Разрешение Power Limit</value></data>
+  <data name="Consent_Save" xml:space="preserve"><value>Сохранить</value></data>
+  <data name="Consent_GameLabel" xml:space="preserve"><value>Игра: {0}</value></data>
+  <data name="Consent_PresetLabel" xml:space="preserve"><value>Пресет: {0}</value></data>
+  <data name="Consent_PresetReplacedLabel" xml:space="preserve"><value>Пресет: {0} → {1}</value></data>
+  <data name="Diag_MsgPowerLimitConsentRevoked" xml:space="preserve"><value>Разрешение Power Limit снято: {0}</value></data>
+  <data name="Diag_MsgAutoApplyNotificationFailed" xml:space="preserve"><value>Не удалось показать системное уведомление: {0}</value></data>
+  <data name="Notification_AutoApply_Applied" xml:space="preserve"><value>Пресет автоматически применён</value></data>
+  <data name="Notification_AutoApply_Game" xml:space="preserve"><value>Игра: {0}</value></data>
+  <data name="Notification_AutoApply_Preset" xml:space="preserve"><value>Пресет: {0}</value></data>
+  <data name="Notification_AutoApply_PowerLimitUnchanged" xml:space="preserve"><value>Power Limit не изменён.</value></data>
 <data name="Footer_PresetApplyFailed" xml:space="preserve"><value>Ошибка применения пресета</value></data>
 <data name="Page_Presets_Active" xml:space="preserve"><value>Активный</value></data>
 <data name="Page_Pedals_Brake" xml:space="preserve"><value>ТОРМОЗ</value></data>
@@ -296,14 +384,6 @@ Racing Hub — независимый проект и не является оф
 <data name="Page_Pedals_CurveThreshold" xml:space="preserve"><value>Threshold</value></data>
 <data name="Page_Pedals_CurvePartial" xml:space="preserve"><value>Partial</value></data>
 <data name="Page_Pedals_CurveSmooth" xml:space="preserve"><value>Smooth</value></data>
-<data name="Page_Pedals_CurveLinearFull" xml:space="preserve"><value>Линейная</value></data>
-<data name="Page_Pedals_CurveTrailFull" xml:space="preserve"><value>Trail Braking</value></data>
-<data name="Page_Pedals_CurveProgressiveFull" xml:space="preserve"><value>Progressive</value></data>
-<data name="Page_Pedals_CurveThresholdFull" xml:space="preserve"><value>Threshold</value></data>
-<data name="Page_Pedals_CurveSmoothFull" xml:space="preserve"><value>Smooth Throttle</value></data>
-<data name="Page_Pedals_CurvePartialFull" xml:space="preserve"><value>Partial Throttle</value></data>
-<data name="Page_Pedals_CurveProgressiveGasFull" xml:space="preserve"><value>Progressive Gas</value></data>
-<data name="Page_Pedals_CurveCustomFull" xml:space="preserve"><value>Пользовательская (9 точек)</value></data>
 <data name="Page_Pedals_NewPreset" xml:space="preserve"><value>Новый пресет</value></data>
 <data name="Page_Pedals_SavePreset" xml:space="preserve"><value>Сохранить</value></data>
 <data name="Page_Pedals_DeletePreset" xml:space="preserve"><value>Удалить пресет</value></data>
@@ -333,7 +413,7 @@ Racing Hub — независимый проект и не является оф
 <data name="Pedals_NoResponse" xml:space="preserve"><value>Нет ответа от устройства</value></data>
 <data name="Pedals_NoTelemetry" xml:space="preserve"><value>Нет телеметрии</value></data>
 <data name="Pedals_GetBudget" xml:space="preserve"><value>Бюджет GET исчерпан: слишком много попыток подтверждения</value></data>
-<data name="Pedals_DataFormatFmt" xml:space="preserve"><value>Некорректный ответ на GET: {0}</value></data>
+<data name="Pedals_FirmwareError" xml:space="preserve"><value>Ошибка работы с педалями</value></data>
 <data name="Pedals_FlashUnknown" xml:space="preserve"><value>Исход последней записи Flash не определён: доступно только чтение и LOAD</value></data>
 <data name="Pedals_CalBusyBlocked" xml:space="preserve"><value>Калибровка выполняется: изменение настроек заблокировано</value></data>
 <data name="Pedals_WaitApply" xml:space="preserve"><value>Дождитесь применения настроек</value></data>
@@ -343,7 +423,7 @@ Racing Hub — независимый проект и не является оф
 <data name="Pedals_PresetConflict" xml:space="preserve"><value>Файл пресетов изменён другим процессом. Изменения перечитаны; повторите сохранение.</value></data>
 <data name="Pedals_PresetBusy" xml:space="preserve"><value>Файл пресетов занят другим экземпляром приложения. Сохранение отменено.</value></data>
 <data name="Pedals_PresetSelectFirst" xml:space="preserve"><value>Сначала выберите пресет из списка.</value></data>
-<data name="Pedals_PresetStoreFailedFmt" xml:space="preserve"><value>Файл пресетов повреждён, недоступен или имеет несовместимый формат (ожидается axmax=65535): {0} — {1}. Сохранение отменено, файл не перезаписан.</value></data>
+<data name="Pedals_PresetStoreFailed" xml:space="preserve"><value>Файл пресета повреждён, недоступен или имеет несовместимый формат. Сохранение отменено; файл не перезаписан.</value></data>
 <data name="Dialog_Pedals_ResetAllTitle" xml:space="preserve"><value>Сбросить все настройки</value></data>
 <data name="Dialog_Pedals_ResetAllMessage" xml:space="preserve"><value>Для обеих педалей будут сброшены диапазон хода, мёртвая зона и режим кривой.
 
@@ -391,14 +471,12 @@ Racing Hub — независимый проект и не является оф
 <data name="Cal_Preparing" xml:space="preserve"><value>Подготовка к измерению…</value></data>
 <data name="Cal_PhaseWaitIdle" xml:space="preserve"><value>Измеряется опорное положение. Не касайтесь педали.</value></data>
 <data name="Cal_PhaseWaitPress" xml:space="preserve"><value>Нажмите педаль до упора.</value></data>
-<data name="Cal_PhaseHold" xml:space="preserve"><value>Удерживайте педаль.</value></data>
 <data name="Cal_PhaseWaitRelease" xml:space="preserve"><value>Отпустите педаль.</value></data>
 <data name="Cal_PhaseWaitReleaseRetry" xml:space="preserve"><value>Отпустите педаль для повторной попытки.</value></data>
 <data name="Cal_PhaseDefault" xml:space="preserve"><value>Продолжайте измерение.</value></data>
 <data name="Cal_AcceptedTitle" xml:space="preserve"><value>Нажатие принято</value></data>
 <data name="Cal_AcceptedText" xml:space="preserve"><value>Полностью отпустите педаль
 перед следующим нажатием.</value></data>
-<data name="Cal_RejectedTitle" xml:space="preserve"><value>Нажатие не принято</value></data>
 <data name="Cal_RejectedText" xml:space="preserve"><value>Полностью отпустите педаль
 и повторите нажатие.</value></data>
 <data name="Cal_RejectedUnstable" xml:space="preserve"><value>Нажатие отклонено: усилие нестабильно. Удерживайте педаль неподвижно.</value></data>
@@ -419,4 +497,73 @@ Racing Hub — независимый проект и не является оф
 <data name="Cal_SaveNotConfirmed" xml:space="preserve"><value>Сохранение не подтверждено</value></data>
 <data name="Cal_SaveRefused" xml:space="preserve"><value>Сохранение отклонено</value></data>
 <data name="Cal_SaveRefusedText" xml:space="preserve"><value>Сохранение отклонено: прежняя конфигурация Flash не изменилась</value></data>
+<data name="Settings_Games" xml:space="preserve"><value>Игры</value></data>
+<data name="Settings_Games_Add" xml:space="preserve"><value>+ Добавить игру</value></data>
+<data name="Settings_Games_Edit" xml:space="preserve"><value>Изменить</value></data>
+<data name="Settings_Games_Delete" xml:space="preserve"><value>Удалить</value></data>
+<data name="Settings_Games_Empty" xml:space="preserve"><value>Игр пока нет. Добавьте игру и выберите её EXE-файл.</value></data>
+<data name="Settings_Games_MissingExe" xml:space="preserve"><value>Файл не найден</value></data>
+<data name="Settings_Games_BoundPreset" xml:space="preserve"><value>Пресет: {0}</value></data>
+<data name="Settings_Games_Unbound" xml:space="preserve"><value>Без пресета</value></data>
+<data name="Settings_Games_PresetNotFound" xml:space="preserve"><value>Пресет не найден</value></data>
+<data name="Settings_Games_EditAutomation" xml:space="preserve"><value>Изменить игру «{0}»</value></data>
+<data name="Settings_Games_DeleteAutomation" xml:space="preserve"><value>Удалить игру «{0}»</value></data>
+<data name="Settings_Games_SaveFailed" xml:space="preserve"><value>Не удалось сохранить список игр.</value></data>
+<data name="Settings_Games_Running" xml:space="preserve"><value>Игра запущена</value></data>
+<data name="Settings_AutoProfiles" xml:space="preserve"><value>Автоприменение пресетов</value></data>
+<data name="Settings_AutoProfiles_Hint" xml:space="preserve"><value>Применять привязанный пресет при запуске игры.</value></data>
+<data name="Dialog_Games_Title" xml:space="preserve"><value>Игры</value></data>
+<data name="Dialog_GameAdd_Title" xml:space="preserve"><value>Добавление игры</value></data>
+<data name="Dialog_GameEdit_Title" xml:space="preserve"><value>Изменение игры</value></data>
+<data name="Dialog_Game_NameLabel" xml:space="preserve"><value>Название игры</value></data>
+<data name="Dialog_Game_PathLabel" xml:space="preserve"><value>Путь к EXE-файлу</value></data>
+<data name="Dialog_Game_Browse" xml:space="preserve"><value>Обзор…</value></data>
+<data name="Dialog_Game_Confirm" xml:space="preserve"><value>Сохранить</value></data>
+<data name="Dialog_Game_NameInvalid" xml:space="preserve"><value>Введите название (1–80 символов).</value></data>
+<data name="Dialog_Game_PathInvalid" xml:space="preserve"><value>Укажите полный путь к EXE-файлу.</value></data>
+<data name="Dialog_Game_PathDuplicate" xml:space="preserve"><value>Этот файл уже добавлен.</value></data>
+<data name="Dialog_Game_FileFilter" xml:space="preserve"><value>Приложения (*.exe)|*.exe|Все файлы (*.*)|*.*</value></data>
+<data name="Dialog_GameDelete_Title" xml:space="preserve"><value>Удаление игры</value></data>
+<data name="Dialog_GameDelete_Message" xml:space="preserve"><value>Удалить игру «{0}»? Текущие настройки рулевой базы не изменятся. Удаление невозможно отменить.</value></data>
+<data name="Dialog_GameDeleteBound_Message" xml:space="preserve"><value>Удалить игру «{0}»? Привязка к пресету «{1}» будет удалена. Текущие настройки рулевой базы не изменятся. Удаление невозможно отменить.</value></data>
+<data name="Dialog_GameDelete_Confirm" xml:space="preserve"><value>Удалить</value></data>
+<data name="Diag_MsgGameAdded" xml:space="preserve"><value>Игра добавлена: {0}</value></data>
+<data name="Diag_MsgGameEdited" xml:space="preserve"><value>Игра изменена: {0}</value></data>
+<data name="Diag_MsgGameRemoved" xml:space="preserve"><value>Игра удалена: {0}</value></data>
+<data name="Diag_MsgGameSaveFailed" xml:space="preserve"><value>Не удалось сохранить список игр.</value></data>
+<data name="Settings_LanguageTitle" xml:space="preserve"><value>Язык интерфейса</value></data>
+<data name="Settings_AppManagement" xml:space="preserve"><value>Управление приложением</value></data>
+<data name="Settings_Hotkeys" xml:space="preserve"><value>Горячие клавиши</value></data>
+<data name="Settings_Games_FieldName" xml:space="preserve"><value>Название</value></data>
+<data name="Settings_Games_FieldPath" xml:space="preserve"><value>EXE</value></data>
+<data name="Settings_Games_BindingSaveFailed" xml:space="preserve"><value>Не удалось сохранить привязки.</value></data>
+<data name="Page_Presets_ChoosePreset" xml:space="preserve"><value>Выбрать пресет</value></data>
+<data name="Page_Presets_Unbind" xml:space="preserve"><value>Снять привязку</value></data>
+<data name="Page_Presets_BindToGame" xml:space="preserve"><value>Привязать к игре</value></data>
+<data name="Page_Presets_UnbindAll" xml:space="preserve"><value>Снять все привязки</value></data>
+<data name="Page_Presets_UnbindAll_Title" xml:space="preserve"><value>Снятие привязок</value></data>
+<data name="Page_Presets_UnbindAll_Message" xml:space="preserve"><value>Снять все привязки пресета «{0}»? Игры: {1}. Текущие настройки рулевой базы не изменятся.</value></data>
+<data name="Page_Presets_UnbindAll_Confirm" xml:space="preserve"><value>Снять привязки</value></data>
+<data name="Dialog_GameBindingReplace_Title" xml:space="preserve"><value>Замена привязки</value></data>
+<data name="Dialog_GameBindingReplace_Message" xml:space="preserve"><value>Игра «{0}» уже привязана к пресету «{1}». Привязать её к пресету «{2}»? Текущая привязка будет заменена.</value></data>
+<data name="Dialog_GameBindingReplace_Confirm" xml:space="preserve"><value>Заменить</value></data>
+<data name="Dialog_GameList_More" xml:space="preserve"><value>{0} и ещё {1}</value></data>
+<data name="Diag_MsgGameBindingChanged" xml:space="preserve"><value>Привязка игры изменена: {0} — {1}</value></data>
+<data name="Diag_MsgGameBindingRemoved" xml:space="preserve"><value>Привязка игры снята: {0}</value></data>
+<data name="Diag_MsgGameBindingsCleared" xml:space="preserve"><value>Привязки пресета сняты: {0}</value></data>
+<data name="Recovery_Title" xml:space="preserve"><value>Настройки</value></data>
+<data name="Recovery_DamagedWithBackupMessage" xml:space="preserve"><value>Файл настроек повреждён. Найдена корректная резервная копия.&#xA;&#xA;Восстановить её или использовать настройки по умолчанию?</value></data>
+<data name="Recovery_DamagedNoBackupMessage" xml:space="preserve"><value>Файл настроек повреждён, корректной резервной копии нет.&#xA;&#xA;Использовать настройки по умолчанию? Выход отменяет запуск.</value></data>
+<data name="Recovery_Restore" xml:space="preserve"><value>Восстановить</value></data>
+<data name="Recovery_UseDefaults" xml:space="preserve"><value>Использовать по умолчанию</value></data>
+<data name="Recovery_Exit" xml:space="preserve"><value>Выход</value></data>
+<data name="Recovery_Ok" xml:space="preserve"><value>Понятно</value></data>
+<data name="Recovery_UnknownError" xml:space="preserve"><value>неизвестная ошибка</value></data>
+<data name="Recovery_UnsupportedMessage" xml:space="preserve"><value>Файл настроек имеет более новую версию схемы и не поддерживается этой версией приложения.&#xA;&#xA;Файл не будет перезаписан. Обновите Racing Hub, чтобы получить доступ к настройкам.</value></data>
+<data name="Recovery_ReadErrorMessage" xml:space="preserve"><value>Не удалось безопасно прочитать settings.json.&#xA;&#xA;Приложение работает с настройками по умолчанию (или резервной копией), но перезапись файла отключена, пока проблема не будет устранена вручную.</value></data>
+<data name="Recovery_RestoreSaveFailedMessage" xml:space="preserve"><value>Не удалось сохранить восстановленные настройки:&#xA;&#xA;Приложение работает с восстановленными настройками в памяти, но перезапись settings.json отключена.</value></data>
+<data name="Recovery_RestoreFailedMessage" xml:space="preserve"><value>Не удалось восстановить резервную копию:&#xA;{0}&#xA;&#xA;Приложение работает с резервными настройками в памяти, но перезапись settings.json отключена.</value></data>
+<data name="Recovery_DefaultsInstallFailedMessage" xml:space="preserve"><value>Не удалось записать настройки по умолчанию:&#xA;{0}&#xA;&#xA;Приложение работает с настройками по умолчанию в памяти, но перезапись settings.json отключена.</value></data>
+<data name="Footer_AutostartFailed" xml:space="preserve"><value>Не удалось обновить автозапуск. Подробности — в диагностике.</value></data>
+<data name="Diag_MsgAutostartFailed" xml:space="preserve"><value>Автозапуск: {0}</value></data>
 </root>

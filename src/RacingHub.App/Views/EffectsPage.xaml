@@ -100,7 +100,7 @@
                     <controls:ToggleField IsDisconnected="{Binding IsDeviceConnected, Converter={StaticResource BoolInverseConverter}}" Margin="{Binding ToggleTopMargin}"
                                           LabelText="{Binding Loc[Page_Effects_InvertConstant]}"
                                           LabelFontSize="{Binding BlockFontSize}"
-                                          Value="{Binding Effects.InvertConstantOn, Mode=TwoWay}" IsEnabled="{Binding Effects.InvertConstantEditable}"
+                                          Value="{Binding Effects.InvertConstantOn, Mode=TwoWay}" IsUnknown="{Binding Effects.InvertConstantOnUnknown}" IsEnabled="{Binding Effects.InvertConstantEditable}"
                                           OnText="{Binding Loc[Common_On]}" OffText="{Binding Loc[Common_Off]}"
                                           TextSize="{Binding ToggleTextSize}"
                                           TrackWidth="{Binding ToggleTrackWidth}" TrackHeight="{Binding ToggleTrackHeight}" ThumbSize="{Binding ToggleThumbSize}" />

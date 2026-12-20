@@ -41,7 +41,7 @@ public sealed class FeatureParserTests
 
         var fake = new FakeTransport();
         fake.EnqueueFeatureReport(0x22, b);
-        var parsed = FeatureReportParser.ParseEffect(fake.GetFeatureReport(0x22), dynamicDampeningConfirmed: true);
+        var parsed = FeatureReportParser.ParseEffect(fake.GetFeatureReport(0x22));
 
         Assert.Equal(900, parsed.MotionRange);
         Assert.Equal(10, parsed.StaticDampeningStrength);
@@ -59,12 +59,13 @@ public sealed class FeatureParserTests
     }
 
     [Fact]
-    public void ParseEffect_UnconfirmedDynamic_StaysUnknownEvenWithBytesPresent()
+    public void ParseEffect_DynamicDecodesFromFixedLayout_EveryTuple()
     {
+        // E12.3 (R2): bytes at payload offset 14 decode on every tuple.
         var b = ApiBuffer(0x22);
         PutU16(b, 14, 40);
-        var parsed = FeatureReportParser.ParseEffect(b, dynamicDampeningConfirmed: false);
-        Assert.Null(parsed.DynamicDampeningStrength);
+        var parsed = FeatureReportParser.ParseEffect(b);
+        Assert.Equal(40, parsed.DynamicDampeningStrength);
     }
 
     [Fact]
@@ -178,7 +179,7 @@ public sealed class FeatureParserTests
     {
         byte[] b = new byte[length];
         if (length > 0) b[0] = 0x22;
-        Assert.Throws<ArgumentException>(() => FeatureReportParser.ParseEffect(b, false));
+        Assert.Throws<ArgumentException>(() => FeatureReportParser.ParseEffect(b));
         Assert.Throws<ArgumentException>(() => FeatureReportParser.ParseHardware(b));
         Assert.Throws<ArgumentException>(() => FeatureReportParser.ParseLicense(b));
         Assert.Throws<ArgumentException>(() => FeatureReportParser.ParseGpio(b));
@@ -190,7 +191,7 @@ public sealed class FeatureParserTests
     public void Parsers_RejectWrongReportId()
     {
         var hardwareBuffer = ApiBuffer(0x21);
-        Assert.Throws<ArgumentException>(() => FeatureReportParser.ParseEffect(hardwareBuffer, false));
+        Assert.Throws<ArgumentException>(() => FeatureReportParser.ParseEffect(hardwareBuffer));
         var effectBuffer = ApiBuffer(0x22);
         Assert.Throws<ArgumentException>(() => FeatureReportParser.ParseHardware(effectBuffer));
         Assert.Throws<ArgumentException>(() => FeatureReportParser.ParseLicense(effectBuffer));

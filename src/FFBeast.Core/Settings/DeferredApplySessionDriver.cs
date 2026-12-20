@@ -62,18 +62,22 @@ public sealed class DeferredApplySessionDriver
     /// against the marker baseline, and only then (with separate owner
     /// confirmation) removes the marker. Any mismatch leaves the marker in
     /// place and blocks further trials. Never invoked automatically.</summary>
-    public Task<int> RunRecoverAsync()
+    public async Task<int> RunRecoverAsync()
     {
         if (!TryAcquireInterprocessLock(out DeferredTrialInterprocessLock? interlock))
-            return Task.FromResult(1);
+            return 1;
         try
         {
-            return Task.FromResult(RunRecoverCore());
+            return RunRecoverCore();
         }
         finally
         {
-            _current?.Dispose();
+            IFFBeastChannel? current = _current;
             _current = null;
+            if (!await DriverChannelRelease.ReleaseAsync(current))
+            {
+                _prompts.Show(DriverChannelRelease.UnconfirmedMessage);
+            }
             interlock?.Dispose();
         }
     }
@@ -178,8 +182,12 @@ public sealed class DeferredApplySessionDriver
         }
         finally
         {
-            _current?.Dispose();
+            IFFBeastChannel? current = _current;
             _current = null;
+            if (!await DriverChannelRelease.ReleaseAsync(current))
+            {
+                _prompts.Show(DriverChannelRelease.UnconfirmedMessage);
+            }
             interlock?.Dispose();
         }
     }
@@ -207,6 +215,16 @@ public sealed class DeferredApplySessionDriver
                 _prompts.Show($"Deferred trial blocked: unfinished trial marker present (plan {existing.PlanHash}, scenario {existing.Scenario}, created {existing.CreatedUtc}). Recovery requires the separate owner-confirmed procedure; nothing sent.");
                 return 1;
             }
+        }
+
+        if (scenario == DeferredScenario.PinModeBrakingPwm)
+        {
+            // E2 bench preparation: scenario-specific attestation context the
+            // generic prompt does not carry (the plan hash still binds the
+            // formal attestation codes checked by the operation).
+            _prompts.Show("Pin8 Braking PWM trial: Pin 8 must have NO external load connected "
+                + "(motor/encoder only on this bench) — confirm no MOSFET/external circuit is wired to Pin 8 "
+                + "and that you acknowledge the external-MOSFET PWM effect if the pin were wired.");
         }
 
         if (!_prompts.ConfirmSafetyAttestations())
@@ -385,17 +403,10 @@ public sealed class DeferredApplySessionDriver
     {
         IFFBeastChannel? previous = _current;
         _current = null;
-        previous?.Dispose();
-        if (previous is not null)
+        if (previous is not null && !await DriverChannelRelease.ReleaseAsync(previous))
         {
-            try
-            {
-                await previous.PhysicalCloseCompletion.WaitAsync(TimeSpan.FromSeconds(5));
-            }
-            catch (Exception)
-            {
-                // Reopen will surface any remaining claim problem as a refusal.
-            }
+            _prompts.Show(DriverChannelRelease.UnconfirmedMessage);
+            return false;
         }
         IFFBeastChannel next;
         try
@@ -415,7 +426,10 @@ public sealed class DeferredApplySessionDriver
         catch (Exception ex)
         {
             _prompts.Show($"Attach of the reconnected channel refused ({ex.GetType().Name}: {ex.Message}); stopping.");
-            next.Dispose();
+            if (!await DriverChannelRelease.ReleaseAsync(next))
+            {
+                _prompts.Show(DriverChannelRelease.UnconfirmedMessage);
+            }
             return false;
         }
 

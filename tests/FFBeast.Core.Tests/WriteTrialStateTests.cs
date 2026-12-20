@@ -142,7 +142,7 @@ public sealed class WriteTrialStateTests
         channel.EnqueueFeature(FeatureReportParser.EffectSettingsReportId, ProbeBuffers.Effect());
         channel.EnqueueFeature(FeatureReportParser.GpioSettingsReportId, ProbeBuffers.Gpio());
         channel.EnqueueFeature(FeatureReportParser.AdcSettingsReportId, ProbeBuffers.Adc());
-        var session = new SettingsWriteSession(channel, new FirmwareCompatibility([fw]), WriteTransitionProfile.E6Static);
+        var session = new SettingsWriteSession(channel, new FirmwareCompatibility(), WriteTransitionProfile.E6Static);
 
         SettingsSnapshot snapshot = session.CaptureSnapshot();
 

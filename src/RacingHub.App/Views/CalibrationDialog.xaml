@@ -93,11 +93,12 @@
                 </Grid>
             </Grid>
 
-            <!-- PREVIEW / RESULT -->
+            <!-- PREVIEW / RESULT (E10 acceptance Tier 1: result text sits in the
+                 right column under the title, so the circle row keeps a fixed
+                 138-DIP allocation and the 104-DIP mark is never clipped) -->
             <Grid x:Name="PreviewPanel" Grid.Row="1" Margin="22,10,22,6" Visibility="Collapsed">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="*" />
-                    <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
                 <Grid Grid.Row="0">
@@ -106,8 +107,12 @@
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
                     <controls:ResultMarkControl x:Name="PreviewMark" Grid.Column="0" Width="104" Height="104" Margin="0,0,14,0" VerticalAlignment="Center" />
-                    <TextBlock x:Name="PreviewTitle" Grid.Column="1" VerticalAlignment="Center"
-                               FontFamily="Segoe UI" FontWeight="Bold" FontSize="17" TextWrapping="Wrap" />
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock x:Name="PreviewTitle"
+                                   FontFamily="Segoe UI" FontWeight="Bold" FontSize="17" TextWrapping="Wrap" />
+                        <TextBlock x:Name="PreviewText" Style="{StaticResource BodyText}" TextWrapping="Wrap"
+                                   Margin="0,8,0,0" />
+                    </StackPanel>
                 </Grid>
                 <Grid Grid.Row="1" Margin="0,10,0,0">
                     <Grid.ColumnDefinitions>
@@ -118,8 +123,6 @@
                     <TextBlock x:Name="PreviewValue" Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"
                                FontFamily="Segoe UI" FontWeight="Bold" FontSize="20" Text="0%" />
                 </Grid>
-                <TextBlock x:Name="PreviewText" Grid.Row="2" Style="{StaticResource BodyText}" TextWrapping="Wrap"
-                           Margin="0,8,0,0" />
             </Grid>
 
             <Rectangle Grid.Row="2" Fill="{StaticResource GridBrush}" />

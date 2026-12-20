@@ -14,7 +14,7 @@ namespace FFBeast.Core.Tests;
 /// concurrency, AttachChannel generation uniqueness and the session driver.
 /// No hardware is touched.
 /// </summary>
-[Collection("ProcessLockout")]
+[Collection("ProcessWideState")]
 public sealed class DeferredApplyOperationTests
 {
     public DeferredApplyOperationTests() => ProcessWriteLockout.ResetForTests();
@@ -26,7 +26,7 @@ public sealed class DeferredApplyOperationTests
     private static GroupSaveVerificationAttestation Attest() => new(true);
 
     private static DeferredApplyOperation Operation(DeferredFakeChannel channel)
-        => new(channel, new FirmwareCompatibility([V2611]));
+        => new(channel, new FirmwareCompatibility());
 
     private static (DeferredApplyOperation Op, DeferredApplyPlan Plan) Previewed(
         DeferredFakeChannel channel, DeferredScenario scenario)
@@ -507,7 +507,7 @@ public sealed class DeferredApplyOperationTests
         var prompts = new FakeDeferredPrompts(channel);
         var driver = new DeferredApplySessionDriver(
             channel,
-            new FirmwareCompatibility([V2611]),
+            new FirmwareCompatibility(),
             () =>
             {
                 channel.ReconnectAsNewGeneration();
@@ -532,7 +532,7 @@ public sealed class DeferredApplyOperationTests
         var prompts = new FakeDeferredPrompts(channel);
         var driver = new DeferredApplySessionDriver(
             channel,
-            new FirmwareCompatibility([V2611]),
+            new FirmwareCompatibility(),
             () =>
             {
                 channel.ReconnectAsNewGeneration();
@@ -592,7 +592,7 @@ public sealed class DeferredApplyOperationTests
         [
             new AuthorizedWriteTransition(FieldId.ForceEnabled, 0, 1, 0, true), // apply direction but flagged restore
         ]);
-        var writer = new SettingsWriter(channel, new FirmwareCompatibility([V2611]), trial);
+        var writer = new SettingsWriter(channel, new FirmwareCompatibility(), trial);
 
         SettingsWriteResult result = writer.WriteDeferredForCycle(
             snapshot, FieldId.ForceEnabled, 0, targetValue: 0, isRestore: true, expectedDeferredReadback: 1);
@@ -626,7 +626,7 @@ public sealed class DeferredApplyOperationTests
             var channel = new DeferredFakeChannel();
             var prompts = new FakeDeferredPrompts(channel) { ThrowOnSave1Approval = true };
             var driver = new DeferredApplySessionDriver(
-                channel, new FirmwareCompatibility([V2611]),
+                channel, new FirmwareCompatibility(),
                 () =>
                 {
                     channel.ReconnectAsNewGeneration();
@@ -641,7 +641,7 @@ public sealed class DeferredApplyOperationTests
             var channel2 = new DeferredFakeChannel();
             var prompts2 = new FakeDeferredPrompts(channel2);
             var driver2 = new DeferredApplySessionDriver(
-                channel2, new FirmwareCompatibility([V2611]),
+                channel2, new FirmwareCompatibility(),
                 () => Task.FromResult<IFFBeastChannel>(channel2),
                 prompts2, markerStore: new FileDeferredTrialMarkerStore(markerPath));
             int exit = await driver2.RunAsync(DeferredScenario.ForceEnabled);
@@ -667,7 +667,7 @@ public sealed class DeferredApplyOperationTests
             var channel = new DeferredFakeChannel();
             var prompts = new FakeDeferredPrompts(channel);
             var driver = new DeferredApplySessionDriver(
-                channel, new FirmwareCompatibility([V2611]),
+                channel, new FirmwareCompatibility(),
                 () =>
                 {
                     channel.ReconnectAsNewGeneration();
@@ -703,7 +703,7 @@ public sealed class DeferredApplyOperationTests
             // Owner does not confirm recovery: marker preserved.
             var channelNo = new DeferredFakeChannel();
             var driverNo = new DeferredApplySessionDriver(
-                channelNo, new FirmwareCompatibility([V2611]),
+                channelNo, new FirmwareCompatibility(),
                 () => Task.FromResult<IFFBeastChannel>(channelNo),
                 new FakeDeferredPrompts(channelNo) { RecoveryAnswer = false }, markerStore: store);
             Assert.Equal(1, await driverNo.RunRecoverAsync());
@@ -712,7 +712,7 @@ public sealed class DeferredApplyOperationTests
             // Wrong visible state (Force already 0): recovery refused, marker preserved.
             var channelWrong = new DeferredFakeChannel { ForceVisible = 0, ForceFlash = 0 };
             var driverWrong = new DeferredApplySessionDriver(
-                channelWrong, new FirmwareCompatibility([V2611]),
+                channelWrong, new FirmwareCompatibility(),
                 () => Task.FromResult<IFFBeastChannel>(channelWrong),
                 new FakeDeferredPrompts(channelWrong), markerStore: store);
             Assert.Equal(1, await driverWrong.RunRecoverAsync());
@@ -721,7 +721,7 @@ public sealed class DeferredApplyOperationTests
             // Exact baseline + owner confirmation: marker removed.
             var channelOk = new DeferredFakeChannel();
             var driverOk = new DeferredApplySessionDriver(
-                channelOk, new FirmwareCompatibility([V2611]),
+                channelOk, new FirmwareCompatibility(),
                 () => Task.FromResult<IFFBeastChannel>(channelOk),
                 new FakeDeferredPrompts(channelOk), markerStore: store);
             Assert.Equal(0, await driverOk.RunRecoverAsync());
@@ -743,7 +743,7 @@ public sealed class DeferredApplyOperationTests
             OnReconnectConfirmed = () => channel.SimulateDeviceSwap(),
         };
         var driver = new DeferredApplySessionDriver(
-            channel, new FirmwareCompatibility([V2611]),
+            channel, new FirmwareCompatibility(),
             () =>
             {
                 channel.ReconnectAsNewGeneration();
@@ -766,7 +766,7 @@ public sealed class DeferredApplyOperationTests
         var prompts = new FakeDeferredPrompts(channel);
         int reopenCount = 0;
         var driver = new DeferredApplySessionDriver(
-            channel, new FirmwareCompatibility([V2611]),
+            channel, new FirmwareCompatibility(),
             () =>
             {
                 reopenCount++;
@@ -789,6 +789,33 @@ public sealed class DeferredApplyOperationTests
         Assert.Equal(0, exit);
         Assert.True(prompts.ReconnectConfirmations >= 2);
         Assert.Equal(2, channel.SaveSendCount);
+    }
+
+    [Fact]
+    public async Task Driver_ReopenUnconfirmedRelease_StopsAndLatchesLockout()
+    {
+        var channel = new DeferredFakeChannel();
+        channel.PhysicalCloseCompletionOverride = Task.FromException(new IOException("simulated unconfirmed release"));
+        bool factoryCalled = false;
+        var prompts = new FakeDeferredPrompts(channel);
+        var driver = new DeferredApplySessionDriver(
+            channel, new FirmwareCompatibility(),
+            () =>
+            {
+                factoryCalled = true;
+                channel.ReconnectAsNewGeneration();
+                return Task.FromResult<IFFBeastChannel>(channel);
+            },
+            prompts);
+
+        int exit = await driver.RunAsync(DeferredScenario.ForceEnabled);
+
+        Assert.NotEqual(0, exit);
+        Assert.False(factoryCalled);
+        Assert.True(ProcessWriteLockout.IsLatched);
+        Assert.Equal(WriteLockoutReason.PhysicalReleaseUnconfirmed, ProcessWriteLockout.Reason);
+        Assert.Contains(prompts.Lines, line => line.Contains("Physical release", StringComparison.Ordinal));
+        Assert.Equal(1, channel.SaveSendCount);
     }
 
     [Fact]
@@ -834,7 +861,7 @@ public sealed class DeferredApplyOperationTests
             var channel = new DeferredFakeChannel();
             var prompts = new FakeDeferredPrompts(channel) { PowerCycleAnswer = false };
             var driver = new DeferredApplySessionDriver(
-                channel, new FirmwareCompatibility([V2611]),
+                channel, new FirmwareCompatibility(),
                 () => Task.FromResult<IFFBeastChannel>(channel),
                 prompts, markerStore: store);
 
@@ -877,6 +904,73 @@ public sealed class DeferredApplyOperationTests
         Assert.True(final.Completed, final.Detail);
         Assert.Equal(DeferredApplyStage.Completed, op.CurrentStage);
         Assert.All(channel.PinVisible, v => Assert.Equal(0, v));
+    }
+
+    // E2 bench scenario (PIN8 hardware check executed 2026-12-14): the exact
+    // PinMode[7] 0->8 transition through the same deferred/save/restore
+    // receipts as the proven idx2 scenarios, now via the generic per-input
+    // eligibility (value 8 admitted at idx7 only; separate gate test).
+    [Fact]
+    public void PinBrakingPwm_FullSuccessDeferredRestore()
+    {
+        var channel = new DeferredFakeChannel();
+        DeferredApplyResult power = DriveToAppliedConfirmed(channel, DeferredScenario.PinModeBrakingPwm, out var op, out var plan);
+        Assert.Equal(FieldId.PinMode, plan.Field);
+        Assert.Equal(7, plan.Index);
+        Assert.Equal(0, plan.From);
+        Assert.Equal(8, plan.To);
+        Assert.Equal("PIN8-BRAKING-PWM", plan.WaveId);
+        Assert.Contains("pin8-no-external-load",
+            DeferredApplyOperation.RequiredSafetyAttestationsFor(DeferredScenario.PinModeBrakingPwm));
+        Assert.Equal(8, channel.PinVisible[7]);
+        Assert.All(channel.PinVisible.Where((_, i) => i != 7), v => Assert.Equal(0, v));
+
+        DeferredApplyResult restore = op.RestoreDeferred(plan, Approve(plan.RestoreApprovalHash), power.PersistedReceipt);
+        Assert.True(restore.Completed, restore.Detail);
+        Assert.Equal("deferred", restore.WriteReceipt!.ReadbackClass);
+        Assert.Equal(8, channel.PinVisible[7]); // restore itself deferred
+
+        DeferredApplyResult save2 = op.SendSave2(plan, Approve(plan.Save2ApprovalHash), restore.WriteReceipt);
+        Assert.True(save2.Completed, save2.Detail);
+        Assert.Equal(0, channel.PinVisible[7]);
+        Assert.Equal(2, channel.SaveSendCount); // exactly one Save per direction
+
+        channel.ReconnectAsNewGeneration();
+        DeferredApplyResult boot = op.VerifyFinalAfterSave2Boot(plan, Attest(), save2.SaveReceipt);
+        Assert.True(boot.Completed, boot.Detail);
+        channel.PowerCycle();
+        channel.ReconnectAsNewGeneration();
+        DeferredApplyResult final = op.VerifyFinalAfterPowerCycle(plan, Attest(), boot.PersistedReceipt);
+        Assert.True(final.Completed, final.Detail);
+        Assert.Equal(DeferredApplyStage.Completed, op.CurrentStage);
+        Assert.All(channel.PinVisible, v => Assert.Equal(0, v));
+    }
+
+    [Fact]
+    public void PinBrakingPwm_PreviewRefused_WhenPin8NotDisabled()
+    {
+        var channel = new DeferredFakeChannel();
+        channel.PinVisible[7] = 1; // baseline must be Disabled for the exact transition
+        DeferredApplyOperation op = Operation(channel);
+
+        Assert.Throws<InvalidOperationException>(() =>
+            op.Preview(DeferredScenario.PinModeBrakingPwm,
+                DeferredApplyOperation.RequiredSafetyAttestationsFor(DeferredScenario.PinModeBrakingPwm)));
+    }
+
+    // E2 review M1: the bench Braking PWM scenario is PRO/tuple-gated at
+    // preview — Light (or any other tuple) never reaches a write.
+    [Fact]
+    public void PinBrakingPwm_PreviewRefused_OnLight()
+    {
+        var channel = new DeferredFakeChannel { Registered = false };
+        DeferredApplyOperation op = Operation(channel);
+
+        Assert.Throws<InvalidOperationException>(() =>
+            op.Preview(DeferredScenario.PinModeBrakingPwm,
+                DeferredApplyOperation.RequiredSafetyAttestationsFor(DeferredScenario.PinModeBrakingPwm)));
+        Assert.Equal(DeferredApplyStage.NotPreviewed, op.CurrentStage);
+        Assert.Empty(channel.SentReports);
     }
 
     [Fact]
@@ -960,7 +1054,7 @@ public sealed class DeferredApplyOperationTests
     {
         var channel = new DeferredFakeChannel();
         SettingsSnapshot snapshot = SettingsSnapshot.CaptureFromChannel(channel);
-        var writer = new SettingsWriter(channel, new FirmwareCompatibility([V2611]),
+        var writer = new SettingsWriter(channel, new FirmwareCompatibility(),
             new TrialAdmission("test", V2611, true, []));
 
         SettingsWriteResult direction = writer.WriteDeferredForCycle(
@@ -974,6 +1068,21 @@ public sealed class DeferredApplyOperationTests
         SettingsWriteResult wrongPair = writer.WriteDeferredForCycle(
             snapshot, FieldId.PinMode, 2, targetValue: 0, isRestore: false, expectedDeferredReadback: 7);
         Assert.Equal(SettingsWriteOutcome.Denied, wrongPair.Outcome);
+
+        // E2 bench clause boundaries (idx7): direction flag must match the
+        // exact transition, retarget 8->8 is refused, and the clause alone
+        // admits nothing without a matching trial transition.
+        SettingsWriteResult pin8WrongDirection = writer.WriteDeferredForCycle(
+            snapshot, FieldId.PinMode, 7, targetValue: 8, isRestore: true, expectedDeferredReadback: 0);
+        Assert.Equal(SettingsWriteOutcome.Denied, pin8WrongDirection.Outcome);
+
+        SettingsWriteResult pin8Retarget = writer.WriteDeferredForCycle(
+            snapshot, FieldId.PinMode, 7, targetValue: 8, isRestore: false, expectedDeferredReadback: 8);
+        Assert.Equal(SettingsWriteOutcome.Denied, pin8Retarget.Outcome);
+
+        SettingsWriteResult pin8NoTrial = writer.WriteDeferredForCycle(
+            snapshot, FieldId.PinMode, 7, targetValue: 8, isRestore: false, expectedDeferredReadback: 0);
+        Assert.Equal(SettingsWriteOutcome.Denied, pin8NoTrial.Outcome);
 
         Assert.Empty(channel.SentReports);
     }
@@ -1009,7 +1118,7 @@ public sealed class DeferredApplyOperationTests
         var channel = new DeferredFakeChannel { Behavior = DeferredFakeChannel.WriteBehavior.Immediate };
         var prompts = new FakeDeferredPrompts(channel);
         var driver = new DeferredApplySessionDriver(
-            channel, new FirmwareCompatibility([V2611]),
+            channel, new FirmwareCompatibility(),
             () =>
             {
                 channel.ReconnectAsNewGeneration();
@@ -1150,6 +1259,8 @@ public sealed class DeferredApplyOperationTests
 
         public WriteBehavior Behavior { get; set; } = WriteBehavior.Deferred;
         public bool SaveDoesNotPersist { get; set; }
+        public Action<FieldId, int, long>? BeforeWriteHook { get; set; }
+        public Action? SaveSendHook { get; set; }
         public Action<FieldId, long>? AfterWrite { get; set; }
         public uint SerialWord { get; set; } = 0x5EED0001;
         public List<byte[]> SentReports { get; } = [];
@@ -1158,7 +1269,7 @@ public sealed class DeferredApplyOperationTests
 
         public bool IsConnected { get; private set; } = true;
         public bool IsPoisoned { get; private set; }
-        public bool PhysicalReleaseFailed => false;
+        public bool PhysicalReleaseFailed { get; set; }
         public bool HasTerminalDisconnect => _terminal;
         public Guid SessionGeneration { get; private set; } = Guid.NewGuid();
         public Task PhysicalCloseCompletionOverride { get; set; } = Task.CompletedTask;
@@ -1401,6 +1512,7 @@ public sealed class DeferredApplyOperationTests
             if (authorization is null || !authorization.TryConsumeFor(this, wireField, wireIndex, wireValue))
                 throw new InvalidOperationException("Fake channel: valid one-time write authorization required.");
 
+            BeforeWriteHook?.Invoke(wireField, wireIndex, wireValue);
             SentReports.Add(apiBuffer.ToArray());
             switch (Behavior)
             {
@@ -1429,6 +1541,7 @@ public sealed class DeferredApplyOperationTests
             if (!authorized)
                 throw new InvalidOperationException("Fake channel: valid one-time Save authorization required.");
 
+            SaveSendHook?.Invoke();
             SentSaveReports.Add(apiBuffer.ToArray());
             SaveSendCount++;
             if (_staged.Count > 0)

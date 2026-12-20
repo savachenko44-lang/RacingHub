@@ -23,7 +23,13 @@ public sealed class FfbGraph : FrameworkElement
     public static readonly DependencyProperty LabelFontSizeProperty =
         DependencyProperty.Register(
             nameof(LabelFontSize), typeof(double), typeof(FfbGraph),
-            new PropertyMetadata(15.0, OnSamplesChanged));
+            new PropertyMetadata(15.0, OnLabelFontSizeChanged));
+
+    // E10 review B-1: a font-size change must only invalidate the visual; it must
+    // NOT go through the sample-append path (which would read it as a null chunk
+    // and wipe the rolling history on every vertical resize).
+    private static void OnLabelFontSizeChanged(DependencyObject d, DependencyPropertyChangedEventArgs e) =>
+        ((FfbGraph)d).InvalidateVisual();
 
     public FfbGraph()
     {
@@ -42,8 +48,42 @@ public sealed class FfbGraph : FrameworkElement
         set => SetValue(LabelFontSizeProperty, value);
     }
 
-    private static void OnSamplesChanged(DependencyObject d, DependencyPropertyChangedEventArgs e) =>
-        ((FfbGraph)d).InvalidateVisual();
+    // E10 П-2: the view model hands this graph only the samples received since the
+    // previous tick (small chunks); the rolling 20 s history lives here, pruned on
+    // append. Setting Samples to null clears the history (no telemetry).
+    private readonly Queue<FfbSample> _history = [];
+    private DateTimeOffset _historyNewest = DateTimeOffset.MinValue;
+
+    private static void OnSamplesChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        var graph = (FfbGraph)d;
+        graph.AppendSamples(e.NewValue as IReadOnlyList<FfbSample>);
+        graph.InvalidateVisual();
+    }
+
+    private void AppendSamples(IReadOnlyList<FfbSample>? chunk)
+    {
+        if (chunk is null)
+        {
+            _history.Clear();
+            _historyNewest = DateTimeOffset.MinValue;
+            return;
+        }
+
+        foreach (FfbSample sample in chunk)
+        {
+            _history.Enqueue(sample);
+        }
+
+        if (chunk.Count > 0)
+        {
+            _historyNewest = chunk[^1].Timestamp;
+            while (_history.Count > 0 && _historyNewest - _history.Peek().Timestamp > TimeSpan.FromSeconds(20))
+            {
+                _history.Dequeue();
+            }
+        }
+    }
 
     protected override void OnRenderSizeChanged(SizeChangedInfo sizeInfo) =>
         InvalidateVisual();
@@ -80,134 +120,240 @@ public sealed class FfbGraph : FrameworkElement
 
         double YFor(double percent) => top + (100 - Math.Clamp(percent, -100, 100)) / 200.0 * plotH;
 
-        var gridPen = new Pen(gridBrush, 1);
-        var zeroPen = new Pen(borderBrush, 1);
-        foreach (double pct in new[] { 100.0, 50.0, 0.0, -50.0, -100.0 })
+        EnsureRenderCache(gridBrush, borderBrush, secondaryBrush, accentBrush, dangerBrush);
+        Pen gridPen = _gridPen!;
+        Pen zeroPen = _zeroPen!;
+        foreach (double pct in GridPercents)
         {
             double y = YFor(pct);
             dc.DrawLine(pct == 0 ? zeroPen : gridPen, new Point(left, y), new Point(right, y));
         }
 
         // Vertical time gridlines every 5 seconds of the 20 s window.
-        foreach (double ageSec in new[] { 5.0, 10.0, 15.0 })
+        foreach (double ageSec in TimeAges)
         {
             double x = right - plotW * (ageSec / 20.0);
             dc.DrawLine(gridPen, new Point(x, top), new Point(x, bottom));
         }
 
-        string secondUnit = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "ru" ? "с" : "s";
-        // Percent labels vertically centered exactly on their grid lines.
-        DrawLabelCentered(dc, "100%", left - 4, YFor(100), secondaryBrush, TextAlignment.Right);
-        DrawLabelCentered(dc, "50%", left - 4, YFor(50), secondaryBrush, TextAlignment.Right);
-        DrawLabelCentered(dc, "0%", left - 4, YFor(0), secondaryBrush, TextAlignment.Right);
-        DrawLabelCentered(dc, "-50%", left - 4, YFor(-50), secondaryBrush, TextAlignment.Right);
-        DrawLabelCentered(dc, "-100%", left - 4, YFor(-100), secondaryBrush, TextAlignment.Right);
-        // All five time divisions labeled in their own reserved strip below the plot.
-        foreach (double ageSec in new[] { 20.0, 15.0, 10.0, 5.0, 0.0 })
+        // Percent labels vertically centered exactly on their grid lines (cached texts).
+        for (int i = 0; i < LabelPercents.Length; i++)
         {
-            double x = right - plotW * (ageSec / 20.0);
-            TextAlignment align = ageSec == 20.0 ? TextAlignment.Left : ageSec == 0.0 ? TextAlignment.Right : TextAlignment.Center;
-            string lab = ageSec == 0.0 ? $"0{secondUnit}" : $"-{ageSec:0}{secondUnit}";
-            DrawLabel(dc, lab, x, bottom + 3, secondaryBrush, align);
+            FormattedText formatted = _pctLabels![i];
+            dc.DrawText(formatted, new Point(left - 4, YFor(LabelPercents[i]) - (formatted.Height / 2)));
         }
 
-        IReadOnlyList<FfbSample>? samples = Samples;
-        if (samples is null || samples.Count == 0)
+        // All five time divisions labeled in their own reserved strip below the plot.
+        for (int i = 0; i < LabelAges.Length; i++)
+        {
+            double x = right - plotW * (LabelAges[i] / 20.0);
+            dc.DrawText(_timeLabels![i], new Point(x, bottom + 3));
+        }
+
+        if (_history.Count == 0)
         {
             return;
         }
 
-        DateTimeOffset newest = samples[^1].Timestamp;
-        double windowSeconds = 20.0;
-
-        var accentFill = accentBrush.Clone();
-        accentFill.Opacity = 0.35;
-        var dangerFill = dangerBrush.Clone();
-        dangerFill.Opacity = 0.35;
-        var accentPen = new Pen(accentBrush, 1);
-        var dangerPen = new Pen(dangerBrush, 1);
+        DateTimeOffset newest = _historyNewest;
+        const double windowSeconds = 20.0;
+        Brush accentFill = _accentFill!;
+        Brush dangerFill = _dangerFill!;
+        Pen accentPen = _accentPen!;
+        Pen dangerPen = _dangerPen!;
         double zeroY = YFor(0);
 
         int columns = Math.Max(1, (int)Math.Floor(plotW));
-        int index = 0;
-        for (int col = 0; col < columns; col++)
+        int col = 0;
+        double min = double.PositiveInfinity;
+        double max = double.NegativeInfinity;
+        foreach (FfbSample sample in _history)
         {
-            double colStartSec = windowSeconds - (col + 1) / (double)columns * windowSeconds;
-            double colEndSec = windowSeconds - col / (double)columns * windowSeconds;
-            double min = double.PositiveInfinity;
-            double max = double.NegativeInfinity;
-
-            while (index < samples.Count)
+            if (col >= columns)
             {
-                double age = (newest - samples[index].Timestamp).TotalSeconds;
-                if (age > colEndSec)
-                {
-                    index++;
-                    continue;
-                }
+                break;
+            }
 
-                if (age <= colStartSec)
+            double age = (newest - sample.Timestamp).TotalSeconds;
+            while (col < columns)
+            {
+                double colStartSec = windowSeconds - (col + 1) / (double)columns * windowSeconds;
+                if (age > colStartSec)
                 {
                     break;
                 }
 
-                double v = Math.Clamp(samples[index].TorquePercent, -100, 100);
-                min = Math.Min(min, v);
-                max = Math.Max(max, v);
-                index++;
+                FlushColumn(dc, col, min, max, left, top, plotH, zeroY, accentFill, dangerFill, accentPen, dangerPen);
+                min = double.PositiveInfinity;
+                max = double.NegativeInfinity;
+                col++;
             }
 
-            if (double.IsInfinity(min))
+            if (col >= columns)
+            {
+                break;
+            }
+
+            double colEndSec = windowSeconds - col / (double)columns * windowSeconds;
+            if (age > colEndSec)
             {
                 continue;
             }
 
-            double x = left + col + 0.5;
-            if (max > 0)
-            {
-                double yTop = YFor(max);
-                dc.DrawRectangle(accentFill, null, new Rect(x - 0.5, yTop, 1, zeroY - yTop));
-                dc.DrawLine(accentPen, new Point(x, yTop), new Point(x, zeroY));
-            }
+            double v = Math.Clamp(sample.TorquePercent, -100, 100);
+            min = Math.Min(min, v);
+            max = Math.Max(max, v);
+        }
 
-            if (min < 0)
-            {
-                double yBot = YFor(min);
-                dc.DrawRectangle(dangerFill, null, new Rect(x - 0.5, zeroY, 1, yBot - zeroY));
-                dc.DrawLine(dangerPen, new Point(x, zeroY), new Point(x, yBot));
-            }
+        if (col < columns)
+        {
+            FlushColumn(dc, col, min, max, left, top, plotH, zeroY, accentFill, dangerFill, accentPen, dangerPen);
         }
     }
 
-    private void DrawLabelCentered(DrawingContext dc, string text, double x, double centerY, Brush brush, TextAlignment alignment)
+    private static void FlushColumn(
+        DrawingContext dc, int col, double lo, double hi,
+        double left, double top, double plotH, double zeroY,
+        Brush accentFill, Brush dangerFill, Pen accentPen, Pen dangerPen)
     {
-        var formatted = new FormattedText(
-            text,
-            CultureInfo.CurrentUICulture,
-            FlowDirection.LeftToRight,
-            new Typeface("Segoe UI"),
-            LabelFontSize,
-            brush,
-            VisualTreeHelper.GetDpi(this).PixelsPerDip)
+        if (double.IsInfinity(lo))
         {
-            TextAlignment = alignment,
-        };
-        dc.DrawText(formatted, new Point(x, centerY - (formatted.Height / 2)));
+            return;
+        }
+
+        double YFor(double percent) => top + (100 - Math.Clamp(percent, -100, 100)) / 200.0 * plotH;
+        double x = left + col + 0.5;
+        if (hi > 0)
+        {
+            double yTop = YFor(hi);
+            dc.DrawRectangle(accentFill, null, new Rect(x - 0.5, yTop, 1, zeroY - yTop));
+            dc.DrawLine(accentPen, new Point(x, yTop), new Point(x, zeroY));
+        }
+
+        if (lo < 0)
+        {
+            double yBot = YFor(lo);
+            dc.DrawRectangle(dangerFill, null, new Rect(x - 0.5, zeroY, 1, yBot - zeroY));
+            dc.DrawLine(dangerPen, new Point(x, zeroY), new Point(x, yBot));
+        }
     }
 
-    private void DrawLabel(DrawingContext dc, string text, double x, double y, Brush brush, TextAlignment alignment)
+    // E10 П-2 / E22.2 D22-12: pens/fills/label texts are immutable between
+    // renders; cache frozen instances separately so a label font-size change
+    // rebuilds only FormattedText labels, never pens/fills/brushes.
+    private static readonly double[] GridPercents = [100.0, 50.0, 0.0, -50.0, -100.0];
+    private static readonly double[] TimeAges = [5.0, 10.0, 15.0];
+    private static readonly int[] LabelPercents = [100, 50, 0, -50, -100];
+    private static readonly int[] LabelAges = [20, 15, 10, 5, 0];
+
+    private Pen? _gridPen;
+    private Pen? _zeroPen;
+    private Pen? _accentPen;
+    private Pen? _dangerPen;
+    private Brush? _accentFill;
+    private Brush? _dangerFill;
+    private Brush? _cGrid;
+    private Brush? _cBorder;
+    private Brush? _cAccent;
+    private Brush? _cDanger;
+    private FormattedText[]? _pctLabels;
+    private FormattedText[]? _timeLabels;
+    private Brush? _cSecondary;
+    private double _cFontSize = double.NaN;
+    private double _cDpi = double.NaN;
+    private string? _cSecondUnit;
+
+    private void EnsureRenderCache(Brush gridBrush, Brush borderBrush, Brush secondaryBrush, Brush accentBrush, Brush dangerBrush)
     {
-        var formatted = new FormattedText(
-            text,
+        double dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
+        string secondUnit = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "ru" ? "с" : "s";
+        EnsurePensCache(gridBrush, borderBrush, accentBrush, dangerBrush);
+        EnsureLabelCache(secondaryBrush, dpi, secondUnit);
+    }
+
+    private void EnsurePensCache(Brush gridBrush, Brush borderBrush, Brush accentBrush, Brush dangerBrush)
+    {
+        if (_gridPen is not null
+            && ReferenceEquals(_cGrid, gridBrush)
+            && ReferenceEquals(_cBorder, borderBrush)
+            && ReferenceEquals(_cAccent, accentBrush)
+            && ReferenceEquals(_cDanger, dangerBrush))
+        {
+            return;
+        }
+
+        _cGrid = gridBrush;
+        _cBorder = borderBrush;
+        _cAccent = accentBrush;
+        _cDanger = dangerBrush;
+
+        _gridPen = Frozen(new Pen(gridBrush, 1));
+        _zeroPen = Frozen(new Pen(borderBrush, 1));
+        _accentPen = Frozen(new Pen(accentBrush, 1));
+        _dangerPen = Frozen(new Pen(dangerBrush, 1));
+
+        var accentFill = (Brush)accentBrush.Clone();
+        accentFill.Opacity = 0.35;
+        _accentFill = Frozen(accentFill);
+        var dangerFill = (Brush)dangerBrush.Clone();
+        dangerFill.Opacity = 0.35;
+        _dangerFill = Frozen(dangerFill);
+    }
+
+    private void EnsureLabelCache(Brush secondaryBrush, double dpi, string secondUnit)
+    {
+        if (_pctLabels is not null
+            && ReferenceEquals(_cSecondary, secondaryBrush)
+            && _cFontSize == LabelFontSize
+            && _cDpi == dpi
+            && _cSecondUnit == secondUnit)
+        {
+            return;
+        }
+
+        _cSecondary = secondaryBrush;
+        _cFontSize = LabelFontSize;
+        _cDpi = dpi;
+        _cSecondUnit = secondUnit;
+
+        var typeface = new Typeface("Segoe UI");
+        FormattedText Make(string textValue, TextAlignment alignment) => new(
+            textValue,
             CultureInfo.CurrentUICulture,
             FlowDirection.LeftToRight,
-            new Typeface("Segoe UI"),
+            typeface,
             LabelFontSize,
-            brush,
-            VisualTreeHelper.GetDpi(this).PixelsPerDip)
+            secondaryBrush,
+            dpi)
         {
             TextAlignment = alignment,
         };
-        dc.DrawText(formatted, new Point(x, y));
+
+        _pctLabels =
+        [
+            Make("100%", TextAlignment.Right),
+            Make("50%", TextAlignment.Right),
+            Make("0%", TextAlignment.Right),
+            Make("-50%", TextAlignment.Right),
+            Make("-100%", TextAlignment.Right),
+        ];
+        _timeLabels =
+        [
+            Make($"-20{secondUnit}", TextAlignment.Left),
+            Make($"-15{secondUnit}", TextAlignment.Center),
+            Make($"-10{secondUnit}", TextAlignment.Center),
+            Make($"-5{secondUnit}", TextAlignment.Center),
+            Make($"0{secondUnit}", TextAlignment.Right),
+        ];
+    }
+
+    private static T Frozen<T>(T freezable) where T : Freezable
+    {
+        if (!freezable.IsFrozen)
+        {
+            freezable.Freeze();
+        }
+
+        return freezable;
     }
 }

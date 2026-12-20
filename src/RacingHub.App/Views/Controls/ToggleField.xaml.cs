@@ -39,6 +39,15 @@ public partial class ToggleField : UserControl
         DependencyProperty.Register(nameof(IsDisconnected), typeof(bool), typeof(ToggleField),
             new PropertyMetadata(false, (d, _) => (d as ToggleField)?.ApplyState()));
 
+    /// <summary>E2: the actual device value is outside the legitimate set for
+    /// this toggle (neutral unknown) — same dash rendering as disconnected.
+    /// Clicking sets Value=true; for immediate toggles that is a repair to On,
+    /// while deferred toggles (ForceEnabled) still go through their exact-pair
+    /// eligibility and may honestly refuse with the usual error display.</summary>
+    public static readonly DependencyProperty IsUnknownProperty =
+        DependencyProperty.Register(nameof(IsUnknown), typeof(bool), typeof(ToggleField),
+            new PropertyMetadata(false, (d, _) => (d as ToggleField)?.ApplyState()));
+
     public ToggleField()
     {
         InitializeComponent();
@@ -62,22 +71,40 @@ public partial class ToggleField : UserControl
         // MinHeight makes the measured slot equal the arranged pill slot
         // (track + 1 DIP inset top/bottom); without it the slot was measured
         // 2 DIP short and the panel Border clipped the pill bottom (fix3).
+        // E22.2 D22-13: TrackHeight is token-bound and changes on every width
+        // step; skip redundant DP writes that would invalidate measure.
         if (TrackRect is not null)
         {
-            TrackRect.RadiusX = TrackHeight / 2;
-            TrackRect.RadiusY = TrackHeight / 2;
+            double radius = TrackHeight / 2;
+            if (TrackRect.RadiusX != radius)
+            {
+                TrackRect.RadiusX = radius;
+            }
+
+            if (TrackRect.RadiusY != radius)
+            {
+                TrackRect.RadiusY = radius;
+            }
         }
 
         if (PillGrid is not null)
         {
-            PillGrid.Height = TrackHeight;
-            MinHeight = TrackHeight + 2;
+            if (PillGrid.Height != TrackHeight)
+            {
+                PillGrid.Height = TrackHeight;
+            }
+
+            double minHeight = TrackHeight + 2;
+            if (MinHeight != minHeight)
+            {
+                MinHeight = minHeight;
+            }
         }
     }
 
     private void ApplyState()
     {
-        if (IsDisconnected)
+        if (IsDisconnected || IsUnknown)
         {
             if (Application.Current?.Resources["InputBrush"] is System.Windows.Media.Brush inputBrush
                 && Application.Current.Resources["BorderBrush"] is System.Windows.Media.Brush borderBrush
@@ -121,4 +148,5 @@ public partial class ToggleField : UserControl
     public double TrackHeight { get => (double)GetValue(TrackHeightProperty); set => SetValue(TrackHeightProperty, value); }
     public double ThumbSize { get => (double)GetValue(ThumbSizeProperty); set => SetValue(ThumbSizeProperty, value); }
     public bool IsDisconnected { get => (bool)GetValue(IsDisconnectedProperty); set => SetValue(IsDisconnectedProperty, value); }
+    public bool IsUnknown { get => (bool)GetValue(IsUnknownProperty); set => SetValue(IsUnknownProperty, value); }
 }

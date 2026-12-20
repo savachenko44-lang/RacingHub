@@ -15,16 +15,21 @@ public enum WriteLockoutReason
 
 /// <summary>Thrown when a write is attempted while the process-wide lockout is latched.</summary>
 public sealed class WriteLockoutException(WriteLockoutReason reason)
-    : InvalidOperationException($"Process-wide write lockout is latched ({reason}); writes are forbidden until the application is restarted.")
+    : InvalidOperationException($"Process-wide write lockout is latched ({reason}); writes are forbidden until a verified reconnect or application restart.")
 {
     public WriteLockoutReason Reason { get; } = reason;
 }
 
 /// <summary>
 /// Process-wide write lockout (M-6): once any physical release in this process is
-/// unconfirmed/failed, no write may be attempted again — on any transport instance
-/// or device path, including a replugged device under a new path — until the
-/// application restarts. The latch is deliberately independent of per-path claims
+/// unconfirmed/failed, no write may be attempted — on any transport instance
+/// or device path, including a replugged device under a new path. The only
+/// exception is the E6 verified-reconnect clear
+/// (<see cref="TryClearAfterVerifiedReconnect"/>), called by the session after a
+/// reconnect proves the old channel physically released and the fresh snapshot
+/// matches the pre-fault device; the failed-release reasons
+/// (<c>PhysicalReleaseFailed</c>/<c>FailedOpenCleanup</c>) are never clearable
+/// in-process. The latch is deliberately independent of per-path claims
 /// and of <c>IsPoisoned</c>; reads/diagnostics are not blocked.
 ///
 /// Race exclusion: admission (<see cref="EnterWriteScope"/>) and <see cref="Latch"/>
@@ -51,7 +56,10 @@ public static class ProcessWriteLockout
         get { lock (Sync) return _reason; }
     }
 
-    /// <summary>Latches the lockout permanently for this process (first reason wins). Idempotent.</summary>
+    /// <summary>Latches the lockout permanently for this process. Idempotent;
+    /// first reason wins, except that a clearable PhysicalReleaseUnconfirmed
+    /// latch escalates to a terminal failed-release reason when a late failure
+    /// becomes known (never downgraded).</summary>
     public static void Latch(WriteLockoutReason reason)
     {
         lock (Sync)
@@ -60,7 +68,35 @@ public static class ProcessWriteLockout
             {
                 _latched = true;
                 _reason = reason;
+                return;
             }
+
+            if (_reason == WriteLockoutReason.PhysicalReleaseUnconfirmed
+                && reason is WriteLockoutReason.PhysicalReleaseFailed or WriteLockoutReason.FailedOpenCleanup)
+            {
+                _reason = reason;
+            }
+        }
+    }
+
+    /// <summary>
+    /// E6: clears the latch only for a session-verified reconnect (old channel
+    /// physically released, fresh snapshot matched). Refuses while any writer
+    /// scope is active and refuses permanently for the failed-release reasons —
+    /// those keep the process-lifetime M-6 guarantee. Internal: product code
+    /// reaches this only through <c>FFBeastSession</c>'s verified path.
+    /// </summary>
+    internal static bool TryClearAfterVerifiedReconnect()
+    {
+        lock (Sync)
+        {
+            if (!_latched || _activeWriters > 0)
+                return false;
+            if (_reason is WriteLockoutReason.PhysicalReleaseFailed or WriteLockoutReason.FailedOpenCleanup)
+                return false;
+            _latched = false;
+            _reason = null;
+            return true;
         }
     }
 

@@ -4,10 +4,11 @@ using FFBeast.Core.Settings;
 namespace FFBeast.Core.Tests;
 
 /// <summary>
-/// DynamicDampeningStrength READ confirmation (2026-12-09 hardware analysis):
-/// saved RAW Effect payload from the E6-HW session decodes offset 14 u16 LE = 12,
-/// matching the owner-visible configurator value 12%. Reading is enabled only for
-/// exact tuple (1,26,1,1) with PRO registration; writing stays denied/excluded.
+/// DynamicDampeningStrength READ (E12.3/D6/R2): the field decodes from the fixed
+/// Effect struct layout (offset 14, u16 LE) on every firmware tuple and license,
+/// like every other fixed-layout field. Saved RAW vector from the E6-HW session
+/// still decodes to 12; write admission stays license-gated downstream (Light
+/// denied, PRO admitted/attempted with read-back verdict).
 /// </summary>
 public sealed class DynamicDampeningReadTests
 {
@@ -27,41 +28,26 @@ public sealed class DynamicDampeningReadTests
         return api;
     }
 
-    [Theory]
-    [InlineData(1, 26, 1, 1, true, true)]
-    [InlineData(1, 26, 1, 1, false, false)]
-    [InlineData(1, 24, 1, 5, true, false)]
-    [InlineData(0, 26, 1, 1, true, false)]
-    [InlineData(1, 26, 1, 2, true, false)]
-    public void ReadConfirmation_OnlyExactConfirmedTupleWithPro(
-        byte releaseType, byte major, byte minor, byte patch, bool registered, bool expected)
-        => Assert.Equal(expected,
-            FirmwareCompatibility.IsDynamicDampeningReadConfirmed(new FirmwareVersion(releaseType, major, minor, patch), registered));
-
     [Fact]
     public void SavedRawVector_ParsesDynamic12WithNeighborsUnchanged()
     {
         byte[] api = E6EffectApiBuffer();
 
-        var confirmed = FeatureReportParser.ParseEffect(api, dynamicDampeningConfirmed: true);
-        Assert.Equal(12, confirmed.DynamicDampeningStrength);
-        Assert.Equal(540, confirmed.MotionRange);
-        Assert.Equal(2, confirmed.StaticDampeningStrength);
-        Assert.Equal(0, confirmed.SoftStopDampeningStrength);
-        Assert.Equal(100, confirmed.TotalEffectStrength);
-        Assert.Equal(10, confirmed.SoftStopRange);
-        Assert.Equal(100, confirmed.SoftStopStrength);
-        Assert.Equal(-1, confirmed.DirectXConstantDirection);
-        Assert.Equal(100, confirmed.DirectXConstantStrength);
-        Assert.Equal(30, confirmed.DirectXPeriodicStrength);
-
-        var unconfirmed = FeatureReportParser.ParseEffect(api, dynamicDampeningConfirmed: false);
-        Assert.Null(unconfirmed.DynamicDampeningStrength);
-        Assert.Equal(540, unconfirmed.MotionRange);
+        var parsed = FeatureReportParser.ParseEffect(api);
+        Assert.Equal(12, parsed.DynamicDampeningStrength);
+        Assert.Equal(540, parsed.MotionRange);
+        Assert.Equal(2, parsed.StaticDampeningStrength);
+        Assert.Equal(0, parsed.SoftStopDampeningStrength);
+        Assert.Equal(100, parsed.TotalEffectStrength);
+        Assert.Equal(10, parsed.SoftStopRange);
+        Assert.Equal(100, parsed.SoftStopStrength);
+        Assert.Equal(-1, parsed.DirectXConstantDirection);
+        Assert.Equal(100, parsed.DirectXConstantStrength);
+        Assert.Equal(30, parsed.DirectXPeriodicStrength);
     }
 
     [Fact]
-    public void SnapshotCapture_ReadsDynamicOnlyForConfirmedTupleAndLicense()
+    public void SnapshotCapture_ReadsDynamicOnEveryTupleAndLicense()
     {
         byte[] effect = E6EffectApiBuffer();
 
@@ -69,13 +55,13 @@ public sealed class DynamicDampeningReadTests
             ProbeBuffers.Hardware(), effect, ProbeBuffers.Gpio(), ProbeBuffers.Adc(), Fw2611, isRegistered: true);
         Assert.Equal(12, confirmed.GetValue(FieldId.DynamicDampeningStrength));
 
-        SettingsSnapshot wrongTuple = SettingsSnapshot.CaptureFromBuffers(
+        SettingsSnapshot otherTuple = SettingsSnapshot.CaptureFromBuffers(
             ProbeBuffers.Hardware(), effect, ProbeBuffers.Gpio(), ProbeBuffers.Adc(), Fw2415, isRegistered: true);
-        Assert.Null(wrongTuple.GetValue(FieldId.DynamicDampeningStrength));
+        Assert.Equal(12, otherTuple.GetValue(FieldId.DynamicDampeningStrength));
 
         SettingsSnapshot unregistered = SettingsSnapshot.CaptureFromBuffers(
             ProbeBuffers.Hardware(), effect, ProbeBuffers.Gpio(), ProbeBuffers.Adc(), Fw2611, isRegistered: false);
-        Assert.Null(unregistered.GetValue(FieldId.DynamicDampeningStrength));
+        Assert.Equal(12, unregistered.GetValue(FieldId.DynamicDampeningStrength));
     }
 
     [Fact]

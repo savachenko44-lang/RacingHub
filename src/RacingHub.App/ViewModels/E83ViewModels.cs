@@ -19,7 +19,7 @@ public partial class PeripheryRowVm : ObservableObject
         Field = field;
         Options = options;
         OptionValues = optionValues;
-        IsEditable = isEditable;
+        _isEditable = isEditable;
     }
 
     public string Label { get; }
@@ -27,7 +27,7 @@ public partial class PeripheryRowVm : ObservableObject
     public FieldId Field { get; }
     public IReadOnlyList<string> Options { get; }
     public IReadOnlyList<long> OptionValues { get; }
-    public bool IsEditable { get; }
+    [ObservableProperty] private bool _isEditable;
 
     internal Action<PeripheryRowVm>? ChangedCallback;
 
@@ -141,6 +141,8 @@ public partial class EffectsViewModel : ObservableObject
     [ObservableProperty] private double _dxPeriodic;
     [ObservableProperty] private bool _hasDxPeriodic;
     [ObservableProperty] private bool _invertConstantOn;
+    // E2: actual direction outside {-1,1} is neutral-unknown (dash), never Off.
+    [ObservableProperty] private bool _invertConstantOnUnknown;
 
     // E8.6 editability (range-admitted Immediate fields, plus the Light
     // CalibrationSpeed-style attempt where applicable) and PRO-lock display.
@@ -173,8 +175,11 @@ public partial class EffectsViewModel : ObservableObject
     private bool _editorsLocked;
     private SettingsSnapshot? _lastSnapshot;
 
-    /// <summary>E8.6: while an app deferred operation is pending, immediate
-    /// editors lock (their edits would ride along in the deferred Save).</summary>
+    /// <summary>E8.6/E3: editors lock only for durable states — Save/pending
+    /// verification or E6 write lockout (see MainViewModel.ApplyEditorLock).
+    /// Short hardware operations, preset application and a merely staged
+    /// deferred operation intentionally do NOT lock editors: immediate edits
+    /// stay available and ride the same combined Save.</summary>
     public void SetEditorsLocked(bool locked)
     {
         if (_editorsLocked == locked)
@@ -182,9 +187,31 @@ public partial class EffectsViewModel : ObservableObject
             return;
         }
         _editorsLocked = locked;
-        if (_lastSnapshot is not null)
+        RefreshEditability();
+    }
+
+    /// <summary>E21.2-B: lock/unlock must not re-apply values (pending edits
+    /// would be reverted); only availability flags are recomputed.</summary>
+    private void RefreshEditability()
+    {
+        (MotionRangeEditable, MotionRangeProLocked) = AccessFor(_lastSnapshot, FieldId.MotionRange);
+        (TotalEffectEditable, TotalEffectProLocked) = AccessFor(_lastSnapshot, FieldId.TotalEffectStrength);
+        (IntegratedSpringEditable, IntegratedSpringProLocked) = AccessFor(_lastSnapshot, FieldId.IntegratedSpringStrength);
+        (StaticDampeningEditable, StaticDampeningProLocked) = AccessFor(_lastSnapshot, FieldId.StaticDampeningStrength);
+        (DynamicDampeningEditable, DynamicDampeningProLocked) = AccessFor(_lastSnapshot, FieldId.DynamicDampeningStrength);
+        (SoftStopRangeEditable, SoftStopRangeProLocked) = AccessFor(_lastSnapshot, FieldId.SoftStopRange);
+        (SoftStopStrengthEditable, SoftStopStrengthProLocked) = AccessFor(_lastSnapshot, FieldId.SoftStopStrength);
+        (SoftStopDampeningEditable, SoftStopDampeningProLocked) = AccessFor(_lastSnapshot, FieldId.SoftStopDampeningStrength);
+        (DxSpringEditable, DxSpringProLocked) = AccessFor(_lastSnapshot, FieldId.DirectXSpringStrength);
+        (DxConstantEditable, DxConstantProLocked) = AccessFor(_lastSnapshot, FieldId.DirectXConstantStrength);
+        (DxPeriodicEditable, DxPeriodicProLocked) = AccessFor(_lastSnapshot, FieldId.DirectXPeriodicStrength);
+        (InvertConstantEditable, InvertConstantProLocked) = AccessFor(_lastSnapshot, FieldId.DirectXConstantDirection);
+        if (_editorsLocked)
         {
-            Apply(_lastSnapshot);
+            MotionRangeEditable = TotalEffectEditable = IntegratedSpringEditable = StaticDampeningEditable
+                = DynamicDampeningEditable = SoftStopRangeEditable = SoftStopStrengthEditable
+                = SoftStopDampeningEditable = DxSpringEditable = DxConstantEditable = DxPeriodicEditable
+                = InvertConstantEditable = false;
         }
     }
 
@@ -234,30 +261,13 @@ public partial class EffectsViewModel : ObservableObject
         DxConstant = Get(snapshot, FieldId.DirectXConstantStrength, out bool dxc); HasDxConstant = dxc;
         DxPeriodic = Get(snapshot, FieldId.DirectXPeriodicStrength, out bool dxp); HasDxPeriodic = dxp;
         InvertConstantOn = snapshot?.GetValue(FieldId.DirectXConstantDirection) == 1;
-        (MotionRangeEditable, MotionRangeProLocked) = AccessFor(snapshot, FieldId.MotionRange);
+        InvertConstantOnUnknown = snapshot?.GetValue(FieldId.DirectXConstantDirection) is { } dxDir && dxDir is not (-1 or 1);
         // Manual-input maximum by license (E8.6 PRO ranges): Light 1080,
         // PRO 2700 (owner-approved shipped Setup, read back after Save).
         // The slider range stays 180-1080 on both licenses (UI Maximum);
         // values above the slider range show the thumb at the far right.
         MotionRangeMaximum = snapshot is not null && snapshot.IsRegistered ? 2700 : 1080;
-        (TotalEffectEditable, TotalEffectProLocked) = AccessFor(snapshot, FieldId.TotalEffectStrength);
-        (IntegratedSpringEditable, IntegratedSpringProLocked) = AccessFor(snapshot, FieldId.IntegratedSpringStrength);
-        (StaticDampeningEditable, StaticDampeningProLocked) = AccessFor(snapshot, FieldId.StaticDampeningStrength);
-        (DynamicDampeningEditable, DynamicDampeningProLocked) = AccessFor(snapshot, FieldId.DynamicDampeningStrength);
-        (SoftStopRangeEditable, SoftStopRangeProLocked) = AccessFor(snapshot, FieldId.SoftStopRange);
-        (SoftStopStrengthEditable, SoftStopStrengthProLocked) = AccessFor(snapshot, FieldId.SoftStopStrength);
-        (SoftStopDampeningEditable, SoftStopDampeningProLocked) = AccessFor(snapshot, FieldId.SoftStopDampeningStrength);
-        (DxSpringEditable, DxSpringProLocked) = AccessFor(snapshot, FieldId.DirectXSpringStrength);
-        (DxConstantEditable, DxConstantProLocked) = AccessFor(snapshot, FieldId.DirectXConstantStrength);
-        (DxPeriodicEditable, DxPeriodicProLocked) = AccessFor(snapshot, FieldId.DirectXPeriodicStrength);
-        (InvertConstantEditable, InvertConstantProLocked) = AccessFor(snapshot, FieldId.DirectXConstantDirection);
-        if (_editorsLocked)
-        {
-            MotionRangeEditable = TotalEffectEditable = IntegratedSpringEditable = StaticDampeningEditable
-                = DynamicDampeningEditable = SoftStopRangeEditable = SoftStopStrengthEditable
-                = SoftStopDampeningEditable = DxSpringEditable = DxConstantEditable = DxPeriodicEditable
-                = InvertConstantEditable = false;
-        }
+        RefreshEditability();
         RefreshTexts();
     }
 
@@ -287,9 +297,13 @@ public partial class EngineeringViewModel : ObservableObject
     [ObservableProperty] private bool _hasBrakingLimit;
     [ObservableProperty] private double? _polePairs;
     [ObservableProperty] private bool _enableForcesOn;
+    // E2: actuals outside each toggle's legitimate set render as neutral dash.
+    [ObservableProperty] private bool _enableForcesOnUnknown;
     [ObservableProperty] private double? _encoderCpr;
     [ObservableProperty] private bool _invertJoystickOn;
+    [ObservableProperty] private bool _invertJoystickOnUnknown;
     [ObservableProperty] private bool _invertForceOn;
+    [ObservableProperty] private bool _invertForceOnUnknown;
     [ObservableProperty] private double _pGain;
     [ObservableProperty] private bool _hasPGain;
     [ObservableProperty] private double _iGain;
@@ -299,6 +313,7 @@ public partial class EngineeringViewModel : ObservableObject
     [ObservableProperty] private double _speedBufferSize;
     [ObservableProperty] private bool _hasSpeedBufferSize;
     [ObservableProperty] private bool _debugForcesOn;
+    [ObservableProperty] private bool _debugForcesOnUnknown;
     [ObservableProperty] private double _calibrationMagnitude;
     [ObservableProperty] private bool _hasCalibrationMagnitude;
     [ObservableProperty] private double _calibrationSpeed;
@@ -342,9 +357,38 @@ public partial class EngineeringViewModel : ObservableObject
             return;
         }
         _editorsLocked = locked;
-        if (_lastSnapshot is not null)
+        RefreshEditability();
+    }
+
+    /// <summary>E21.2-B: lock/unlock only recomputes availability flags; current
+    /// editor values (including pending/desired ones) are preserved.</summary>
+    private void RefreshEditability()
+    {
+        (PowerLimitEditable, PowerLimitProLocked) = EffectsViewModel.AccessFor(_lastSnapshot, FieldId.PowerLimit);
+        (BrakingLimitEditable, BrakingLimitProLocked) = EffectsViewModel.AccessFor(_lastSnapshot, FieldId.BrakingLimit);
+        (PGainEditable, PGainProLocked) = EffectsViewModel.AccessFor(_lastSnapshot, FieldId.PGain);
+        (IGainEditable, IGainProLocked) = EffectsViewModel.AccessFor(_lastSnapshot, FieldId.IGain);
+        (PositionSmoothingEditable, PositionSmoothingProLocked) = EffectsViewModel.AccessFor(_lastSnapshot, FieldId.PositionSmoothing);
+        (SpeedBufferSizeEditable, SpeedBufferSizeProLocked) = EffectsViewModel.AccessFor(_lastSnapshot, FieldId.SpeedBufferSize);
+        (PolePairsEditable, PolePairsProLocked) = EffectsViewModel.AccessFor(_lastSnapshot, FieldId.PolePairs);
+        (EncoderCprEditable, EncoderCprProLocked) = EffectsViewModel.AccessFor(_lastSnapshot, FieldId.EncoderCPR);
+        (CalibrationMagnitudeEditable, CalibrationMagnitudeProLocked) = EffectsViewModel.AccessFor(_lastSnapshot, FieldId.CalibrationMagnitude);
+        (CalibrationSpeedEditable, CalibrationSpeedProLocked) = EffectsViewModel.AccessFor(_lastSnapshot, FieldId.CalibrationSpeed);
+        // ForceEnabled uses the deferred path (AfterSaveReboot): editable whenever
+        // a snapshot is present and editors are not locked (E3/F3); the session
+        // additionally guards pending-operation conflicts.
+        // E12.3 (D6): deferred staging is offered on any firmware tuple with a
+        // correctly parsed snapshot; session/writer guards still apply.
+        EnableForcesEditable = _lastSnapshot is not null && !_editorsLocked;
+        (InvertJoystickEditable, InvertJoystickProLocked) = EffectsViewModel.AccessFor(_lastSnapshot, FieldId.EncoderDirection);
+        (InvertForceEditable, InvertForceProLocked) = EffectsViewModel.AccessFor(_lastSnapshot, FieldId.ForceDirection);
+        (DebugForcesEditable, DebugForcesProLocked) = EffectsViewModel.AccessFor(_lastSnapshot, FieldId.DebugTorque);
+        if (_editorsLocked)
         {
-            Apply(_lastSnapshot);
+            PowerLimitEditable = BrakingLimitEditable = PGainEditable = IGainEditable
+                = PositionSmoothingEditable = SpeedBufferSizeEditable = CalibrationMagnitudeEditable = CalibrationSpeedEditable
+                = PolePairsEditable = EncoderCprEditable
+                = InvertJoystickEditable = InvertForceEditable = DebugForcesEditable = false;
         }
     }
 
@@ -366,39 +410,21 @@ public partial class EngineeringViewModel : ObservableObject
         BrakingLimit = EffectsViewModel.Get(snapshot, FieldId.BrakingLimit, out bool bl); HasBrakingLimit = bl;
         PolePairs = snapshot?.GetValue(FieldId.PolePairs) is { } ppv ? ppv : null;
         EnableForcesOn = snapshot?.GetValue(FieldId.ForceEnabled) == 1;
+        EnableForcesOnUnknown = snapshot?.GetValue(FieldId.ForceEnabled) is { } fe && fe is not (0 or 1);
         EncoderCpr = snapshot?.GetValue(FieldId.EncoderCPR) is { } ecv ? ecv : null;
         InvertJoystickOn = snapshot?.GetValue(FieldId.EncoderDirection) == 1;
+        InvertJoystickOnUnknown = snapshot?.GetValue(FieldId.EncoderDirection) is { } encDir && encDir is not (-1 or 1);
         InvertForceOn = snapshot?.GetValue(FieldId.ForceDirection) == 1;
+        InvertForceOnUnknown = snapshot?.GetValue(FieldId.ForceDirection) is { } forceDir && forceDir is not (-1 or 1);
         PGain = EffectsViewModel.Get(snapshot, FieldId.PGain, out bool pg); HasPGain = pg;
         IGain = EffectsViewModel.Get(snapshot, FieldId.IGain, out bool ig); HasIGain = ig;
         PositionSmoothing = EffectsViewModel.Get(snapshot, FieldId.PositionSmoothing, out bool ps); HasPositionSmoothing = ps;
         SpeedBufferSize = EffectsViewModel.Get(snapshot, FieldId.SpeedBufferSize, out bool sb); HasSpeedBufferSize = sb;
         DebugForcesOn = snapshot?.GetValue(FieldId.DebugTorque) == 1;
+        DebugForcesOnUnknown = snapshot?.GetValue(FieldId.DebugTorque) is { } dbg && dbg is not (0 or 1);
         CalibrationMagnitude = EffectsViewModel.Get(snapshot, FieldId.CalibrationMagnitude, out bool cm); HasCalibrationMagnitude = cm;
         CalibrationSpeed = EffectsViewModel.Get(snapshot, FieldId.CalibrationSpeed, out bool cs); HasCalibrationSpeed = cs;
-        (PowerLimitEditable, PowerLimitProLocked) = EffectsViewModel.AccessFor(snapshot, FieldId.PowerLimit);
-        (BrakingLimitEditable, BrakingLimitProLocked) = EffectsViewModel.AccessFor(snapshot, FieldId.BrakingLimit);
-        (PGainEditable, PGainProLocked) = EffectsViewModel.AccessFor(snapshot, FieldId.PGain);
-        (IGainEditable, IGainProLocked) = EffectsViewModel.AccessFor(snapshot, FieldId.IGain);
-        (PositionSmoothingEditable, PositionSmoothingProLocked) = EffectsViewModel.AccessFor(snapshot, FieldId.PositionSmoothing);
-        (SpeedBufferSizeEditable, SpeedBufferSizeProLocked) = EffectsViewModel.AccessFor(snapshot, FieldId.SpeedBufferSize);
-        (PolePairsEditable, PolePairsProLocked) = EffectsViewModel.AccessFor(snapshot, FieldId.PolePairs);
-        (EncoderCprEditable, EncoderCprProLocked) = EffectsViewModel.AccessFor(snapshot, FieldId.EncoderCPR);
-        (CalibrationMagnitudeEditable, CalibrationMagnitudeProLocked) = EffectsViewModel.AccessFor(snapshot, FieldId.CalibrationMagnitude);
-        (CalibrationSpeedEditable, CalibrationSpeedProLocked) = EffectsViewModel.AccessFor(snapshot, FieldId.CalibrationSpeed);
-        // ForceEnabled uses the deferred path (AfterSaveReboot): editable whenever
-        // a snapshot is present; the session guards pending-operation conflicts.
-        EnableForcesEditable = snapshot is not null;
-        (InvertJoystickEditable, InvertJoystickProLocked) = EffectsViewModel.AccessFor(snapshot, FieldId.EncoderDirection);
-        (InvertForceEditable, InvertForceProLocked) = EffectsViewModel.AccessFor(snapshot, FieldId.ForceDirection);
-        (DebugForcesEditable, DebugForcesProLocked) = EffectsViewModel.AccessFor(snapshot, FieldId.DebugTorque);
-        if (_editorsLocked)
-        {
-            PowerLimitEditable = BrakingLimitEditable = PGainEditable = IGainEditable
-                = PositionSmoothingEditable = SpeedBufferSizeEditable = CalibrationMagnitudeEditable = CalibrationSpeedEditable
-                = PolePairsEditable = EncoderCprEditable
-                = InvertJoystickEditable = InvertForceEditable = DebugForcesEditable = false;
-        }
+        RefreshEditability();
         RefreshTexts();
     }
 
@@ -425,6 +451,7 @@ public partial class AxisViewModel : ObservableObject
     [ObservableProperty] private double _buttonLow;
     [ObservableProperty] private double _buttonHigh;
     [ObservableProperty] private bool _invertOn;
+    [ObservableProperty] private bool _invertOnUnknown;
     [ObservableProperty] private bool _hasValues;
 
     public string LowerText => HasValues ? $"{(long)LowerDeadZone}" : "—";
@@ -472,10 +499,40 @@ public partial class PeripheryViewModel : ObservableObject
             return;
         }
         _editorsLocked = locked;
-        if (_snapshot is not null)
+        RefreshEditability();
+    }
+
+    /// <summary>E21.2-B: lock/unlock only recomputes availability flags (rows,
+    /// combos, SPI/axis inputs keep their current values).</summary>
+    private void RefreshEditability()
+    {
+        ResetCenterZ0Editable = _snapshot is not null && !_snapshot.IsRegistered && !_editorsLocked;
+        bool proEditable = _snapshot is not null && _snapshot.IsRegistered && !_editorsLocked;
+        SettingsSnapshot? avail = _confirmedSnapshot ?? _snapshot;
+        bool hasGeneric = Enumerable.Range(0, 8).Any(i => avail?.GetValue(FieldId.PinMode, i) == 1);
+        bool hasAnalog = Enumerable.Range(0, 10).Any(i => avail?.GetValue(FieldId.PinMode, i) == 2);
+        bool spiCustom = avail?.GetValue(FieldId.ExtensionMode) == 1;
+        bool gpioButtonsEditable = proEditable && hasGeneric;
+        bool shiftRegisterEditable = proEditable && spiCustom;
+        bool axesEditable = proEditable && hasAnalog;
+
+        foreach (PeripheryRowVm row in PinsLeft.Concat(PinsRight).Concat(Encoders))
         {
-            Apply(_snapshot);
+            row.IsEditable = proEditable;
         }
+        foreach (PeripheryRowVm row in Buttons1)
+        {
+            row.IsEditable = gpioButtonsEditable;
+        }
+        foreach (PeripheryRowVm row in Buttons2.Concat(Buttons3).Concat(Buttons4))
+        {
+            row.IsEditable = shiftRegisterEditable;
+        }
+        foreach (AxisViewModel axis in Axes)
+        {
+            axis.IsEditable = axesEditable;
+        }
+        SpiEditable = proEditable;
     }
 
     public ObservableCollection<PeripheryRowVm> PinsLeft { get; } = [];
@@ -498,12 +555,47 @@ public partial class PeripheryViewModel : ObservableObject
     [ObservableProperty] private int _spiModeIndex;
     [ObservableProperty] private int _spiLatchModeIndex;
     [ObservableProperty] private bool _spiEditable;
-    public IReadOnlyList<string> ExtensionModeOptions { get; } = ["Disabled", "Custom"];
-    public IReadOnlyList<string> SpiModeOptions { get; } = ["Mode 0", "Mode 1", "Mode 2", "Mode 3"];
-    public IReadOnlyList<string> SpiLatchModeOptions { get; } = ["Latch UP", "Latch DOWN"];
+    // E2: SPI combo options are rebuilt on Apply so a factual value outside
+    // the offered list stays visible as an inserted first option (neutral
+    // official/raw text); the parallel value lists map SelectedIndex→value.
+    public ObservableCollection<string> ExtensionModeOptions { get; } = ["Disabled", "Custom"];
+    public ObservableCollection<string> SpiModeOptions { get; } = ["Mode 0", "Mode 1", "Mode 2", "Mode 3"];
+    public ObservableCollection<string> SpiLatchModeOptions { get; } = ["Latch UP", "Latch DOWN"];
+    private readonly List<long> _extensionModeValues = [0, 1];
+    private readonly List<long> _spiModeValues = [0, 1, 2, 3];
+    private readonly List<long> _spiLatchModeValues = [0, 1];
+
+    public long ExtensionModeValueAt(int index)
+        => index >= 0 && index < _extensionModeValues.Count ? _extensionModeValues[index] : index;
+    public long SpiModeValueAt(int index)
+        => index >= 0 && index < _spiModeValues.Count ? _spiModeValues[index] : index;
+    public long SpiLatchModeValueAt(int index)
+        => index >= 0 && index < _spiLatchModeValues.Count ? _spiLatchModeValues[index] : index;
+
+    private static int ApplySpiOptions(ObservableCollection<string> options, List<long> values,
+        long[] standardValues, long? actual, Func<long, string> map)
+    {
+        options.Clear();
+        values.Clear();
+        if (actual is not null && !standardValues.Contains(actual.Value))
+        {
+            options.Add(map(actual.Value));
+            values.Add(actual.Value);
+        }
+
+        foreach (long v in standardValues)
+        {
+            options.Add(map(v));
+            values.Add(v);
+        }
+
+        return actual is { } a ? values.IndexOf(a) : -1;
+    }
     [ObservableProperty] private string _selectedTab = "gpio";
     [ObservableProperty] private bool _isLight;
     [ObservableProperty] private bool _resetCenterZ0On;
+    // E2: PinMode[8] outside the {0,7} proxy set is neutral-unknown (dash).
+    [ObservableProperty] private bool _resetCenterZ0Unknown;
     [ObservableProperty] private bool _resetCenterZ0Editable;
 
     // E8.6-PRO-Periphery availability from the Confirmed (device-applied)
@@ -532,8 +624,8 @@ public partial class PeripheryViewModel : ObservableObject
 
     /// <summary>GPIO mode lists per shipped Setup matrix (owner-confirmed
     /// 2026-12-12): common modes for all ten pins, Generic button on Pin 1–8,
-    /// Analog on Pin 1–3 only, Braking PWM on Pin 8 only (displayed; writing
-    /// it stays blocked in Core pending the owner's unlock decision).</summary>
+    /// Analog on Pin 1–3 only, Braking PWM on Pin 8 only (admitted for
+    /// writing after the PIN8 hardware proof of 2026-12-14, idx 7 only).</summary>
     private static long[] PinOptionsFor(int index) => index switch
     {
         <= 2 => [0, 1, 2, 3, 4, 5, 6, 7, 9, 10],
@@ -559,18 +651,24 @@ public partial class PeripheryViewModel : ObservableObject
         OnPropertyChanged(nameof(IsProOrDisconnected));
         IsLight = snapshot is not null && !snapshot.IsRegistered;
         ResetCenterZ0On = snapshot?.GetValue(FieldId.PinMode, 8) == 7;
+        ResetCenterZ0Unknown = snapshot?.GetValue(FieldId.PinMode, 8) is { } z0 && z0 is not (0 or 7);
         // The Z0 tab is the Light periphery surface: selectable/editable only on
         // Light. A Light→PRO transition in one process must not leave it selected.
-        ResetCenterZ0Editable = snapshot is not null && !snapshot.IsRegistered;
+        // E3/F3: also suppressed while editors are locked (Save/preset in flight).
+        ResetCenterZ0Editable = snapshot is not null && !snapshot.IsRegistered && !_editorsLocked;
         if (IsLight)
         {
             SelectedTab = "z0";
         }
-        else if (snapshot is { IsRegistered: true } && SelectedTab == "z0")
+        else if (SelectedTab == "z0")
         {
+            // E12.4 (D8): Z0 exists only on Light; on PRO and after a disconnect
+            // (snapshot null) fall back to GPIO so a tab is always visibly selected.
             SelectedTab = "gpio";
         }
 
+        // E12.3 (D6): PRO periphery writes are offered on any firmware tuple
+        // with a correctly parsed snapshot; license and editor-lock still gate.
         bool proEditable = snapshot is not null && snapshot.IsRegistered && !_editorsLocked;
 
         // Availability from the Confirmed (device-applied) snapshot only:
@@ -607,9 +705,12 @@ public partial class PeripheryViewModel : ObservableObject
         SpiLatchModeText = Text(snapshot, FieldId.SpiLatchMode, PeripheryModeTexts.SpiLatchMode);
         SpiLatchDelayText = Raw(snapshot, FieldId.SpiLatchDelay);
         SpiClkPulseLengthText = Raw(snapshot, FieldId.SpiClkPulseLength);
-        ExtensionModeIndex = snapshot?.GetValue(FieldId.ExtensionMode) is { } em ? (int)em : -1;
-        SpiModeIndex = snapshot?.GetValue(FieldId.SpiMode) is { } sm ? (int)sm : -1;
-        SpiLatchModeIndex = snapshot?.GetValue(FieldId.SpiLatchMode) is { } lm ? (int)lm : -1;
+        ExtensionModeIndex = ApplySpiOptions(ExtensionModeOptions, _extensionModeValues,
+            [0, 1], snapshot?.GetValue(FieldId.ExtensionMode), PeripheryModeTexts.ExtensionMode);
+        SpiModeIndex = ApplySpiOptions(SpiModeOptions, _spiModeValues,
+            [0, 1, 2, 3], snapshot?.GetValue(FieldId.SpiMode), PeripheryModeTexts.SpiMode);
+        SpiLatchModeIndex = ApplySpiOptions(SpiLatchModeOptions, _spiLatchModeValues,
+            [0, 1], snapshot?.GetValue(FieldId.SpiLatchMode), PeripheryModeTexts.SpiLatchMode);
         SpiLatchDelayInput = snapshot?.GetValue(FieldId.SpiLatchDelay) is { } delay ? delay : null;
         SpiClkPulseLengthInput = snapshot?.GetValue(FieldId.SpiClkPulseLength) is { } clk ? clk : null;
         SpiEditable = proEditable;
@@ -623,6 +724,7 @@ public partial class PeripheryViewModel : ObservableObject
             axis.ButtonLow = Val(snapshot, FieldId.AdcToButtonLow, a);
             axis.ButtonHigh = Val(snapshot, FieldId.AdcToButtonHigh, a);
             axis.InvertOn = snapshot?.GetValue(FieldId.AdcInvert, a) == 1;
+            axis.InvertOnUnknown = snapshot?.GetValue(FieldId.AdcInvert, a) is { } inv && inv is not (0 or 1);
             axis.HasValues = snapshot?.GetValue(FieldId.AdcMinDeadZone, a) is not null;
             axis.IsEditable = axesEditable;
         }

@@ -75,7 +75,7 @@
         </Style>
         <Style x:Key="BrakeTile0" TargetType="Button" BasedOn="{StaticResource PedalTileButton}">
             <Style.Triggers>
-                <DataTrigger Binding="{Binding Pedals.Brake.CurveMode}" Value="0">
+                <DataTrigger Binding="{Binding Pedals.Brake.CurveModeDisplay}" Value="0">
                     <Setter Property="BorderBrush" Value="{StaticResource DangerBrush}" />
                     <Setter Property="BorderThickness" Value="2" />
                 </DataTrigger>
@@ -83,7 +83,7 @@
         </Style>
         <Style x:Key="BrakeTile1" TargetType="Button" BasedOn="{StaticResource PedalTileButton}">
             <Style.Triggers>
-                <DataTrigger Binding="{Binding Pedals.Brake.CurveMode}" Value="1">
+                <DataTrigger Binding="{Binding Pedals.Brake.CurveModeDisplay}" Value="1">
                     <Setter Property="BorderBrush" Value="{StaticResource DangerBrush}" />
                     <Setter Property="BorderThickness" Value="2" />
                 </DataTrigger>
@@ -91,7 +91,7 @@
         </Style>
         <Style x:Key="BrakeTile2" TargetType="Button" BasedOn="{StaticResource PedalTileButton}">
             <Style.Triggers>
-                <DataTrigger Binding="{Binding Pedals.Brake.CurveMode}" Value="2">
+                <DataTrigger Binding="{Binding Pedals.Brake.CurveModeDisplay}" Value="2">
                     <Setter Property="BorderBrush" Value="{StaticResource DangerBrush}" />
                     <Setter Property="BorderThickness" Value="2" />
                 </DataTrigger>
@@ -99,7 +99,7 @@
         </Style>
         <Style x:Key="BrakeTile3" TargetType="Button" BasedOn="{StaticResource PedalTileButton}">
             <Style.Triggers>
-                <DataTrigger Binding="{Binding Pedals.Brake.CurveMode}" Value="3">
+                <DataTrigger Binding="{Binding Pedals.Brake.CurveModeDisplay}" Value="3">
                     <Setter Property="BorderBrush" Value="{StaticResource DangerBrush}" />
                     <Setter Property="BorderThickness" Value="2" />
                 </DataTrigger>
@@ -107,7 +107,7 @@
         </Style>
         <Style x:Key="BrakeTile4" TargetType="Button" BasedOn="{StaticResource PedalTileButton}">
             <Style.Triggers>
-                <DataTrigger Binding="{Binding Pedals.Brake.CurveMode}" Value="4">
+                <DataTrigger Binding="{Binding Pedals.Brake.CurveModeDisplay}" Value="4">
                     <Setter Property="BorderBrush" Value="{StaticResource DangerBrush}" />
                     <Setter Property="BorderThickness" Value="2" />
                 </DataTrigger>
@@ -115,7 +115,7 @@
         </Style>
         <Style x:Key="GasTile0" TargetType="Button" BasedOn="{StaticResource PedalTileButton}">
             <Style.Triggers>
-                <DataTrigger Binding="{Binding Pedals.Gas.CurveMode}" Value="0">
+                <DataTrigger Binding="{Binding Pedals.Gas.CurveModeDisplay}" Value="0">
                     <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
                     <Setter Property="BorderThickness" Value="2" />
                 </DataTrigger>
@@ -123,7 +123,7 @@
         </Style>
         <Style x:Key="GasTile1" TargetType="Button" BasedOn="{StaticResource PedalTileButton}">
             <Style.Triggers>
-                <DataTrigger Binding="{Binding Pedals.Gas.CurveMode}" Value="1">
+                <DataTrigger Binding="{Binding Pedals.Gas.CurveModeDisplay}" Value="1">
                     <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
                     <Setter Property="BorderThickness" Value="2" />
                 </DataTrigger>
@@ -131,7 +131,7 @@
         </Style>
         <Style x:Key="GasTile2" TargetType="Button" BasedOn="{StaticResource PedalTileButton}">
             <Style.Triggers>
-                <DataTrigger Binding="{Binding Pedals.Gas.CurveMode}" Value="2">
+                <DataTrigger Binding="{Binding Pedals.Gas.CurveModeDisplay}" Value="2">
                     <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
                     <Setter Property="BorderThickness" Value="2" />
                 </DataTrigger>
@@ -139,7 +139,7 @@
         </Style>
         <Style x:Key="GasTile3" TargetType="Button" BasedOn="{StaticResource PedalTileButton}">
             <Style.Triggers>
-                <DataTrigger Binding="{Binding Pedals.Gas.CurveMode}" Value="3">
+                <DataTrigger Binding="{Binding Pedals.Gas.CurveModeDisplay}" Value="3">
                     <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
                     <Setter Property="BorderThickness" Value="2" />
                 </DataTrigger>
@@ -147,7 +147,7 @@
         </Style>
         <Style x:Key="GasTile4" TargetType="Button" BasedOn="{StaticResource PedalTileButton}">
             <Style.Triggers>
-                <DataTrigger Binding="{Binding Pedals.Gas.CurveMode}" Value="4">
+                <DataTrigger Binding="{Binding Pedals.Gas.CurveModeDisplay}" Value="4">
                     <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
                     <Setter Property="BorderThickness" Value="2" />
                 </DataTrigger>
@@ -279,7 +279,7 @@
                                         Value="{Binding Pedals.Brake.Deadzone}" />
                                 <TextBlock Grid.Column="1" Style="{StaticResource BodyText}" HorizontalAlignment="Right"
                                            VerticalAlignment="Center" Foreground="{StaticResource DangerBrush}"
-                                           Text="{Binding Pedals.Brake.Deadzone, StringFormat={}{0}%}" />
+                                           Text="{Binding Pedals.Brake.DeadzoneText}" />
                             </Grid>
                         </Grid>
                         <Grid Grid.Row="4" Margin="0,14,0,0">
@@ -351,7 +351,8 @@
                                                    Zero="{Binding Pedals.Brake.Zero}"
                                                    Axis="{Binding Pedals.Brake.Axis}"
                                                    Valid="{Binding Pedals.Brake.Valid}"
-                                                   CanEdit="{Binding Pedals.Brake.ControlsEnabled}"
+                                                   HasData="{Binding Pedals.Brake.HasData}"
+                                                   CanEdit="{Binding Pedals.Brake.CommandsEnabled}"
                                                    ApplyPending="{Binding Pedals.ApplyPending}"
                                                    AccentBrush="{StaticResource DangerBrush}" />
                         <Grid Grid.Row="6" Margin="0,12,0,0">
@@ -370,7 +371,7 @@
                                     Width="{Binding PedalsSavePresetWidth}"
                                     Height="{Binding ValueBoxHeight}" FontSize="{Binding DropdownFontSize}"
                                     Content="{Binding Loc[Page_Pedals_SavePreset]}"
-                                    IsEnabled="{Binding Pedals.Brake.PresetsEnabled}"
+                                    IsEnabled="{Binding Pedals.Brake.ControlsEnabled}"
                                     Command="{Binding Pedals.SavePresetCommand}" CommandParameter="B" />
                             <Button Grid.Column="2" Style="{StaticResource SecondaryWideButton}" Margin="0,0,6,0"
                                     Width="36" Height="{Binding ValueBoxHeight}" Content="×" FontSize="16"
@@ -381,7 +382,7 @@
                                     Width="{Binding PedalsResetCurveWidth}"
                                     Height="{Binding ValueBoxHeight}" FontSize="{Binding DropdownFontSize}"
                                     Content="{Binding Loc[Page_Pedals_ResetCurve]}"
-                                    IsEnabled="{Binding Pedals.Brake.PresetsEnabled}"
+                                    IsEnabled="{Binding Pedals.Brake.ControlsEnabled}"
                                     Command="{Binding Pedals.ResetCurveCommand}" CommandParameter="B" />
                         </Grid>
                     </Grid>
@@ -468,7 +469,7 @@
                                         Value="{Binding Pedals.Gas.Deadzone}" />
                                 <TextBlock Grid.Column="1" Style="{StaticResource BodyText}" HorizontalAlignment="Right"
                                            VerticalAlignment="Center" Foreground="{StaticResource AccentBrush}"
-                                           Text="{Binding Pedals.Gas.Deadzone, StringFormat={}{0}%}" />
+                                           Text="{Binding Pedals.Gas.DeadzoneText}" />
                             </Grid>
                         </Grid>
                         <Grid Grid.Row="4" Margin="0,14,0,0">
@@ -540,7 +541,8 @@
                                                    Zero="{Binding Pedals.Gas.Zero}"
                                                    Axis="{Binding Pedals.Gas.Axis}"
                                                    Valid="{Binding Pedals.Gas.Valid}"
-                                                   CanEdit="{Binding Pedals.Gas.ControlsEnabled}"
+                                                   HasData="{Binding Pedals.Gas.HasData}"
+                                                   CanEdit="{Binding Pedals.Gas.CommandsEnabled}"
                                                    ApplyPending="{Binding Pedals.ApplyPending}"
                                                    AccentBrush="{StaticResource AccentBrush}" />
                         <Grid Grid.Row="6" Margin="0,12,0,0">
@@ -559,7 +561,7 @@
                                     Width="{Binding PedalsSavePresetWidth}"
                                     Height="{Binding ValueBoxHeight}" FontSize="{Binding DropdownFontSize}"
                                     Content="{Binding Loc[Page_Pedals_SavePreset]}"
-                                    IsEnabled="{Binding Pedals.Gas.PresetsEnabled}"
+                                    IsEnabled="{Binding Pedals.Gas.ControlsEnabled}"
                                     Command="{Binding Pedals.SavePresetCommand}" CommandParameter="T" />
                             <Button Grid.Column="2" Style="{StaticResource SecondaryWideButton}" Margin="0,0,6,0"
                                     Width="36" Height="{Binding ValueBoxHeight}" Content="×" FontSize="16"
@@ -570,7 +572,7 @@
                                     Width="{Binding PedalsResetCurveWidth}"
                                     Height="{Binding ValueBoxHeight}" FontSize="{Binding DropdownFontSize}"
                                     Content="{Binding Loc[Page_Pedals_ResetCurve]}"
-                                    IsEnabled="{Binding Pedals.Gas.PresetsEnabled}"
+                                    IsEnabled="{Binding Pedals.Gas.ControlsEnabled}"
                                     Command="{Binding Pedals.ResetCurveCommand}" CommandParameter="T" />
                         </Grid>
                     </Grid>

@@ -85,9 +85,9 @@ public sealed class SettingsSnapshot
         return snapshot;
     }
 
-    /// <summary>Captures from raw 65-byte API buffers. DynamicDampening is read only for the
-    /// hardware-confirmed tuple/license (see FirmwareCompatibility.IsDynamicDampeningReadConfirmed);
-    /// otherwise it stays null/unknown and is never interpreted from padding.</summary>
+    /// <summary>Captures from raw 65-byte API buffers. E12.3 (D6/R2): all fields are
+    /// decoded from the fixed struct layout on every tuple, DynamicDampening included;
+    /// license/write restrictions are enforced at admission, not at read time.</summary>
     public static SettingsSnapshot CaptureFromBuffers(
         ReadOnlySpan<byte> hardwareApiBuffer,
         ReadOnlySpan<byte> effectApiBuffer,
@@ -97,8 +97,7 @@ public sealed class SettingsSnapshot
         bool isRegistered)
         => Capture(
             FeatureReportParser.ParseHardware(hardwareApiBuffer),
-            FeatureReportParser.ParseEffect(effectApiBuffer,
-                dynamicDampeningConfirmed: FirmwareCompatibility.IsDynamicDampeningReadConfirmed(firmware, isRegistered)),
+            FeatureReportParser.ParseEffect(effectApiBuffer),
             FeatureReportParser.ParseGpio(gpioApiBuffer),
             FeatureReportParser.ParseAdc(adcApiBuffer),
             firmware,

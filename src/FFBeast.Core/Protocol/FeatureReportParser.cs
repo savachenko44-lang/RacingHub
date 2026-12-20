@@ -20,12 +20,16 @@ public static class FeatureReportParser
     private static uint U32(ReadOnlySpan<byte> p, int offset) => BinaryPrimitives.ReadUInt32LittleEndian(p.Slice(offset, 4));
     private static sbyte I8(ReadOnlySpan<byte> p, int offset) => (sbyte)p[offset];
 
-    /// <param name="dynamicDampeningConfirmed">
-    /// True only when the exact firmware tuple is confirmed to carry field 10.
-    /// When false the bytes at payload offset 14 are uninterpreted padding and the
-    /// model value stays null (Unknown) - never a guessed number. Determination belongs to the confirmed-tuple registry (E4–E5 deferred requirement), never an arbitrary caller/user flag.
-    /// </param>
-    public static EffectSettings ParseEffect(ReadOnlySpan<byte> apiBuffer, bool dynamicDampeningConfirmed)
+    /// <summary>
+    /// Parses the Effect report. E12.3 (D6/R2): field 10 (DynamicDampeningStrength,
+    /// u16 at payload offset 14) is decoded on every tuple, like every other
+    /// fixed-layout field (e.g. IntegratedSpringStrength, introduced in RC.24.1.4
+    /// and always decoded). The protocol carries no presence/capability flag for
+    /// field 10, so presence is the fixed 64-byte struct layout itself, validated
+    /// by Report ID + length in <see cref="HidReportBuffer.ExtractPayload"/>;
+    /// write admission remains license-gated and read-back-verified downstream.
+    /// </summary>
+    public static EffectSettings ParseEffect(ReadOnlySpan<byte> apiBuffer)
     {
         var p = HidReportBuffer.ExtractPayload(apiBuffer, EffectSettingsReportId);
         return new EffectSettings
@@ -41,16 +45,16 @@ public static class FeatureReportParser
             DirectXSpringStrength = p[11],
             DirectXConstantStrength = p[12],
             DirectXPeriodicStrength = p[13],
-            DynamicDampeningStrength = dynamicDampeningConfirmed ? U16(p, 14) : null,
+            DynamicDampeningStrength = U16(p, 14),
             Raw = new RawPayload64(p),
         };
     }
 
     /// <summary>E8.5.3 Light L-0 (read-only diagnostic): raw UInt16 LE at Effect
-    /// payload offset 14-15 regardless of the DynamicDampening read-confirmation
-    /// gate. This never admits a value into the snapshot model; it only exposes
-    /// the bytes for bench classification on tuples/licenses where the parser
-    /// deliberately returns null.</summary>
+    /// payload offset 14-15. E12.3/D6 removed the version read-confirmation gate,
+    /// so the snapshot decodes the field on every tuple; this helper is retained
+    /// only to expose the raw bytes for bench classification and never admits a
+    /// value into the snapshot model by itself.</summary>
     public static (byte Byte14, byte Byte15, ushort Value) ReadRawDynamicDampeningBytes(ReadOnlySpan<byte> effectApiBuffer)
     {
         var p = HidReportBuffer.ExtractPayload(effectApiBuffer, EffectSettingsReportId);

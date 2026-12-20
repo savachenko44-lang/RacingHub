@@ -10,7 +10,7 @@ namespace FFBeast.Core.Tests;
 /// common Save persistence, reverse restore, journal uncertain-entry refusal,
 /// marker store atomicity and the full driver cycle. No hardware.
 /// </summary>
-[Collection("ProcessLockout")]
+[Collection("ProcessWideState")]
 public sealed class GroupTrialOperationTests
 {
     public GroupTrialOperationTests() => ProcessWriteLockout.ResetForTests();
@@ -36,7 +36,7 @@ public sealed class GroupTrialOperationTests
     private static (GroupTrialOperation Op, GroupTrialPlan Plan) Previewed(
         DeferredApplyOperationTests.DeferredFakeChannel channel, GroupTrialKind kind, MemoryJournalStore journal)
     {
-        var op = new GroupTrialOperation(channel, new FirmwareCompatibility([V2611]), _ => journal);
+        var op = new GroupTrialOperation(channel, new FirmwareCompatibility(), _ => journal);
         GroupTrialPlan plan = op.Preview(kind, GroupTrialOperation.RequiredSafetyAttestationsFor(kind));
         Assert.Equal(GroupTrialStage.Previewed, op.CurrentStage);
         return (op, plan);
@@ -194,7 +194,7 @@ public sealed class GroupTrialOperationTests
             "transition=PolePairs[0] 15->16", DateTime.UtcNow.ToString("O")));
 
         var resumeOp = new GroupTrialOperation(
-            channel, new FirmwareCompatibility([V2611]), _ => journal, resumeMarker: marker);
+            channel, new FirmwareCompatibility(), _ => journal, resumeMarker: marker);
         GroupTrialResult validation = resumeOp.ValidateEntry();
 
         Assert.False(validation.Completed);
@@ -217,7 +217,7 @@ public sealed class GroupTrialOperationTests
             var journal = new MemoryJournalStore();
             var prompts = new DeferredApplyOperationTests.FakeDeferredPrompts(channel);
             var driver = new GroupTrialSessionDriver(
-                channel, new FirmwareCompatibility([V2611]),
+                channel, new FirmwareCompatibility(),
                 () =>
                 {
                     channel.ReconnectAsNewGeneration();
@@ -235,6 +235,49 @@ public sealed class GroupTrialOperationTests
             Assert.Equal(15, channel.PolePairsVisible);
             Assert.Equal(4096, channel.CprVisible);
             Assert.Contains(journal.Entries, e => e.Kind == "COMPLETED");
+        }
+        finally
+        {
+            if (Directory.Exists(dir))
+                Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task DriverGroup1_ReopenUnconfirmedRelease_StopsAndLatchesLockout()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "e853-group-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            string markerPath = Path.Combine(dir, "group-marker.json");
+            DeferredApplyOperationTests.DeferredFakeChannel channel = ImmediateChannel();
+            channel.ForceVisible = 0;
+            channel.ForceFlash = 0;
+            channel.PhysicalCloseCompletionOverride = Task.FromException(new IOException("simulated unconfirmed release"));
+            bool factoryCalled = false;
+            var journal = new MemoryJournalStore();
+            var prompts = new DeferredApplyOperationTests.FakeDeferredPrompts(channel);
+            var driver = new GroupTrialSessionDriver(
+                channel, new FirmwareCompatibility(),
+                () =>
+                {
+                    factoryCalled = true;
+                    channel.ReconnectAsNewGeneration();
+                    return Task.FromResult<IFFBeastChannel>(channel);
+                },
+                prompts,
+                new FileGroupTrialMarkerStore(markerPath),
+                _ => journal);
+
+            int exit = await driver.RunAsync(GroupTrialKind.Group1);
+
+            Assert.NotEqual(0, exit);
+            Assert.False(factoryCalled);
+            Assert.True(ProcessWriteLockout.IsLatched);
+            Assert.Equal(WriteLockoutReason.PhysicalReleaseUnconfirmed, ProcessWriteLockout.Reason);
+            Assert.Contains(prompts.Lines, line => line.Contains("Physical release", StringComparison.Ordinal));
+            Assert.NotNull(new FileGroupTrialMarkerStore(markerPath).Load());
+            Assert.Equal(1, channel.SaveSendCount);
         }
         finally
         {
@@ -285,7 +328,7 @@ public sealed class GroupTrialOperationTests
             // No power-off confirmation: refused before any capture, marker preserved.
             var channelNo = new DeferredApplyOperationTests.DeferredFakeChannel();
             var driverNo = new GroupTrialSessionDriver(
-                channelNo, new FirmwareCompatibility([V2611]),
+                channelNo, new FirmwareCompatibility(),
                 () => Task.FromResult<IFFBeastChannel>(channelNo),
                 new DeferredApplyOperationTests.FakeDeferredPrompts(channelNo) { PowerCycleAnswer = false },
                 store, _ => new MemoryJournalStore());
@@ -300,7 +343,7 @@ public sealed class GroupTrialOperationTests
                 BrakingFlash = 20,
             };
             var driverWrong = new GroupTrialSessionDriver(
-                channelWrong, new FirmwareCompatibility([V2611]),
+                channelWrong, new FirmwareCompatibility(),
                 () => Task.FromResult<IFFBeastChannel>(channelWrong),
                 new DeferredApplyOperationTests.FakeDeferredPrompts(channelWrong),
                 store, _ => new MemoryJournalStore());
@@ -310,7 +353,7 @@ public sealed class GroupTrialOperationTests
             // Baseline + both confirmations: marker removed.
             var channelOk = new DeferredApplyOperationTests.DeferredFakeChannel();
             var driverOk = new GroupTrialSessionDriver(
-                channelOk, new FirmwareCompatibility([V2611]),
+                channelOk, new FirmwareCompatibility(),
                 () => Task.FromResult<IFFBeastChannel>(channelOk),
                 new DeferredApplyOperationTests.FakeDeferredPrompts(channelOk),
                 store, _ => new MemoryJournalStore());
@@ -348,7 +391,7 @@ public sealed class GroupTrialOperationTests
 
         var wrongBaseline = ImmediateChannel();
         wrongBaseline.ExtensionModeVisible = 1;
-        var wrongOp = new GroupTrialOperation(wrongBaseline, new FirmwareCompatibility([V2611]), _ => new MemoryJournalStore());
+        var wrongOp = new GroupTrialOperation(wrongBaseline, new FirmwareCompatibility(), _ => new MemoryJournalStore());
         Assert.Throws<InvalidOperationException>(() => wrongOp.Preview(
             GroupTrialKind.GroupExt, GroupTrialOperation.RequiredSafetyAttestationsFor(GroupTrialKind.GroupExt)));
     }
@@ -411,7 +454,7 @@ public sealed class GroupTrialOperationTests
     {
         DeferredApplyOperationTests.DeferredFakeChannel channel = LightChannel();
         channel.Registered = true;
-        var op = new GroupTrialOperation(channel, new FirmwareCompatibility([V2611]), _ => new MemoryJournalStore());
+        var op = new GroupTrialOperation(channel, new FirmwareCompatibility(), _ => new MemoryJournalStore());
         Assert.Throws<InvalidOperationException>(() => op.Preview(
             GroupTrialKind.LightA, GroupTrialOperation.RequiredSafetyAttestationsFor(GroupTrialKind.LightA)));
         Assert.Empty(channel.SentReports);
@@ -520,7 +563,7 @@ public sealed class GroupTrialOperationTests
         // RAM-only probe 540->1080 then restore, no Save.
         DeferredApplyOperationTests.DeferredFakeChannel probeChannel = LightChannel();
         var probeJournal = new MemoryJournalStore();
-        var probeOp = new GroupTrialOperation(probeChannel, new FirmwareCompatibility([V2611]), _ => probeJournal);
+        var probeOp = new GroupTrialOperation(probeChannel, new FirmwareCompatibility(), _ => probeJournal);
         GroupTrialPlan probePlan = probeOp.PreviewMotion(1080, ramOnlyProbe: true,
             GroupTrialOperation.RequiredSafetyAttestationsFor(GroupTrialKind.LightMotionProbe));
         Assert.True(probePlan.IsRamOnly);
@@ -538,7 +581,7 @@ public sealed class GroupTrialOperationTests
         // Persisted candidate 540->1080 with one Save pair.
         DeferredApplyOperationTests.DeferredFakeChannel channel = LightChannel();
         var journal = new MemoryJournalStore();
-        var op = new GroupTrialOperation(channel, new FirmwareCompatibility([V2611]), _ => journal);
+        var op = new GroupTrialOperation(channel, new FirmwareCompatibility(), _ => journal);
         GroupTrialPlan plan = op.PreviewMotion(1080, ramOnlyProbe: false,
             GroupTrialOperation.RequiredSafetyAttestationsFor(GroupTrialKind.LightMotion));
         Assert.False(plan.IsRamOnly);
@@ -556,7 +599,7 @@ public sealed class GroupTrialOperationTests
     public void LightMotion_CandidateValidation()
     {
         DeferredApplyOperationTests.DeferredFakeChannel channel = LightChannel();
-        var op = new GroupTrialOperation(channel, new FirmwareCompatibility([V2611]), _ => new MemoryJournalStore());
+        var op = new GroupTrialOperation(channel, new FirmwareCompatibility(), _ => new MemoryJournalStore());
         Assert.Throws<ArgumentOutOfRangeException>(() => op.PreviewMotion(540, false));
         Assert.Throws<ArgumentOutOfRangeException>(() => op.PreviewMotion(70000, false));
         Assert.Empty(channel.SentReports);
@@ -570,8 +613,8 @@ public sealed class GroupTrialOperationTests
         Assert.Equal(0x0C, b14);
         Assert.Equal(0x00, b15);
         Assert.Equal(12, value);
-        // Model parse on an unconfirmed (Light) tuple still yields null by design.
-        FFBeast.Core.Models.EffectSettings parsed = FeatureReportParser.ParseEffect(buffer, dynamicDampeningConfirmed: false);
-        Assert.Null(parsed.DynamicDampeningStrength);
+        // E12.3 (R2): model parse decodes the fixed layout on every tuple/license.
+        FFBeast.Core.Models.EffectSettings parsed = FeatureReportParser.ParseEffect(buffer);
+        Assert.Equal(12, parsed.DynamicDampeningStrength);
     }
 }

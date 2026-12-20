@@ -8,7 +8,7 @@ namespace RacingHub.App.Tests;
 
 public sealed class E83Tests
 {
-    private static SettingsSnapshot Snapshot(bool registered = true, int? dynamicDampening = 12)
+    private static SettingsSnapshot Snapshot(bool registered = true, int? dynamicDampening = 12, FirmwareVersion? tuple = null)
     {
         var hardware = new HardwareSettings
         {
@@ -53,13 +53,13 @@ public sealed class E83Tests
             new byte[] { 50, 50, 50 }, new byte[3], new byte[] { 100, 100, 100 }, new byte[3],
             new RawPayload64(new byte[64]));
         return SettingsSnapshot.Capture(
-            hardware, effect, gpio, adc, new FirmwareVersion(1, 26, 1, 1), registered);
+            hardware, effect, gpio, adc, tuple ?? new FirmwareVersion(1, 26, 1, 1), registered);
     }
 
     private static MainViewModel CreateVm()
     {
         var loc = new LocalizationService("ru");
-        return new MainViewModel(
+        return TestVms.Create(
             loc, "main", _ => { }, _ => { },
             session: null, motorMaxTorqueNm: 15.0, saveMotorTorque: _ => { });
     }
@@ -106,6 +106,21 @@ public sealed class E83Tests
         Assert.Equal("2", vm.SpeedBufferSizeText);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Engineering_DirectionsEditable_OnArbitraryTuple(bool registered)
+    {
+        // E12.3 R5: EncoderDirection/ForceDirection editors are enabled on every
+        // firmware version by license (their Values admissions), not by tuple.
+        var vm = new EngineeringViewModel();
+        vm.Apply(Snapshot(registered: registered, tuple: new FirmwareVersion(2, 30, 0, 0)));
+
+        Assert.True(vm.InvertJoystickEditable);
+        Assert.True(vm.InvertForceEditable);
+        Assert.True(vm.EnableForcesEditable);
+    }
+
     [Fact]
     public void Periphery_MapsPinsButtonsSpiAndAxes()
     {
@@ -138,7 +153,7 @@ public sealed class E83Tests
         Assert.False(vm.Axes[1].InvertOn);
     }
 
-    private static SettingsSnapshot SnapshotWithPins(byte[] pins, byte extensionMode = 0)
+    private static SettingsSnapshot SnapshotWithPins(byte[] pins, byte extensionMode = 0, byte spiMode = 0, byte spiLatchMode = 0)
     {
         var hardware = new HardwareSettings
         {
@@ -156,7 +171,7 @@ public sealed class E83Tests
             DirectXConstantStrength = 100, DirectXPeriodicStrength = 30, DynamicDampeningStrength = 12,
             Raw = new RawPayload64(new byte[64]),
         };
-        var gpio = new GpioSettings(extensionMode, pins, Enumerable.Repeat((byte)1, 32).ToArray(), 0, 0, 10, 2, new RawPayload64(new byte[64]));
+        var gpio = new GpioSettings(extensionMode, pins, Enumerable.Repeat((byte)1, 32).ToArray(), spiMode, spiLatchMode, 10, 2, new RawPayload64(new byte[64]));
         var adc = new AdcSettings(new ushort[3], new ushort[] { 32767, 32767, 32767 },
             new byte[3], new byte[3], new byte[] { 100, 100, 100 }, new byte[3], new RawPayload64(new byte[64]));
         return SettingsSnapshot.Capture(hardware, effect, gpio, adc, new FirmwareVersion(1, 26, 1, 1), true);
@@ -232,6 +247,93 @@ public sealed class E83Tests
         Assert.True(vm.ShiftRegisterActive);
         Assert.False(vm.Buttons1[0].IsEditable);
         Assert.True(vm.Buttons2[0].IsEditable);
+    }
+
+    // E2: SPI combos show a factual value outside the offered list as the
+    // sole inserted first option (official/raw text), never blank/substituted;
+    // standard actuals keep plain indices. Index→value mapping round-trips.
+    [Fact]
+    public void Periphery_SpiOutOfListActuals_ShownNeutrally_ValueAtMapsBack()
+    {
+        var vm = new PeripheryViewModel();
+        vm.Apply(SnapshotWithPins(new byte[10], extensionMode: 3, spiMode: 7, spiLatchMode: 2));
+
+        Assert.Equal("SPI 3xSN74HC165", vm.ExtensionModeOptions[0]);
+        Assert.Equal(0, vm.ExtensionModeIndex);
+        Assert.Equal(3, vm.ExtensionModeValueAt(vm.ExtensionModeIndex));
+        Assert.Equal("Disabled", vm.ExtensionModeOptions[1]);
+
+        Assert.Equal("Mode 7", vm.SpiModeOptions[0]);
+        Assert.Equal(0, vm.SpiModeIndex);
+        Assert.Equal(7, vm.SpiModeValueAt(vm.SpiModeIndex));
+
+        Assert.Equal("2", vm.SpiLatchModeOptions[0]);
+        Assert.Equal(0, vm.SpiLatchModeIndex);
+        Assert.Equal(2, vm.SpiLatchModeValueAt(vm.SpiLatchModeIndex));
+
+        var standard = new PeripheryViewModel();
+        standard.Apply(SnapshotWithPins(new byte[10], extensionMode: 1, spiMode: 2, spiLatchMode: 1));
+        Assert.Equal(1, standard.ExtensionModeIndex);
+        Assert.Equal(1, standard.ExtensionModeValueAt(standard.ExtensionModeIndex));
+        Assert.Equal(2, standard.SpiModeIndex);
+        Assert.Equal(2, standard.SpiModeValueAt(standard.SpiModeIndex));
+        Assert.Equal(1, standard.SpiLatchModeIndex);
+        Assert.Equal(2, standard.ExtensionModeOptions.Count);
+
+        // Transition on the same instance: out-of-list -> null -> standard.
+        vm.Apply(null);
+        Assert.Equal(-1, vm.ExtensionModeIndex);
+        Assert.Equal(2, vm.ExtensionModeOptions.Count); // inserted actual gone
+        vm.Apply(SnapshotWithPins(new byte[10], extensionMode: 1));
+        Assert.Equal(1, vm.ExtensionModeIndex);
+        Assert.Equal(1, vm.ExtensionModeValueAt(vm.ExtensionModeIndex));
+        Assert.Equal(2, vm.ExtensionModeOptions.Count);
+    }
+
+    private static void SetValue(SettingsSnapshot snapshot, FieldId field, int index, long value)
+    {
+        int at = snapshot.Values.FindIndex(v => v.Field == field && v.Index == index);
+        Assert.True(at >= 0, $"snapshot has no {field}[{index}]");
+        snapshot.Values[at] = new SettingsSnapshotValue(field, index, value);
+    }
+
+    // E2: toggle actuals outside each field's legitimate set are neutral
+    // unknown (dash), not silently Off; legitimate values stay known.
+    [Fact]
+    public void Toggles_OutOfLegitimateSet_AreUnknownNotOff()
+    {
+        var effects = new EffectsViewModel();
+        var snap = Snapshot();
+        SetValue(snap, FieldId.DirectXConstantDirection, 0, 0); // legitimate set {-1,1}
+        effects.Apply(snap);
+        Assert.False(effects.InvertConstantOn);
+        Assert.True(effects.InvertConstantOnUnknown);
+
+        var snapOk = Snapshot();
+        SetValue(snapOk, FieldId.DirectXConstantDirection, 0, -1);
+        effects.Apply(snapOk);
+        Assert.False(effects.InvertConstantOnUnknown);
+
+        var eng = new EngineeringViewModel();
+        var snap2 = Snapshot();
+        SetValue(snap2, FieldId.ForceEnabled, 0, 2);
+        SetValue(snap2, FieldId.EncoderDirection, 0, 0);
+        SetValue(snap2, FieldId.DebugTorque, 0, 5);
+        eng.Apply(snap2);
+        Assert.True(eng.EnableForcesOnUnknown);
+        Assert.True(eng.InvertJoystickOnUnknown);
+        Assert.True(eng.DebugForcesOnUnknown);
+        Assert.False(eng.InvertForceOnUnknown); // ForceDirection default 1 is legitimate
+
+        var per = new PeripheryViewModel();
+        var snap3 = Snapshot();
+        SetValue(snap3, FieldId.AdcInvert, 1, 2);
+        SetValue(snap3, FieldId.PinMode, 8, 8); // Z0 proxy outside {0,7}
+        per.Apply(snap3);
+        Assert.True(per.Axes[1].InvertOnUnknown);
+        Assert.False(per.Axes[0].InvertOnUnknown);
+        Assert.True(per.ResetCenterZ0Unknown);
+        Assert.False(per.ResetCenterZ0On);
     }
 
     [Fact]

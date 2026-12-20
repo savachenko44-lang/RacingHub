@@ -95,6 +95,11 @@ internal sealed class FakeStreamHandle : IHidSharpStreamHandle
     }
     public bool ThrowOnSetReadTimeout { get; set; }
     public bool DisposeThrows { get; set; }
+    /// <summary>When set, Dispose blocks until <see cref="ReleaseDispose"/> (models a hung driver Dispose).</summary>
+    public bool BlockDispose { get; set; }
+    public ManualResetEventSlim DisposeEntered { get; } = new(false);
+    private readonly ManualResetEventSlim _disposeBlockGate = new(false);
+    public void ReleaseDispose() => _disposeBlockGate.Set();
     /// <summary>When set, GetFeature throws this exception (after any block gate).</summary>
     public Exception? FeatureException { get; set; }
     public bool Disposed { get; private set; }
@@ -242,6 +247,9 @@ internal sealed class FakeStreamHandle : IHidSharpStreamHandle
 
     public void Dispose()
     {
+        DisposeEntered.Set();
+        if (BlockDispose)
+            _disposeBlockGate.Wait();
         Disposed = true;
         _writeGate.Set();
         if (!IgnoreDisposeForRead)

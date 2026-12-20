@@ -80,7 +80,7 @@ public sealed class PedalSwitchFlickerRegressionTests
             var transport = new AutoTransport();
             var session = new PedalSession(transport, () => null, _ => { });
             var loc = new LocalizationService("ru");
-            var vm = new MainViewModel(loc, "main", _ => { }, _ => { }, null, 15.0, _ => { }, pedalsSession: session);
+            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, null, 15.0, _ => { }, pedalsSession: session);
             session.Start();
 
             Assert.True(session.Connect("COM3"));
@@ -95,9 +95,17 @@ public sealed class PedalSwitchFlickerRegressionTests
 
             var window = new MainWindow { DataContext = vm, Width = 1280, Height = 800 };
             window.Show();
-            Pump(400);
+            for (int i = 0; i < 4; i++)
+            {
+                link.Inject(PedalTestDataUi.Stream(axB: 1000));
+                Pump(100);
+            }
             vm.NavigateCommand.Execute("pedals");
-            Pump(300);
+            for (int i = 0; i < 3; i++)
+            {
+                link.Inject(PedalTestDataUi.Stream(axB: 1000));
+                Pump(100);
+            }
             window.UpdateLayout();
 
             var editors = new List<PedalCurveEditor>();

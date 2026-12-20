@@ -11,7 +11,7 @@ namespace FFBeast.Core.Tests;
 /// without automatic rollback, W5 deferred fields, MotionRange cap and W7 Center.
 /// No hardware is touched.
 /// </summary>
-[Collection("ProcessLockout")]
+[Collection("ProcessWideState")]
 public sealed class WaveRunnerTests
 {
     public WaveRunnerTests() => ProcessWriteLockout.ResetForTests();
@@ -209,8 +209,16 @@ public sealed class WaveRunnerTests
         return buffer;
     }
 
+    // E5: PGain/IGain (and PolePairs/EncoderCPR) writes require confirmation;
+    // wave executions in these tests are operator-approved, so the runner gets
+    // an explicit granting provider (the slot defaults to fail-closed).
+    private sealed class GrantingConfirmation : ISettingsConfirmation
+    {
+        public ConfirmationDecision Confirm(ConfirmationRequest request) => ConfirmationDecision.Granted;
+    }
+
     private static WaveRunner Runner(ProbeFakeChannel channel)
-        => new(channel, new FirmwareCompatibility([V2611]));
+        => new(channel, new FirmwareCompatibility(), new GrantingConfirmation());
 
     private static WaveApproval Approval(WaveManifest manifest) => new(manifest.ApprovalHash, OwnerConfirmed: true);
 
@@ -502,6 +510,11 @@ public sealed class WaveRunnerTests
         foreach (WavePlannedTransition t in manifest.GroupTransitions)
         {
             EnqueueW5State(channel, pgain, igain, smoothing, speedBuffer); // fresh
+            if (t.Field is FieldId.PGain or FieldId.IGain)
+            {
+                EnqueueW5State(channel, pgain, igain, smoothing, speedBuffer); // recheck after confirmation (E5)
+            }
+
             Set(t.Field, t.To);
             EnqueueW5State(channel, pgain, igain, smoothing, speedBuffer); // read-back
         }
@@ -510,6 +523,11 @@ public sealed class WaveRunnerTests
         foreach (WavePlannedTransition t in manifest.GroupTransitions.Reverse())
         {
             EnqueueW5State(channel, pgain, igain, smoothing, speedBuffer); // fresh
+            if (t.Field is FieldId.PGain or FieldId.IGain)
+            {
+                EnqueueW5State(channel, pgain, igain, smoothing, speedBuffer); // recheck after confirmation (E5)
+            }
+
             Set(t.Field, t.From);
             EnqueueW5State(channel, pgain, igain, smoothing, speedBuffer); // read-back
         }
@@ -1216,7 +1234,7 @@ public sealed class WaveRunnerTests
         WaveManifest manifest = PreviewAttested(runner, "W1-A");
 
         WaveManifest loaded = WaveManifest.FromJson(manifest.ToJson());
-        var freshRunner = new WaveRunner(channel, new FirmwareCompatibility([V2611]));
+        var freshRunner = new WaveRunner(channel, new FirmwareCompatibility());
         WaveExecutionResult result = freshRunner.Execute(loaded, Approval(loaded));
 
         Assert.False(result.Completed);
@@ -1262,7 +1280,7 @@ public sealed class WaveRunnerTests
         var channel = new FlipChannel(inner);
         Dictionary<FieldId, long> state = DefaultState();
         EnqueueState(inner, state); // preview capture (through wrapper, same queue)
-        var runner = new WaveRunner(channel, new FirmwareCompatibility([V2611]));
+        var runner = new WaveRunner(channel, new FirmwareCompatibility());
         WaveManifest manifest = PreviewAttested(runner, "W1-A");
 
         channel.FlipGeneration(); // reconnect of the same device/settings
@@ -1367,7 +1385,7 @@ public sealed class WaveRunnerTests
     // ---- fix2: Unknown-range trial transitions (E8.5.2 W3 fix) ----------------
 
     private static SettingsWriter TrialWriter(ProbeFakeChannel channel, params AuthorizedWriteTransition[] transitions)
-        => new(channel, new FirmwareCompatibility([V2611]),
+        => new(channel, new FirmwareCompatibility(),
             new TrialAdmission("W-test", V2611, true, transitions));
 
     [Fact]
@@ -1432,7 +1450,7 @@ public sealed class WaveRunnerTests
         var channel = new ProbeFakeChannel(ProbeBuffers.Candidate()) { ApplyWritesToReadback = false };
         Dictionary<FieldId, long> state = DefaultState();
         state[FieldId.MotionRange] = 540;
-        var writer = new SettingsWriter(channel, new FirmwareCompatibility([V2611]));
+        var writer = new SettingsWriter(channel, new FirmwareCompatibility());
         EnqueueState(channel, state);
         SettingsSnapshot expected = writer.CaptureSnapshot();
         EnqueueState(channel, state); // fresh
@@ -1484,7 +1502,7 @@ public sealed class WaveRunnerTests
 }
 
 /// <summary>Serializes lockout-sensitive test classes (process-wide write lockout is shared state).</summary>
-[CollectionDefinition("ProcessLockout", DisableParallelization = true)]
+[CollectionDefinition("ProcessWideState", DisableParallelization = true)]
 public sealed class ProcessLockoutCollection
 {
 }

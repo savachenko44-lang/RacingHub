@@ -95,6 +95,42 @@ public sealed class ProofEntry
         => Kind == ProofKind.ExactTransition
            && MatchesField(field, tuple, isRegistered)
            && Index == index && From == from && To == to;
+
+    // E12.3 (D6): license-scoped matching ignoring the firmware tuple. The
+    // registry entries remain bench evidence recorded on the proven tuple;
+    // product admission on other tuples uses field+license availability and
+    // is judged by attempt+read-back (see FirmwareCompatibility.Evaluate).
+    // Exact-tuple matching above is unchanged for bench/trial paths.
+    public bool MatchesFieldForLicense(FieldId field, bool isRegistered)
+        => Field == field && IsRegistered == isRegistered;
+
+    public bool MatchesValueForLicense(FieldId field, bool isRegistered, int index, long value)
+    {
+        if (!MatchesFieldForLicense(field, isRegistered))
+        {
+            return false;
+        }
+
+        if (Kind == ProofKind.ExactTransition)
+        {
+            return Index == index && To == value;
+        }
+
+        if (Index is not null && Index.Value != index)
+        {
+            return false;
+        }
+
+        return !AllowedValues.IsDefaultOrEmpty
+            ? AllowedValues.Contains(value)
+            : value >= Min && value <= Max;
+    }
+
+    public bool MatchesTransitionForLicense(
+        FieldId field, bool isRegistered, int index, long from, long to)
+        => Kind == ProofKind.ExactTransition
+           && MatchesFieldForLicense(field, isRegistered)
+           && Index == index && From == from && To == to;
 }
 
 /// <summary>
@@ -188,6 +224,12 @@ public sealed class ProofRegistry
         Values(FieldId.DirectXConstantDirection, [-1, 1], true, "allowed values {-1,1} catalog; mechanism hardware-confirmed (RC.26.1.1 PRO)");
         Values(FieldId.ForceEnabled, [0, 1], true, "allowed values {0,1} catalog; mechanism hardware-confirmed deferred (RC.26.1.1 PRO)");
         Values(FieldId.DebugTorque, [0, 1], true, "allowed values {0,1} catalog; mechanism hardware-confirmed (RC.26.1.1 PRO)");
+        // E12.3 R5: both directions carry exact entries above; a Values entry
+        // (like DirectXConstantDirection) makes the -1/1 set range-admitted so
+        // the UI editability gate (HasRangeAdmission) allows editing. License
+        // availability and catalog allowed-values remain the admission rules.
+        Values(FieldId.EncoderDirection, [-1, 1], true, "allowed values {-1,1} catalog; mechanism hardware-confirmed at exact transitions (RC.26.1.1 PRO)");
+        Values(FieldId.ForceDirection, [-1, 1], true, "allowed values {-1,1} catalog; mechanism hardware-confirmed at exact transitions (RC.26.1.1 PRO)");
         Range(FieldId.PGain, 0, 100, true, "range 0-100 reference UI; mechanism hardware-confirmed at 10<->11 (RC.26.1.1 PRO)");
         Range(FieldId.IGain, 0, 500, true, "range 0-500 reference UI; mechanism hardware-confirmed at 100<->110 (RC.26.1.1 PRO)");
         Range(FieldId.PositionSmoothing, 0, 100, true, "range 0-100 policy intersection (catalog); mechanism hardware-confirmed at 0<->10 (RC.26.1.1 PRO)");
@@ -221,6 +263,18 @@ public sealed class ProofRegistry
         Range(FieldId.AdcSmoothing, 0, 100, true, "range 0-100 catalog documented; mechanism hardware-confirmed at idx1 (RC.26.1.1 PRO)");
         Values(FieldId.AdcInvert, [0, 1], true, "allowed values {0,1} catalog; mechanism hardware-confirmed at idx1 (RC.26.1.1 PRO)");
 
+        // E2 follow-up (2026-12-14): Braking PWM exact transitions at Pin 8
+        // (idx 7) hardware-proven on MKS XDRIVE MINI V1.0 (RC.26.1.1 PRO):
+        // deferred apply, Save+boot applied with single-field diff, persisted
+        // through a full power cycle, restore to baseline; original Setup
+        // visually confirmed Pin 8 = Braking PWM. Product admission of value
+        // 8 remains per-input-list based (idx 7 only), like every other
+        // PinMode mode; these entries record the exact hardware evidence.
+        entries.Add(ProofEntry.Exact(FieldId.PinMode, BenchTuple, true, 7, 0, 8,
+            "PIN8 hardware check 2026-12-14: PinMode[7] 0->8 deferred apply, Save+boot applied single-field diff, persisted through full power cycle (RC.26.1.1 PRO, MKS XDRIVE MINI V1.0)"));
+        entries.Add(ProofEntry.Exact(FieldId.PinMode, BenchTuple, true, 7, 8, 0,
+            "PIN8 hardware check 2026-12-14: PinMode[7] 8->0 deferred restore, Save+boot baseline diff=0, persisted through full power cycle (RC.26.1.1 PRO, MKS XDRIVE MINI V1.0)"));
+
         const string LightSrc = "E8.5.3 Light hardware";
         Pair(FieldId.DirectXConstantDirection, -1, 1, false, LightSrc);
         Pair(FieldId.TotalEffectStrength, 100, 50, false, LightSrc);
@@ -247,6 +301,8 @@ public sealed class ProofRegistry
         Values(FieldId.DirectXConstantDirection, [-1, 1], false, "allowed values {-1,1} catalog; mechanism hardware-confirmed (RC.26.1.1 Light)");
         Values(FieldId.ForceEnabled, [0, 1], false, "allowed values {0,1} catalog; mechanism hardware-confirmed deferred (RC.26.1.1 Light)");
         Values(FieldId.DebugTorque, [0, 1], false, "allowed values {0,1} catalog; mechanism hardware-confirmed (RC.26.1.1 Light)");
+        Values(FieldId.EncoderDirection, [-1, 1], false, "allowed values {-1,1} catalog; mechanism hardware-confirmed at exact transitions (RC.26.1.1 Light)");
+        Values(FieldId.ForceDirection, [-1, 1], false, "allowed values {-1,1} catalog; mechanism hardware-confirmed at exact transitions (RC.26.1.1 Light)");
         Range(FieldId.PGain, 0, 100, false, "range 0-100 reference UI; mechanism hardware-confirmed at 10<->11 (RC.26.1.1 Light)");
         Range(FieldId.IGain, 0, 500, false, "range 0-500 reference UI; mechanism hardware-confirmed at 100<->110 (RC.26.1.1 Light)");
         Range(FieldId.MotionRange, 180, 1080, false,
@@ -299,4 +355,27 @@ public sealed class ProofRegistry
     internal bool HasExactEntryFor(FieldId field, FirmwareVersion tuple, bool isRegistered)
         => Entries.Any(e => e.Kind == ProofKind.ExactTransition
                             && e.MatchesField(field, tuple, isRegistered));
+
+    // E12.3 (D6): tuple-insensitive counterparts for product admission.
+    internal bool HasFieldProofForLicense(FieldId field, bool isRegistered)
+        => Entries.Any(e => e.MatchesFieldForLicense(field, isRegistered));
+
+    internal bool HasValueProofForLicense(FieldId field, bool isRegistered, int index, long value)
+        => Entries.Any(e => e.MatchesValueForLicense(field, isRegistered, index, value));
+
+    internal bool HasRangeProofForLicense(FieldId field, bool isRegistered)
+        => Entries.Any(e => e.Kind == ProofKind.RangeAdmission
+                            && e.MatchesFieldForLicense(field, isRegistered));
+
+    internal bool HasRangeValueProofForLicense(FieldId field, bool isRegistered, int index, long value)
+        => Entries.Any(e => e.Kind == ProofKind.RangeAdmission
+                            && e.MatchesValueForLicense(field, isRegistered, index, value));
+
+    internal bool HasExactTransitionForLicense(
+        FieldId field, bool isRegistered, int index, long from, long to)
+        => Entries.Any(e => e.MatchesTransitionForLicense(field, isRegistered, index, from, to));
+
+    internal bool HasExactEntryForLicense(FieldId field, bool isRegistered)
+        => Entries.Any(e => e.Kind == ProofKind.ExactTransition
+                            && e.MatchesFieldForLicense(field, isRegistered));
 }

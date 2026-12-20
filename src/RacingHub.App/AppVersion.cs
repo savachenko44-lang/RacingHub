@@ -5,9 +5,10 @@ namespace RacingHub.App;
 /// <summary>
 /// Single source of the application version (SemVer, owner decision
 /// 2026-12-12: E8.6 = 0.1.0-alpha, E9 = 0.2.0-alpha, E10 = 0.3.0-alpha,
-/// E11 = 0.3.0-beta.1, E12 = 0.3.0 first public release, 1.0.0 as a later
-/// milestone after community operation — community testing follows the 0.3.0
-/// publication and is not a precondition for it, owner decision 2026-12-13).
+/// E11 = 0.3.0-beta.1, E12 = 0.3.0 first public release.
+/// E12.5 (in development) = 0.4.0; 1.0.0 as a later milestone after
+/// community operation — community testing follows the 0.3.0 publication
+/// and is not a precondition for it, owner decision 2026-12-13.
 /// The MSBuild <c>Version</c> property in RacingHub.App.csproj is the only
 /// place the version is written; everything else reads it back from assembly
 /// metadata: footer status, About page and the future update check (E12)

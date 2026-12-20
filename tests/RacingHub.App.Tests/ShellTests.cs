@@ -2,6 +2,7 @@ using System.Collections;
 using System.Globalization;
 using System.IO;
 using System.Resources;
+using System.Text.RegularExpressions;
 using RacingHub.App.Localization;
 using RacingHub.App.Settings;
 using RacingHub.App.ViewModels;
@@ -14,7 +15,7 @@ public sealed class ShellTests
     {
         var settings = new AppSettings { Language = language, SelectedPage = page };
         var loc = new LocalizationService(language);
-        return new MainViewModel(
+        return TestVms.Create(
             loc,
             page,
             selected => settings.SelectedPage = selected,
@@ -22,11 +23,16 @@ public sealed class ShellTests
     }
 
     [Fact]
-    public void Navigation_HasEightPages_AndPedalsHiddenUntilDiscovered()
+    public void Navigation_HasNinePages_AndPedalsHiddenUntilDiscovered()
     {
         MainViewModel vm = CreateVm();
 
-        Assert.Equal(8, vm.Pages.Count);
+        Assert.Equal(9, vm.Pages.Count);
+        Assert.Contains(vm.Pages, p => p.Key == "settings" && p.IsVisible);
+        Assert.False(vm.Settings.StartWithWindows);
+        Assert.False(vm.Settings.StartInTray);
+        Assert.False(vm.Settings.MinimizeToTray);
+        Assert.False(vm.Settings.CloseToTray);
         var pedals = vm.Pages.Single(p => p.Key == "pedals");
         Assert.False(pedals.IsVisible);
         Assert.False(vm.IsPedalsEverVisible);
@@ -60,6 +66,19 @@ public sealed class ShellTests
         Assert.Equal("main", vm.SelectedPageKey);
     }
 
+    [Theory]
+    [InlineData("bogus")]
+    [InlineData("")]
+    [InlineData("placeholder")]
+    public void Navigation_UnknownKeyViaCommand_FallsBackToMain(string key)
+    {
+        MainViewModel vm = CreateVm();
+
+        vm.NavigateCommand.Execute(key);
+
+        Assert.Equal("main", vm.SelectedPageKey);
+    }
+
     [Fact]
     public void Language_SwitchWithoutRestart_UpdatesStringsAndFlags()
     {
@@ -73,6 +92,7 @@ public sealed class ShellTests
         Assert.False(vm.IsRussian);
         Assert.Equal("Main Settings", vm.SelectedPageTitle);
         Assert.Equal("Save & Reboot", vm.SaveButtonText);
+        Assert.Equal("Settings", vm.Pages.Single(p => p.Key == "settings").Title);
         Assert.All(vm.Pages, p => Assert.False(string.IsNullOrWhiteSpace(p.Title)));
     }
 
@@ -100,10 +120,17 @@ public sealed class ShellTests
         Dictionary<string, string?> enValues = ReadAll(en);
 
         Assert.Equal(ruValues.Keys.Order().ToArray(), enValues.Keys.Order().ToArray());
+        static string[] Placeholders(string? text)
+            => Regex.Matches(text ?? string.Empty, @"\{\d+\}")
+                .Select(match => match.Value)
+                .Order()
+                .ToArray();
+
         Assert.All(ruValues.Keys, key =>
         {
             Assert.False(string.IsNullOrWhiteSpace(ruValues[key]), $"ru:{key}");
             Assert.False(string.IsNullOrWhiteSpace(enValues[key]), $"en:{key}");
+            Assert.Equal(Placeholders(ruValues[key]), Placeholders(enValues[key]));
         });
     }
 
@@ -124,13 +151,15 @@ public sealed class ShellTests
                 WindowHeight = 720,
                 WindowMaximized = false,
             };
-            AppSettingsStore.Save(settings, path);
+            Assert.True(AppSettingsStore.TrySave(settings, path, out string? saveError, out _), saveError);
 
-            AppSettings loaded = AppSettingsStore.Load(path);
+            AppSettingsLoadResult loaded = AppSettingsStore.LoadWithRecovery(path);
+            Assert.False(loaded.BlocksWrites);
+            AppSettings loadedSettings = loaded.Settings;
 
-            Assert.Equal("en", loaded.Language);
-            Assert.Equal("about", loaded.SelectedPage);
-            Assert.True(AppSettingsStore.IsPlacementUsable(loaded, 0, 0, 1920, 1080));
+            Assert.Equal("en", loaded.Settings.Language);
+            Assert.Equal("about", loaded.Settings.SelectedPage);
+            Assert.True(AppSettingsStore.IsPlacementUsable(loaded.Settings, 0, 0, 1920, 1080));
             Assert.False(AppSettingsStore.IsPlacementUsable(
                 new AppSettings { HasWindowPlacement = true, WindowLeft = 5000, WindowTop = 5000, WindowWidth = 1280, WindowHeight = 720 },
                 0, 0, 1920, 1080));
@@ -153,6 +182,9 @@ public sealed class ShellTests
         var smallWork = AppSettingsStore.ComputeFirstLaunchPlacement(100, 50, 1400, 800);
         Assert.Equal((160.0, 90.0, 1280.0, 720.0), smallWork);
 
+        var framed = AppSettingsStore.ComputeFirstLaunchPlacement(0, 0, 1920, 1040, 1296, 759);
+        Assert.Equal((312.0, 140.5, 1296.0, 759.0), framed);
+
         var clamped = AppSettingsStore.ClampPlacement(
             left: 5000, top: -100, width: 800, height: 600,
             areaLeft: 0, areaTop: 0, areaWidth: 1920, areaHeight: 1080, minWidth: 1280, minHeight: 720);
@@ -163,16 +195,66 @@ public sealed class ShellTests
     }
 
     [Fact]
-    public void Menu_BottomGroup_IsDiagnosticsAndAboutOnly()
+    public void Menu_BottomGroupIsSettingsDiagnosticsAbout()
     {
         MainViewModel vm = CreateVm();
 
         Assert.Equal(
             ["main", "effects", "engineering", "periphery", "presets"],
             vm.MainPages.Select(p => p.Key).ToArray());
+        // E15.1 as corrected by the owner (2026-12-17): the update
+        // notification (XAML, above this whole group) precedes Settings,
+        // Diagnostics, About; the bottom group is a single list.
         Assert.Equal(
-            ["diagnostics", "about"],
+            ["settings", "diagnostics", "about"],
             vm.BottomPages.Select(p => p.Key).ToArray());
+    }
+
+    [Fact]
+    public void SettingsOptions_SaveThroughDelegate_AndRollbackOnFailure()
+    {
+        var persisted = new AppSettings();
+        bool saveOk = true;
+        var vm = new SettingsViewModel(persisted, (name, value) =>
+        {
+            if (!saveOk)
+            {
+                return false;
+            }
+
+            switch (name)
+            {
+                case nameof(AppSettings.StartWithWindows):
+                    persisted.StartWithWindows = value;
+                    break;
+                case nameof(AppSettings.StartInTray):
+                    persisted.StartInTray = value;
+                    break;
+                case nameof(AppSettings.MinimizeToTray):
+                    persisted.MinimizeToTray = value;
+                    break;
+                case nameof(AppSettings.CloseToTray):
+                    persisted.CloseToTray = value;
+                    break;
+            }
+
+            return true;
+        });
+
+        Assert.False(vm.StartWithWindows);
+        Assert.False(vm.StartInTray);
+        Assert.False(vm.MinimizeToTray);
+        Assert.False(vm.CloseToTray);
+
+        vm.StartWithWindows = true;
+        Assert.True(vm.StartWithWindows);
+        Assert.True(persisted.StartWithWindows);
+
+        // Blocked/failed write: the mirror rolls back, nothing is persisted.
+        saveOk = false;
+        vm.StartInTray = true;
+        Assert.False(vm.StartInTray);
+        Assert.False(persisted.StartInTray);
     }
 
     [Fact]

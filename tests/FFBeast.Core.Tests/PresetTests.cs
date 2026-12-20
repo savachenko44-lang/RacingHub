@@ -11,6 +11,7 @@ namespace FFBeast.Core.Tests;
 /// session application through the existing grouped writer on a stateful fake
 /// channel. No real HID anywhere.
 /// </summary>
+[Collection("ProcessWideState")]
 public sealed class PresetTests
 {
     private static readonly FirmwareVersion Tuple2611 = new(1, 26, 1, 1);
@@ -19,7 +20,7 @@ public sealed class PresetTests
     public PresetTests() => ProcessWriteLockout.ResetForTests();
 
     private static FirmwareCompatibility Compat(FirmwareVersion? known = null)
-        => new([known ?? Tuple2611]);
+        => new();
 
     private static Dictionary<FieldId, long?> Defaults() => new()
     {
@@ -192,11 +193,13 @@ public sealed class PresetTests
     }
 
     [Fact]
-    public void Capture_UnknownTuple_ReturnsFalse()
+    public void Capture_UnknownTuple_Succeeds()
     {
+        // E12.3 (D6): capture works on any firmware version; all 13 PRO fields
+        // of the snapshot are available by license.
         SettingsSnapshot snapshot = Snapshot(tuple: new FirmwareVersion(9, 9, 9, 9));
-        Assert.False(PresetCapture.TryCapture(snapshot, Compat(), "P", FixedId, out DevicePreset? preset, out _));
-        Assert.Null(preset);
+        Assert.True(PresetCapture.TryCapture(snapshot, Compat(), "P", FixedId, out DevicePreset? preset, out _));
+        Assert.Equal(13, preset!.Values.Length);
     }
 
     // ---------- Merge (update semantics) ----------
@@ -334,21 +337,25 @@ public sealed class PresetTests
     }
 
     [Fact]
-    public void Preflight_UnknownTupleChange_IsBlocked()
+    public void Preflight_UnknownTupleChange_IsWriteAttempt()
     {
+        // E12.3 (D6): an arbitrary firmware version no longer blocks a preset;
+        // the field is written as an attempt and judged by read-back.
         SettingsSnapshot snapshot = Snapshot(tuple: new FirmwareVersion(1, 27, 0, 0));
         PresetPreflightResult result = PresetPreflight.Evaluate(snapshot, Preset((FieldId.TotalEffectStrength, 60)), Compat());
 
-        Assert.Equal(PresetFieldKind.Blocked, Decision(result, FieldId.TotalEffectStrength).Kind);
-        Assert.Equal(WriteDenyReason.UnknownFirmwareTuple, Decision(result, FieldId.TotalEffectStrength).DenyReason);
-        Assert.False(result.CanApply);
+        Assert.Equal(PresetFieldKind.Write, Decision(result, FieldId.TotalEffectStrength).Kind);
+        Assert.Null(Decision(result, FieldId.TotalEffectStrength).DenyReason);
+        Assert.True(result.CanApply);
+        Assert.Single(result.WriteOperations);
     }
 
     [Fact]
     public void Preflight_CandidateOnlyProof_IsBlocked()
     {
-        ProofRegistry registry = new([ProofEntry.Exact(FieldId.StaticDampeningStrength, Tuple2611, true, 0, 2, 3, "test exact transition")]);
-        var compat = new FirmwareCompatibility([Tuple2611], registry);
+        // No proof basis at all for the field: candidate-only, blocks preflight.
+        ProofRegistry registry = new([]);
+        var compat = new FirmwareCompatibility(registry);
         PresetPreflightResult result = PresetPreflight.Evaluate(
             Snapshot(), Preset((FieldId.StaticDampeningStrength, 50)), compat);
 
@@ -464,7 +471,9 @@ public sealed class PresetTests
                 channel.SentWrites.Select(w => (w.Field, w.Value)).ToArray());
             Assert.Equal(1080, session.Snapshot!.GetValue(FieldId.MotionRange));
             Assert.Equal(0, session.Snapshot.GetValue(FieldId.DirectXSpringStrength));
-            Assert.Null(session.Snapshot.GetValue(FieldId.DynamicDampeningStrength));
+            // E12.3 (R2): DynamicDampening is readable in Light snapshots too;
+            // the write stayed license-denied (skip), the actual value shows.
+            Assert.Equal(12, session.Snapshot.GetValue(FieldId.DynamicDampeningStrength));
             Assert.Equal(1440, preset.GetValue(FieldId.MotionRange)); // stored value untouched
             Assert.True(result.Preflight!.MotionRangeClamped);
             Assert.Equal(PresetFieldKind.SkipUnavailable, Decision(result.Preflight, FieldId.DirectXSpringStrength).Kind);
@@ -486,20 +495,49 @@ public sealed class PresetTests
     }
 
     [Fact]
-    public void SessionApply_PreflightDenied_SendsNothing()
+    public void SessionApply_UnknownTuple_AttemptsAndApplies()
     {
+        // E12.3 (D6): an arbitrary version no longer blocks preset application;
+        // the write is attempted and verified by read-back.
         (FFBeastSession session, PresetFakeChannel channel) = ConnectedSession(
             registered: true, tuple: new FirmwareVersion(1, 27, 0, 0));
         using (session)
         {
             PresetPreflightResult? evaluated = session.EvaluatePreset(Preset((FieldId.TotalEffectStrength, 60)));
             Assert.NotNull(evaluated);
-            Assert.False(evaluated!.CanApply);
+            Assert.True(evaluated!.CanApply);
 
             PresetApplyResult result = session.TryApplyPreset(Preset((FieldId.TotalEffectStrength, 60)), session.CurrentGeneration);
 
-            Assert.Equal(PresetApplyOutcome.PreflightDenied, result.Outcome);
-            Assert.Empty(channel.SentWrites);
+            Assert.Equal(PresetApplyOutcome.Applied, result.Outcome);
+            Assert.Equal([(FieldId.TotalEffectStrength, 60)],
+                channel.SentWrites.Select(w => (w.Field, w.Value)).ToArray());
+            Assert.Equal(60, session.Snapshot!.GetValue(FieldId.TotalEffectStrength));
+        }
+    }
+
+    [Fact]
+    public void SessionApply_UnknownTuple_IgnoredWrite_StopsGroupShowsActual()
+    {
+        // E12.3 (R4/R6): on an arbitrary version the controller may ignore a
+        // value. The group stops at the first not-applied write, the reason is
+        // reported, the snapshot shows the actual value, nothing is rolled back
+        // and no retry is sent for the remaining operations.
+        (FFBeastSession session, PresetFakeChannel channel) = ConnectedSession(
+            registered: true, tuple: new FirmwareVersion(2, 30, 0, 0));
+        using (session)
+        {
+            channel.IgnoreWritesForField = FieldId.TotalEffectStrength;
+
+            PresetApplyResult result = session.TryApplyPreset(
+                Preset((FieldId.TotalEffectStrength, 60), (FieldId.PowerLimit, 40)), session.CurrentGeneration);
+
+            Assert.Equal(PresetApplyOutcome.Failed, result.Outcome);
+            Assert.Equal(SettingsWriteOutcome.NotAppliedByController, Assert.Single(result.Results).Outcome);
+            Assert.Equal([(FieldId.TotalEffectStrength, 60)],
+                channel.SentWrites.Select(w => (w.Field, w.Value)).ToArray()); // PowerLimit never sent
+            Assert.Equal(70, session.Snapshot!.GetValue(FieldId.TotalEffectStrength)); // actual value
+            Assert.Equal(50, session.Snapshot.GetValue(FieldId.PowerLimit));
         }
     }
 
@@ -523,6 +561,190 @@ public sealed class PresetTests
             PresetApplyOutcome.Disconnected,
             disconnected.TryApplyPreset(Preset((FieldId.TotalEffectStrength, 60))).Outcome);
         Assert.Empty(disconnectedChannel.SentWrites);
+    }
+
+    // ---------- E4: PowerLimit exclusion (keep-current) ----------
+
+    /// <summary>E4: excluding PowerLimit reclassifies a differing PowerLimit
+    /// as ExcludedByUser (never a write, never a match) while an equal
+    /// PowerLimit stays a plain NoChange. Default evaluation is unchanged.</summary>
+    [Fact]
+    public void Preflight_ExcludePowerLimit_MarksExcludedByUser_EqualStaysNoChange()
+    {
+        DevicePreset preset = Preset((FieldId.TotalEffectStrength, 70), (FieldId.PowerLimit, 40));
+        SettingsSnapshot snapshot = Snapshot();
+
+        PresetPreflightResult included = PresetPreflight.Evaluate(snapshot, preset, Compat());
+        Assert.Equal(PresetFieldKind.Write, Decision(included, FieldId.PowerLimit).Kind);
+        Assert.False(included.IsMatch);
+
+        PresetPreflightResult excluded = PresetPreflight.Evaluate(snapshot, preset, Compat(), includePowerLimit: false);
+        Assert.Equal(PresetFieldKind.ExcludedByUser, Decision(excluded, FieldId.PowerLimit).Kind);
+        Assert.Empty(excluded.WriteOperations); // Total is NoChange, PL excluded
+        Assert.Equal(1, excluded.ExcludedByUserCount);
+        Assert.False(excluded.IsMatch); // differing PL excluded: preset as stored is not matched
+
+        DevicePreset equalPower = Preset((FieldId.TotalEffectStrength, 60), (FieldId.PowerLimit, 50));
+        PresetPreflightResult equalExcluded = PresetPreflight.Evaluate(snapshot, equalPower, Compat(), includePowerLimit: false);
+        Assert.Equal(PresetFieldKind.NoChange, Decision(equalExcluded, FieldId.PowerLimit).Kind);
+        Assert.Equal(0, equalExcluded.ExcludedByUserCount);
+        Assert.Single(equalExcluded.WriteOperations);
+    }
+
+    /// <summary>E4 review Minor-2 pin: exclusion applies regardless of the
+    /// unknown-current/admission classification — a differing PowerLimit with
+    /// unknown current becomes ExcludedByUser (not Blocked) and never blocks
+    /// the rest of the application.</summary>
+    [Fact]
+    public void Preflight_ExcludePowerLimit_UnknownCurrent_ExcludedNotBlocked()
+    {
+        DevicePreset preset = Preset((FieldId.TotalEffectStrength, 60), (FieldId.PowerLimit, 40));
+        SettingsSnapshot snapshot = Snapshot(overrides: new() { [FieldId.PowerLimit] = null });
+
+        PresetPreflightResult included = PresetPreflight.Evaluate(snapshot, preset, Compat());
+        Assert.Equal(PresetFieldKind.Blocked, Decision(included, FieldId.PowerLimit).Kind);
+        Assert.False(included.CanApply);
+
+        PresetPreflightResult excluded = PresetPreflight.Evaluate(snapshot, preset, Compat(), includePowerLimit: false);
+        Assert.Equal(PresetFieldKind.ExcludedByUser, Decision(excluded, FieldId.PowerLimit).Kind);
+        Assert.True(excluded.CanApply);
+        Assert.Single(excluded.WriteOperations);
+    }
+
+    /// <summary>E4 regression: with every field differing, the group writes
+    /// all 13 fields in field-set order — PowerLimit strictly last.</summary>
+    [Fact]
+    public void SessionApply_All13Differing_PowerLimitLast()
+    {
+        (FFBeastSession session, PresetFakeChannel channel) = ConnectedSession(registered: true);
+        using (session)
+        {
+            DevicePreset preset = Preset(
+                (FieldId.MotionRange, 720), (FieldId.TotalEffectStrength, 60),
+                (FieldId.IntegratedSpringStrength, 10), (FieldId.StaticDampeningStrength, 5),
+                (FieldId.DynamicDampeningStrength, 20), (FieldId.SoftStopRange, 20),
+                (FieldId.SoftStopStrength, 50), (FieldId.SoftStopDampeningStrength, 10),
+                (FieldId.DirectXSpringStrength, 10), (FieldId.DirectXConstantStrength, 50),
+                (FieldId.DirectXPeriodicStrength, 10), (FieldId.DirectXConstantDirection, 1),
+                (FieldId.PowerLimit, 40));
+
+            PresetApplyResult result = session.TryApplyPreset(preset, session.CurrentGeneration);
+
+            Assert.Equal(PresetApplyOutcome.Applied, result.Outcome);
+            Assert.Equal(13, channel.SentWrites.Count);
+            Assert.Equal(PresetFieldSet.All.ToArray(), channel.SentWrites.Select(w => w.Field).ToArray());
+            Assert.Equal((FieldId.PowerLimit, 40), (channel.SentWrites[^1].Field, channel.SentWrites[^1].Value));
+        }
+    }
+
+    /// <summary>E4: keep-current at session level — only the rest is sent,
+    /// the device PowerLimit is untouched, and the execution preflight
+    /// reports the exclusion honestly.</summary>
+    [Fact]
+    public void SessionApply_ExcludePowerLimit_SendsRestOnly_PlUnchanged()
+    {
+        (FFBeastSession session, PresetFakeChannel channel) = ConnectedSession(registered: true);
+        using (session)
+        {
+            DevicePreset preset = Preset((FieldId.TotalEffectStrength, 60), (FieldId.PowerLimit, 40));
+
+            PresetApplyResult result = session.TryApplyPreset(
+                preset, session.CurrentGeneration, includePowerLimit: false);
+
+            Assert.Equal(PresetApplyOutcome.Applied, result.Outcome);
+            Assert.Equal([(FieldId.TotalEffectStrength, 60)],
+                channel.SentWrites.Select(w => (w.Field, w.Value)).ToArray());
+            Assert.Equal(50, session.Snapshot!.GetValue(FieldId.PowerLimit));
+            Assert.Equal(PresetFieldKind.ExcludedByUser, Decision(result.Preflight!, FieldId.PowerLimit).Kind);
+            Assert.Single(result.Preflight!.WriteOperations);
+            Assert.Equal(40, preset.GetValue(FieldId.PowerLimit)); // stored preset untouched
+        }
+    }
+
+    /// <summary>E4 edge: a PowerLimit-only preset kept current writes nothing
+    /// and reports NoChanges (zero packets) — the UI maps this to its
+    /// dedicated kept-only status, never to a failure.</summary>
+    [Fact]
+    public void SessionApply_PowerLimitOnly_Exclude_NoChangesZeroPackets()
+    {
+        (FFBeastSession session, PresetFakeChannel channel) = ConnectedSession(registered: true);
+        using (session)
+        {
+            PresetApplyResult result = session.TryApplyPreset(
+                Preset((FieldId.PowerLimit, 40)), session.CurrentGeneration, includePowerLimit: false);
+
+            Assert.Equal(PresetApplyOutcome.NoChanges, result.Outcome);
+            Assert.Empty(channel.SentWrites);
+            Assert.Equal(PresetFieldKind.ExcludedByUser, Decision(result.Preflight!, FieldId.PowerLimit).Kind);
+        }
+    }
+
+    /// <summary>E4: the PowerLimit packet itself failing (read-back mismatch
+    /// on the last write) is an honest partial application — earlier fields
+    /// stay applied, the limit stays unchanged, no rollback.</summary>
+    [Fact]
+    public void SessionApply_PowerLimitMismatch_PartiallyApplied_LimitUnchanged()
+    {
+        (FFBeastSession session, PresetFakeChannel channel) = ConnectedSession(registered: true);
+        using (session)
+        {
+            try
+            {
+                channel.IgnoreWritesForField = FieldId.PowerLimit;
+                PresetApplyResult result = session.TryApplyPreset(
+                    Preset((FieldId.TotalEffectStrength, 60), (FieldId.StaticDampeningStrength, 5), (FieldId.PowerLimit, 40)),
+                    session.CurrentGeneration);
+
+                Assert.Equal(PresetApplyOutcome.PartiallyApplied, result.Outcome);
+                Assert.Equal(
+                    [(FieldId.TotalEffectStrength, 60), (FieldId.StaticDampeningStrength, 5), (FieldId.PowerLimit, 40)],
+                    channel.SentWrites.Select(w => (w.Field, w.Value)).ToArray());
+                Assert.Equal(SettingsWriteOutcome.ReadbackMismatch, result.Results[^1].Outcome);
+                Assert.Equal(60, session.Snapshot!.GetValue(FieldId.TotalEffectStrength));
+                Assert.Equal(50, session.Snapshot!.GetValue(FieldId.PowerLimit));
+            }
+            finally
+            {
+                ProcessWriteLockout.ResetForTests();
+            }
+        }
+    }
+
+    /// <summary>E4: a disconnect after the second group write stops the group
+    /// honestly — verified writes stay, PowerLimit is never sent.</summary>
+    [Fact]
+    public void SessionApply_DisconnectAfterSecondWrite_PowerLimitNeverSent()
+    {
+        (FFBeastSession session, PresetFakeChannel channel) = ConnectedSession(registered: true);
+        using (session)
+        {
+            try
+            {
+                int writes = 0;
+                channel.AfterWrite = () =>
+                {
+                    if (++writes == 2)
+                    {
+                        channel.Disconnect();
+                    }
+                };
+
+                PresetApplyResult result = session.TryApplyPreset(
+                    Preset((FieldId.TotalEffectStrength, 60), (FieldId.StaticDampeningStrength, 5), (FieldId.PowerLimit, 40)),
+                    session.CurrentGeneration);
+
+                Assert.Equal(PresetApplyOutcome.PartiallyApplied, result.Outcome);
+                Assert.Equal(
+                    [FieldId.TotalEffectStrength, FieldId.StaticDampeningStrength],
+                    channel.SentWrites.Select(w => w.Field).ToArray());
+                Assert.DoesNotContain(channel.SentWrites, w => w.Field == FieldId.PowerLimit);
+                Assert.Equal(SettingsWriteOutcome.Disconnected, result.Results[^1].Outcome);
+            }
+            finally
+            {
+                ProcessWriteLockout.ResetForTests();
+            }
+        }
     }
 
     [Fact]
@@ -561,6 +783,10 @@ public sealed class PresetTests
         /// <summary>When set, writes to this field are recorded but not applied
         /// (read-back mismatch modeling).</summary>
         public FieldId? IgnoreWritesForField { get; set; }
+
+        /// <summary>E4: optional hook invoked after each applied write
+        /// (mid-group disconnect modeling).</summary>
+        public Action? AfterWrite { get; set; }
 
         public bool IsConnected { get; private set; } = true;
         public bool IsPoisoned => false;
@@ -712,6 +938,7 @@ public sealed class PresetTests
             }
 
             Visible[(field, index)] = value;
+            AfterWrite?.Invoke();
         }
 
         public void Disconnect()

@@ -19,7 +19,7 @@
         <Border Grid.Row="0" Background="{StaticResource PanelBrush}">
             <Grid>
                 <TextBlock x:Name="TitleText" Style="{StaticResource PanelTitleText}" VerticalAlignment="Center" Margin="20,0,0,0" />
-                <Button Style="{StaticResource CaptionButton}" HorizontalAlignment="Right" Click="Cancel_Click"
+                <Button x:Name="CaptionCloseButton" Style="{StaticResource CaptionButton}" HorizontalAlignment="Right" Click="CaptionClose_Click"
                         AutomationProperties.Name="Close">
                     <Path Style="{StaticResource CaptionGlyph}" Data="{StaticResource CaptionCloseGeometry}" />
                 </Button>

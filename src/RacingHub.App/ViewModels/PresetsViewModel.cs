@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
+using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using FFBeast.Core.Protocol;
 using FFBeast.Core.Settings;
@@ -7,12 +8,16 @@ using RacingHub.App.Localization;
 
 namespace RacingHub.App.ViewModels;
 
+/// <summary>E17.3 read-only snapshot of a game binding used for preset-card text.</summary>
+public sealed record GameBindingSnapshot(Guid GameId, string Name, Guid? PresetId);
+
 /// <summary>One preset library item: name + one-line summary from its values.
 /// The sentinel instance (<see cref="IsSentinel"/>) represents the neutral
 /// "Custom settings" state of the quick selector; it never carries a real preset.</summary>
 public partial class PresetListItemViewModel : ObservableObject
 {
     private readonly LocalizationService? _loc;
+    private IReadOnlyList<string> _boundGameNames = [];
 
     public PresetListItemViewModel(DevicePreset preset, LocalizationService? loc = null, bool isSentinel = false)
     {
@@ -35,6 +40,7 @@ public partial class PresetListItemViewModel : ObservableObject
 
     public Guid Id => Preset.Id;
 
+    /// <summary>E17.3: second card line — preset parameters only.</summary>
     public string SummaryText
     {
         get
@@ -44,6 +50,37 @@ public partial class PresetListItemViewModel : ObservableObject
             string power = Preset.GetValue(FieldId.PowerLimit) is { } p ? $"{p}%" : "—";
             return $"{motion} · FFB {total} · PL {power}";
         }
+    }
+
+    /// <summary>E17.3r2: third card line is shown only when the preset has bindings.</summary>
+    public bool HasBoundGames => _boundGameNames.Count > 0;
+
+    /// <summary>E17.3r2: compact third card line, keeping the approved >2 shortening.</summary>
+    public string BoundGamesText
+    {
+        get
+        {
+            if (_boundGameNames.Count == 0)
+            {
+                return string.Empty;
+            }
+
+            return _boundGameNames.Count <= 2
+                ? string.Join(", ", _boundGameNames)
+                : $"{string.Join(", ", _boundGameNames.Take(2))} +{_boundGameNames.Count - 2}";
+        }
+    }
+
+    /// <summary>E17.3r2: full (unshortened) list of bound games for the card tooltip.</summary>
+    public string BoundGamesToolTip
+        => _boundGameNames.Count == 0 ? string.Empty : string.Join(", ", _boundGameNames);
+
+    internal void SetBoundGameNames(IReadOnlyList<string> names)
+    {
+        _boundGameNames = [.. names];
+        OnPropertyChanged(nameof(HasBoundGames));
+        OnPropertyChanged(nameof(BoundGamesText));
+        OnPropertyChanged(nameof(BoundGamesToolTip));
     }
 
     internal void UpdatePreset(DevicePreset preset)
@@ -86,10 +123,22 @@ public partial class PresetCompareRowViewModel(FieldId field, string labelKey) :
 /// are orchestrated by <see cref="MainViewModel"/> (stage-3 apply reuses
 /// <see cref="PreflightProvider"/>-fed comparison).
 /// </summary>
-public partial class PresetsViewModel : ObservableObject
+public partial class PresetsViewModel : ObservableObject, IDisposable
 {
     private readonly LocalizationService _loc;
     private SettingsSnapshot? _snapshot;
+    private IReadOnlyList<GameBindingSnapshot> _gameBindings = [];
+    private bool _bindingErrorShown;
+
+    // E21.1-fix (final): ALL local page notifications (success, errors,
+    // warnings, neutral) hide after 5 seconds; each new message gets a full
+    // interval. A generation token guarantees a stale timer can never clear a
+    // newer message; selection/page changes do not touch this state or timer.
+    private const int StatusAutoHideSeconds = 5;
+    private DispatcherTimer? _statusClearTimer;
+    private long _statusGeneration;
+    private long _statusTimerGeneration;
+    private bool _disposed;
 
     private static readonly DevicePreset SentinelPreset = DevicePreset.Create(
         Guid.Empty, "Custom", [new PresetFieldValue(FieldId.TotalEffectStrength, 0)]);
@@ -168,6 +217,18 @@ public partial class PresetsViewModel : ObservableObject
 
     public void RefreshTexts()
     {
+        if (_disposed)
+        {
+            return;
+        }
+
+        // Language switch: clear any current local message so it is not left
+        // in the previous language (final E21.1-fix decision: all types).
+        if (StatusText.Length > 0)
+        {
+            ClearStatus();
+        }
+
         RefreshLabels();
         CustomItem.RefreshName();
         RefreshComparison();
@@ -210,8 +271,31 @@ public partial class PresetsViewModel : ObservableObject
         SelectedItem = previousId is { } id
             ? Items.FirstOrDefault(i => i.Id == id)
             : null;
+        ApplyGameBindings();
         RefreshComparison();
     }
+
+    /// <summary>E17.3: updates the binding snapshot from the saved games model
+    /// and refreshes every preset card's summary immediately.</summary>
+    public void UpdateGameBindings(IReadOnlyList<GameBindingSnapshot> games)
+    {
+        _gameBindings = [.. games];
+        ApplyGameBindings();
+    }
+
+    private void ApplyGameBindings()
+    {
+        foreach (PresetListItemViewModel item in Items)
+        {
+            item.SetBoundGameNames(
+                [.. _gameBindings
+                    .Where(g => g.PresetId == item.Id)
+                    .Select(g => g.Name)]);
+        }
+    }
+
+    public int CountBoundGames(Guid presetId)
+        => _gameBindings.Count(g => g.PresetId == presetId);
 
     public void UpdateSelectedPreset(DevicePreset preset)
     {
@@ -239,12 +323,78 @@ public partial class PresetsViewModel : ObservableObject
             ? string.Format(CultureInfo.InvariantCulture, template, args)
             : template;
         StatusKind = kind;
+        _bindingErrorShown = false;
+
+        _statusGeneration++;
+        StopStatusTimer();
+        if (!_disposed)
+        {
+            _statusTimerGeneration = _statusGeneration;
+            _statusClearTimer ??= CreateStatusClearTimer();
+            _statusClearTimer.Stop();
+            _statusClearTimer.Start();
+        }
+    }
+
+    private DispatcherTimer CreateStatusClearTimer()
+    {
+        var timer = new DispatcherTimer(DispatcherPriority.Background)
+        {
+            Interval = TimeSpan.FromSeconds(StatusAutoHideSeconds),
+        };
+        timer.Tick += (_, _) =>
+        {
+            timer.Stop();
+            if (_disposed || _statusTimerGeneration != _statusGeneration)
+            {
+                return;
+            }
+
+            ClearStatus();
+        };
+        return timer;
+    }
+
+    private void StopStatusTimer() => _statusClearTimer?.Stop();
+
+    /// <summary>E21.1-fix: releases the local status timer (wired from teardown
+    /// in D-27). Idempotent.</summary>
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        _statusGeneration++;
+        StopStatusTimer();
+        _statusClearTimer = null;
+    }
+
+    /// <summary>E17.3: binding save errors are shown on the page that started
+    /// the operation (the Presets page for preset-card menu actions).</summary>
+    public void SetBindingError(string locKey, string kind = "error")
+    {
+        SetStatus(locKey, kind);
+        _bindingErrorShown = true;
+    }
+
+    public void ClearBindingError()
+    {
+        if (_bindingErrorShown)
+        {
+            ClearStatus();
+        }
     }
 
     public void ClearStatus()
     {
+        _statusGeneration++;
+        StopStatusTimer();
         StatusText = string.Empty;
         StatusKind = "neutral";
+        _bindingErrorShown = false;
     }
 
     /// <summary>Applies the confirmed device snapshot (null while disconnected):
@@ -339,9 +489,12 @@ public partial class PresetsViewModel : ObservableObject
             item.IsActive = ReferenceEquals(item, activeMatch);
         }
 
+        // E12.4 (D5): without a base snapshot the count is unknown — show a dash
+        // instead of a fabricated zero; it recomputes on (re)connect via ApplySnapshot.
         DifferingText = preset is null
             ? string.Empty
-            : string.Format(CultureInfo.InvariantCulture, _loc["Page_Presets_Differing"], applicableDiffering);
+            : string.Format(CultureInfo.InvariantCulture, _loc["Page_Presets_Differing"],
+                _snapshot is null ? "—" : applicableDiffering);
         ClampNoteText = preflight?.MotionRangeClamped == true
             ? _loc["Page_Presets_MotionClamped"]
             : string.Empty;

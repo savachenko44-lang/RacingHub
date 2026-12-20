@@ -1,13 +1,26 @@
 using System.Windows;
+using System.Windows.Input;
 
 namespace RacingHub.App.Views;
 
+/// <summary>E21.1 D-03: explicit dialog result so callers can tell an explicit
+/// button choice from closing the window (X / Alt+F4 / Esc when configured).
+/// Dismissed is the initial state and the state after a window close without
+/// choosing a button.</summary>
+public enum ConfirmDialogOutcome
+{
+    Dismissed,
+    Confirmed,
+    Cancelled,
+}
+
 /// <summary>Shared dark-styled confirmation dialog (Racing Hub design system,
 /// same WindowChrome/panel treatment as TorqueDialog). Returns true only on the
-/// explicit confirm button; close/cancel/Esc all mean refusal.</summary>
+/// explicit confirm button; close/cancel/Esc mean refusal. E21.1: <see cref="Outcome"/>
+/// distinguishes explicit button clicks from dismissing the dialog.</summary>
 public partial class ConfirmDialog : Window
 {
-    public ConfirmDialog(string title, string message, string confirmText, string cancelText, bool showWarningIcon = false, bool danger = false, bool compact = false)
+    public ConfirmDialog(string title, string message, string confirmText, string cancelText, bool showWarningIcon = false, bool danger = false, bool compact = false, bool cancelIsDefault = false, bool escapeDismisses = false)
     {
         InitializeComponent();
         Title = title;
@@ -15,6 +28,26 @@ public partial class ConfirmDialog : Window
         MessageText.Text = message;
         ConfirmButton.Content = confirmText;
         CancelButton.Content = cancelText;
+        // E2 follow-up: opt-in safe default — Enter activates Cancel, not
+        // Confirm (Esc/close already cancel via IsCancel/CaptionButton).
+        if (cancelIsDefault)
+        {
+            CancelButton.IsDefault = true;
+        }
+        // E21.1 D-03: recovery dialogs have two explicit choices and Esc must
+        // dismiss without choosing either (exit without touching any file).
+        if (escapeDismisses)
+        {
+            CancelButton.IsCancel = false;
+            PreviewKeyDown += (_, e) =>
+            {
+                if (e.Key == Key.Escape)
+                {
+                    e.Handled = true;
+                    CloseWithDismissed();
+                }
+            };
+        }
         if (danger)
         {
             ConfirmButton.Background = (System.Windows.Media.Brush?)TryFindResource("DangerBrush") ?? System.Windows.Media.Brushes.Red;
@@ -35,7 +68,30 @@ public partial class ConfirmDialog : Window
         }
     }
 
-    private void Confirm_Click(object sender, RoutedEventArgs e) => DialogResult = true;
+    /// <summary>Explicit user choice; Dismissed when closed without choosing
+    /// a button (X caption close, Alt+F4, or Esc when escapeDismisses).</summary>
+    public ConfirmDialogOutcome Outcome { get; private set; } = ConfirmDialogOutcome.Dismissed;
 
-    private void Cancel_Click(object sender, RoutedEventArgs e) => DialogResult = false;
+    private void Confirm_Click(object sender, RoutedEventArgs e)
+    {
+        Outcome = ConfirmDialogOutcome.Confirmed;
+        DialogResult = true;
+    }
+
+    private void Cancel_Click(object sender, RoutedEventArgs e)
+    {
+        Outcome = ConfirmDialogOutcome.Cancelled;
+        DialogResult = false;
+    }
+
+    private void CaptionClose_Click(object sender, RoutedEventArgs e) => CloseWithDismissed();
+
+    private void CloseWithDismissed()
+    {
+        Outcome = ConfirmDialogOutcome.Dismissed;
+        if (IsVisible)
+        {
+            Close();
+        }
+    }
 }

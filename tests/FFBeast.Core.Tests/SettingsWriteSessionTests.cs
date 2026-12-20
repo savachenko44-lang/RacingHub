@@ -40,10 +40,18 @@ public sealed class SettingsWriteSessionTests
     }
 
     private static FirmwareCompatibility CompatibilityWithStaticProof()
-        => new([Fw2611], [new WriteProof(FieldId.StaticDampeningStrength, Fw2611, wasRegistered: true, "E6-0 emulator protocol")]);
+        => new([new WriteProof(FieldId.StaticDampeningStrength, Fw2611, wasRegistered: true, "E6-0 emulator protocol")]);
 
     private static SettingsWriteSession Session(ProbeFakeChannel channel, WriteTransitionProfile profile = WriteTransitionProfile.E6Static)
         => new(channel, CompatibilityWithStaticProof(), profile);
+
+    // E5: PGain writes now require confirmation in the product writer; the
+    // E7a bench session receives an explicit granting provider (the default
+    // remains fail-closed when none is supplied).
+    private sealed class GrantingConfirmation : ISettingsConfirmation
+    {
+        public ConfirmationDecision Confirm(ConfirmationRequest request) => ConfirmationDecision.Granted;
+    }
 
     private static void EnqueueSnapshotPGain10(ProbeFakeChannel channel)
     {
@@ -106,14 +114,13 @@ public sealed class SettingsWriteSessionTests
     public void PGain_WriteAndRestore_EmulatorCycle_VerifiesReadback()
     {
         var channel = new ProbeFakeChannel(ProbeBuffers.Candidate());
-        // Captures: expected(10) + fresh(10) + readback(queued 10 -> patched 11)
-        // + restore-current(queued 10 -> patched 11) + restore-fresh + restore-readback(patched 10)
-        for (int i = 0; i < 6; i++)
+        // Captures: expected(10) + fresh(10) + recheck-after-confirmation(10, E5)
+        // + readback(queued 10 -> patched 11) + restore-current(queued 10 -> patched 11)
+        // + restore-fresh + restore-recheck(11) + restore-readback(patched 10)
+        for (int i = 0; i < 8; i++)
             EnqueueSnapshotPGain10(channel);
-        var compatibility = new FirmwareCompatibility(
-            [Fw2611],
-            [new WriteProof(FieldId.PGain, Fw2611, wasRegistered: true, "E7a-0 emulator protocol")]);
-        var session = new SettingsWriteSession(channel, compatibility, WriteTransitionProfile.E7aPGain);
+        var compatibility = new FirmwareCompatibility([new WriteProof(FieldId.PGain, Fw2611, wasRegistered: true, "E7a-0 emulator protocol")]);
+        var session = new SettingsWriteSession(channel, compatibility, WriteTransitionProfile.E7aPGain, new GrantingConfirmation());
         SettingsSnapshot expected = session.CaptureSnapshot();
         Assert.Equal(10, expected.GetValue(FieldId.PGain));
 
@@ -137,9 +144,7 @@ public sealed class SettingsWriteSessionTests
         var channel = new ProbeFakeChannel(ProbeBuffers.Candidate());
         EnqueueSnapshotPGain10(channel); // expected (PGain=10)
         EnqueueSnapshotPGain10(channel); // fresh (PGain=10)
-        var compatibility = new FirmwareCompatibility(
-            [Fw2611],
-            [new WriteProof(FieldId.PGain, Fw2611, wasRegistered: true, "E7a-0 emulator protocol")]);
+        var compatibility = new FirmwareCompatibility([new WriteProof(FieldId.PGain, Fw2611, wasRegistered: true, "E7a-0 emulator protocol")]);
         var session = new SettingsWriteSession(channel, compatibility, WriteTransitionProfile.E7aPGain);
         SettingsSnapshot expected = session.CaptureSnapshot();
 
@@ -172,7 +177,7 @@ public sealed class SettingsWriteSessionTests
         EnqueueSnapshot(channel, staticValue: 2); // fresh capture
         var session = new SettingsWriteSession(
             channel,
-            new FirmwareCompatibility([Fw2611]),
+            new FirmwareCompatibility(),
             WriteTransitionProfile.E6Static);
         SettingsSnapshot expected = session.CaptureSnapshot();
 
@@ -439,6 +444,57 @@ public sealed class SettingsWriteSessionTests
 
         Assert.Equal(SettingsWriteOutcome.Disconnected, result.Outcome);
         Assert.Empty(channel.SentReports);
+    }
+
+    [Fact]
+    public void Write_PreSendReportRefused_DeniedWithoutLockout_RetryWorks()
+    {
+        var channel = new ProbeFakeChannel(ProbeBuffers.Candidate())
+        {
+            SendException = new ReportRefusedException("simulated pre-send boundary refusal"),
+        };
+        EnqueueSnapshot(channel, staticValue: 2); // expected capture
+        EnqueueSnapshot(channel, staticValue: 2); // fresh before write
+        var writeSession = Session(channel);
+        SettingsSnapshot original = writeSession.CaptureSnapshot();
+
+        SettingsWriteResult denied = writeSession.WriteFieldAndVerify(
+            original, FieldId.StaticDampeningStrength, index: 0, targetValue: 3);
+
+        Assert.Equal(SettingsWriteOutcome.Denied, denied.Outcome);
+        Assert.Empty(channel.SentReports);
+        Assert.False(ProcessWriteLockout.IsLatched);
+
+        // A pre-send denial must not terminate the writer session: retry works.
+        channel.SendException = null;
+        EnqueueSnapshot(channel, staticValue: 2); // fresh before retry
+        EnqueueSnapshot(channel, staticValue: 2); // read-back (patched to 3 by the fake)
+        SettingsWriteResult retried = writeSession.WriteFieldAndVerify(
+            original, FieldId.StaticDampeningStrength, index: 0, targetValue: 3);
+
+        Assert.Equal(SettingsWriteOutcome.AppliedVerified, retried.Outcome);
+        Assert.Single(channel.SentReports);
+        Assert.False(ProcessWriteLockout.IsLatched);
+    }
+
+    [Fact]
+    public void Write_PostSendArgumentException_NotDeniedAndLatchesTerminalLockout()
+    {
+        var channel = new ProbeFakeChannel(ProbeBuffers.Candidate())
+        {
+            SendException = new ArgumentException("simulated post-send stream fault"),
+        };
+        EnqueueSnapshot(channel, staticValue: 2); // expected capture
+        EnqueueSnapshot(channel, staticValue: 2); // fresh before write
+        var writeSession = Session(channel);
+        SettingsSnapshot original = writeSession.CaptureSnapshot();
+
+        SettingsWriteResult result = writeSession.WriteFieldAndVerify(
+            original, FieldId.StaticDampeningStrength, index: 0, targetValue: 3);
+
+        Assert.NotEqual(SettingsWriteOutcome.Denied, result.Outcome);
+        Assert.Equal(SettingsWriteOutcome.IoFailed, result.Outcome);
+        Assert.True(ProcessWriteLockout.IsLatched);
     }
 
     [Fact]

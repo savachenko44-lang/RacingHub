@@ -532,29 +532,41 @@ public sealed class HidSharpTransportTests
     [Fact]
     public async Task FailedOpenCleanup_SuccessfulDisposeReleasesClaim_ThrowingDisposeRetainsIt()
     {
-        // Case 1: ctor fails (ReadTimeout setter), stream Dispose succeeds -> claim released, reopen works.
-        string path1 = "path-failopen-" + Guid.NewGuid().ToString("N");
-        var stream1 = new FakeStreamHandle { ThrowOnSetReadTimeout = true };
-        var device1 = new FakeDeviceHandle(VendorSnapshot(path1), stream1);
-        var transport1 = new HidSharpTransport(new FakeEnumerator(device1));
-        var candidate1 = transport1.EnumerateCandidates().Single();
-        await Assert.ThrowsAsync<InvalidOperationException>(
-            () => transport1.OpenAsync(candidate1, TestContext.Current.CancellationToken));
-        stream1.ThrowOnSetReadTimeout = false;
-        var reopened = await transport1.OpenAsync(candidate1, TestContext.Current.CancellationToken);
-        reopened.Dispose();
-        await reopened.PhysicalCloseCompletion.WaitAsync(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
+        ProcessWriteLockout.ResetForTests();
+        try
+        {
+            // Case 1: ctor fails (ReadTimeout setter), stream Dispose succeeds -> claim released, reopen works.
+            string path1 = "path-failopen-" + Guid.NewGuid().ToString("N");
+            var stream1 = new FakeStreamHandle { ThrowOnSetReadTimeout = true };
+            var device1 = new FakeDeviceHandle(VendorSnapshot(path1), stream1);
+            var transport1 = new HidSharpTransport(new FakeEnumerator(device1));
+            var candidate1 = transport1.EnumerateCandidates().Single();
+            await Assert.ThrowsAsync<InvalidOperationException>(
+                () => transport1.OpenAsync(candidate1, TestContext.Current.CancellationToken));
+            Assert.False(ProcessWriteLockout.IsLatched);
+            stream1.ThrowOnSetReadTimeout = false;
+            var reopened = await transport1.OpenAsync(candidate1, TestContext.Current.CancellationToken);
+            reopened.Dispose();
+            await reopened.PhysicalCloseCompletion.WaitAsync(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
+            Assert.False(ProcessWriteLockout.IsLatched);
 
-        // Case 2: ctor fails and stream Dispose throws -> physical state unknown, claim retained.
-        string path2 = "path-failopen2-" + Guid.NewGuid().ToString("N");
-        var stream2 = new FakeStreamHandle { ThrowOnSetReadTimeout = true, DisposeThrows = true };
-        var device2 = new FakeDeviceHandle(VendorSnapshot(path2), stream2);
-        var transport2 = new HidSharpTransport(new FakeEnumerator(device2));
-        var candidate2 = transport2.EnumerateCandidates().Single();
-        await Assert.ThrowsAsync<InvalidOperationException>(
-            () => transport2.OpenAsync(candidate2, TestContext.Current.CancellationToken));
-        await Assert.ThrowsAsync<InvalidOperationException>(
-            () => transport2.OpenAsync(candidate2, TestContext.Current.CancellationToken));
+            // Case 2: ctor fails and stream Dispose throws -> physical state unknown, claim retained.
+            string path2 = "path-failopen2-" + Guid.NewGuid().ToString("N");
+            var stream2 = new FakeStreamHandle { ThrowOnSetReadTimeout = true, DisposeThrows = true };
+            var device2 = new FakeDeviceHandle(VendorSnapshot(path2), stream2);
+            var transport2 = new HidSharpTransport(new FakeEnumerator(device2));
+            var candidate2 = transport2.EnumerateCandidates().Single();
+            await Assert.ThrowsAsync<InvalidOperationException>(
+                () => transport2.OpenAsync(candidate2, TestContext.Current.CancellationToken));
+            Assert.True(ProcessWriteLockout.IsLatched);
+            Assert.Equal(WriteLockoutReason.FailedOpenCleanup, ProcessWriteLockout.Reason);
+            await Assert.ThrowsAsync<InvalidOperationException>(
+                () => transport2.OpenAsync(candidate2, TestContext.Current.CancellationToken));
+        }
+        finally
+        {
+            ProcessWriteLockout.ResetForTests();
+        }
     }
 
     [Fact]
@@ -1314,6 +1326,110 @@ public sealed class HidSharpTransportTests
     }
 
     [Fact]
+    public async Task Open_CancelledAfterStreamOpened_DisposeHangs_LatchesLockoutAndReturnsCancellation()
+    {
+        ProcessWriteLockout.ResetForTests();
+        try
+        {
+            string path = "path-cancel-hang-" + Guid.NewGuid().ToString("N");
+            var stream = new FakeStreamHandle { BlockDispose = true };
+            var enumerator = new FakeEnumerator();
+            var cts = new CancellationTokenSource();
+            var device = new FakeDeviceHandle(VendorSnapshot(path), stream)
+            {
+                StreamFactory = () =>
+                {
+                    cts.Cancel();
+                    return stream;
+                },
+            };
+            enumerator.AddDevice(device);
+            var transport = new HidSharpTransport(enumerator, new HidSharpTransportOptions
+            {
+                FeatureTimeoutMs = 2000,
+                TelemetryReadTimeoutMs = 50,
+                PhysicalReleaseTimeoutMs = 150,
+            });
+            var candidate = transport.EnumerateCandidates().Single();
+
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => transport.OpenAsync(candidate, cts.Token));
+
+            Assert.True(stream.DisposeEntered.Wait(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken));
+            Assert.True(ProcessWriteLockout.IsLatched);
+            Assert.Equal(WriteLockoutReason.PhysicalReleaseUnconfirmed, ProcessWriteLockout.Reason);
+            Assert.Equal(0, enumerator.ChangedSubscriberCount);
+            // Claim retained while release is unconfirmed.
+            await Assert.ThrowsAsync<InvalidOperationException>(() => transport.OpenAsync(candidate, CancellationToken.None));
+            stream.ReleaseDispose();
+            await Eventually(() => stream.Disposed, "late release completes");
+        }
+        finally
+        {
+            ProcessWriteLockout.ResetForTests();
+        }
+    }
+
+    [Fact]
+    public async Task Open_CleanupDisposeHangs_LatchesFailedOpenCleanup_DoesNotHang()
+    {
+        ProcessWriteLockout.ResetForTests();
+        try
+        {
+            string path = "path-cleanup-hang-" + Guid.NewGuid().ToString("N");
+            var stream = new FakeStreamHandle { ThrowOnSetReadTimeout = true, BlockDispose = true };
+            var device = new FakeDeviceHandle(VendorSnapshot(path), stream);
+            var transport = new HidSharpTransport(new FakeEnumerator(device), new HidSharpTransportOptions
+            {
+                FeatureTimeoutMs = 2000,
+                TelemetryReadTimeoutMs = 50,
+                PhysicalReleaseTimeoutMs = 150,
+            });
+            var candidate = transport.EnumerateCandidates().Single();
+
+            await Assert.ThrowsAsync<InvalidOperationException>(() => transport.OpenAsync(candidate, CancellationToken.None));
+
+            Assert.True(stream.DisposeEntered.Wait(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken));
+            Assert.True(ProcessWriteLockout.IsLatched);
+            Assert.Equal(WriteLockoutReason.FailedOpenCleanup, ProcessWriteLockout.Reason);
+            // Claim retained: no successful reopen while physical state is unknown.
+            await Assert.ThrowsAsync<InvalidOperationException>(() => transport.OpenAsync(candidate, CancellationToken.None));
+            stream.ReleaseDispose();
+        }
+        finally
+        {
+            ProcessWriteLockout.ResetForTests();
+        }
+    }
+
+    [Fact]
+    public async Task WaitForPhysicalClose_HungDispose_TimeoutLatchesUnconfirmed()
+    {
+        ProcessWriteLockout.ResetForTests();
+        try
+        {
+            string path = "path-wait-hang-" + Guid.NewGuid().ToString("N");
+            var stream = new FakeStreamHandle { BlockDispose = true };
+            var transport = new HidSharpTransport(new FakeEnumerator(new FakeDeviceHandle(VendorSnapshot(path), stream)));
+            var channel = await transport.OpenAsync(transport.EnumerateCandidates().Single(), TestContext.Current.CancellationToken);
+            channel.Dispose();
+            Assert.True(stream.DisposeEntered.Wait(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken));
+
+            Assert.False(await channel.WaitForPhysicalCloseAsync(TimeSpan.FromMilliseconds(150), TestContext.Current.CancellationToken));
+            Assert.True(ProcessWriteLockout.IsLatched);
+            Assert.Equal(WriteLockoutReason.PhysicalReleaseUnconfirmed, ProcessWriteLockout.Reason);
+            Assert.False(channel.PhysicalReleaseFailed);
+
+            stream.ReleaseDispose();
+            await channel.PhysicalCloseCompletion.WaitAsync(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
+            Assert.True(ProcessWriteLockout.IsLatched);
+        }
+        finally
+        {
+            ProcessWriteLockout.ResetForTests();
+        }
+    }
+
+    [Fact]
     public async Task GetFeature_WrongReportIdInResponse_ThrowsInvalidDataAndDisconnects()
     {
         string path = "path-wrongid-" + Guid.NewGuid().ToString("N");
@@ -1390,24 +1506,35 @@ public sealed class HidSharpTransportTests
     [Fact]
     public async Task WaitForPhysicalClose_ReturnsTrueOnCompletion_AndFalseOnTimeout()
     {
-        string path = "path-bounded-" + Guid.NewGuid().ToString("N");
-        var stream = new FakeStreamHandle();
-        var transport = new HidSharpTransport(new FakeEnumerator(new FakeDeviceHandle(VendorSnapshot(path), stream)));
-        var channel = await transport.OpenAsync(transport.EnumerateCandidates().Single(), TestContext.Current.CancellationToken);
-        channel.Dispose();
-        Assert.True(await channel.WaitForPhysicalCloseAsync(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken));
+        ProcessWriteLockout.ResetForTests();
+        try
+        {
+            string path = "path-bounded-" + Guid.NewGuid().ToString("N");
+            var stream = new FakeStreamHandle();
+            var transport = new HidSharpTransport(new FakeEnumerator(new FakeDeviceHandle(VendorSnapshot(path), stream)));
+            var channel = await transport.OpenAsync(transport.EnumerateCandidates().Single(), TestContext.Current.CancellationToken);
+            channel.Dispose();
+            Assert.True(await channel.WaitForPhysicalCloseAsync(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken));
+            Assert.False(ProcessWriteLockout.IsLatched);
 
-        string path2 = "path-bounded-fail-" + Guid.NewGuid().ToString("N");
-        var throwingStream = new FakeStreamHandle { DisposeThrows = true };
-        var transport2 = new HidSharpTransport(new FakeEnumerator(new FakeDeviceHandle(VendorSnapshot(path2), throwingStream)));
-        var failing = await transport2.OpenAsync(transport2.EnumerateCandidates().Single(), TestContext.Current.CancellationToken);
-        failing.Dispose();
+            string path2 = "path-bounded-fail-" + Guid.NewGuid().ToString("N");
+            var throwingStream = new FakeStreamHandle { DisposeThrows = true };
+            var transport2 = new HidSharpTransport(new FakeEnumerator(new FakeDeviceHandle(VendorSnapshot(path2), throwingStream)));
+            var failing = await transport2.OpenAsync(transport2.EnumerateCandidates().Single(), TestContext.Current.CancellationToken);
+            failing.Dispose();
 
-        Assert.False(await failing.WaitForPhysicalCloseAsync(TimeSpan.FromMilliseconds(200), TestContext.Current.CancellationToken));
-        Assert.True(failing.PhysicalReleaseFailed);
+            Assert.False(await failing.WaitForPhysicalCloseAsync(TimeSpan.FromMilliseconds(200), TestContext.Current.CancellationToken));
+            Assert.True(failing.PhysicalReleaseFailed);
+            Assert.True(ProcessWriteLockout.IsLatched);
+            Assert.Equal(WriteLockoutReason.PhysicalReleaseFailed, ProcessWriteLockout.Reason);
 
-        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(
-            () => failing.WaitForPhysicalCloseAsync(TimeSpan.Zero, TestContext.Current.CancellationToken));
+            await Assert.ThrowsAsync<ArgumentOutOfRangeException>(
+                () => failing.WaitForPhysicalCloseAsync(TimeSpan.Zero, TestContext.Current.CancellationToken));
+        }
+        finally
+        {
+            ProcessWriteLockout.ResetForTests();
+        }
     }
 
     [Fact]

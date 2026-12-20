@@ -1,7 +1,66 @@
+using System.Collections;
 using FFBeast.Core.Protocol;
 using FFBeast.Core.Transport;
 
 namespace RacingHub.App.Tests;
+
+/// <summary>E22.2 D22-15: thread-safe command snapshot for assertions from the
+/// UI thread while the fake send runs on a worker thread.</summary>
+internal sealed class SynchronizedByteList : IReadOnlyList<byte>
+{
+    private readonly List<byte> _items = [];
+
+    public void Add(byte item)
+    {
+        lock (_items)
+        {
+            _items.Add(item);
+        }
+    }
+
+    public bool Contains(byte item)
+    {
+        lock (_items)
+        {
+            return _items.Contains(item);
+        }
+    }
+
+    public int Count
+    {
+        get
+        {
+            lock (_items)
+            {
+                return _items.Count;
+            }
+        }
+    }
+
+    public byte this[int index]
+    {
+        get
+        {
+            lock (_items)
+            {
+                return _items[index];
+            }
+        }
+    }
+
+    public IEnumerator<byte> GetEnumerator()
+    {
+        byte[] snapshot;
+        lock (_items)
+        {
+            snapshot = _items.ToArray();
+        }
+
+        return ((IEnumerable<byte>)snapshot).GetEnumerator();
+    }
+
+    IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+}
 
 /// <summary>
 /// Stateful fake HID channel for production-chain integration tests (E8.6 fix3):
@@ -22,19 +81,48 @@ internal sealed class FakeHidChannel : IFFBeastChannel
     }
 
     public bool Registered { get; set; }
+
+    /// <summary>E1: mutable license-report identity for post-reconnect
+    /// mismatch tests (defaults reproduce the production fake values).</summary>
+    public byte FirmwarePatch { get; set; } = 1;
+    public uint SerialWord { get; set; } = 0x5EED0001u;
+
+    /// <summary>E1: raise a device disconnect synchronously inside the Save
+    /// send (disconnect consumed while TrySavePending is still in flight).</summary>
+    public bool DisconnectDuringSaveSend { get; set; }
     public Dictionary<(FieldId Field, int Index), long> Visible { get; }
     public Dictionary<(FieldId Field, int Index), long> Flash { get; private set; }
     public List<(FieldId Field, int Index, long Value)> SentWrites { get; } = [];
-    public List<byte> GenericCommands { get; } = [];
+    public SynchronizedByteList GenericCommands { get; } = [];
     public int SaveCount { get; private set; }
 
     /// <summary>Fix5: optional delay inside SendOutputReport (writer thread) so
     /// tests can edit again while a previous write is still in flight.</summary>
     public TimeSpan SendDelay { get; set; } = TimeSpan.Zero;
 
+    /// <summary>E21.2-B: optional delay inside SendSaveReport plus a flag so
+    /// tests can observe the UI while Save is in flight.</summary>
+    public TimeSpan SaveDelay { get; set; } = TimeSpan.Zero;
+    public volatile bool SaveInProgress;
+
+    /// <summary>E21.2-B: deterministic gate/detection for an output report send
+    /// (blocks the background writer until released by the test).</summary>
+    public volatile bool SendEntered;
+    public ManualResetEventSlim? SendGate { get; set; }
+
     /// <summary>E9 stage 3: when set, writes to this field are recorded in
     /// SentWrites but not applied (read-back mismatch modeling for partial apply).</summary>
     public FieldId? IgnoreWritesForField { get; set; }
+
+    /// <summary>E3/T3: when set for a deferred field (ForceEnabled/PinMode), the
+    /// device applies a third read-back value (neither From nor target) instead
+    /// of staging the target — models a genuine deferred write failure.</summary>
+    public FieldId? DeferredMismatchForField { get; set; }
+
+    /// <summary>E4: when positive, the device drops the link (disconnect event)
+    /// synchronously after that many output writes have been applied — models
+    /// a disconnect in the middle of a preset group write. One-shot.</summary>
+    public int DisconnectAfterSentWrites { get; set; }
 
     public bool IsConnected { get; private set; } = true;
     public bool IsPoisoned => false;
@@ -69,6 +157,15 @@ internal sealed class FakeHidChannel : IFFBeastChannel
     {
         SessionGeneration = Guid.NewGuid();
         IsConnected = true;
+    }
+
+    /// <summary>E1: device-initiated disconnect (the channel drops on its own,
+    /// as a controller reboot after Save) — the session consumes it as the
+    /// expected disconnect when a Save registration is armed.</summary>
+    public void RaiseDisconnected()
+    {
+        IsConnected = false;
+        Disconnected?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>Simulates a Save reboot/power cycle: RAM reloads from flash.</summary>
@@ -179,7 +276,7 @@ internal sealed class FakeHidChannel : IFFBeastChannel
         buffer[1] = 1;
         buffer[2] = 26;
         buffer[3] = 1;
-        buffer[4] = 1;
+        buffer[4] = FirmwarePatch;
         void PutU32(int at, uint v)
         {
             buffer[at] = (byte)v;
@@ -187,7 +284,7 @@ internal sealed class FakeHidChannel : IFFBeastChannel
             buffer[at + 2] = (byte)(v >> 16);
             buffer[at + 3] = (byte)(v >> 24);
         }
-        PutU32(1 + 4, Registered ? 0x5EED0001u : 0u);
+        PutU32(1 + 4, Registered ? SerialWord : 0u);
         PutU32(1 + 8, Registered ? 0x5EED0002u : 0u);
         PutU32(1 + 12, Registered ? 0x5EED0003u : 0u);
         PutU32(1 + 16, 0x5EED0011u);
@@ -216,10 +313,12 @@ internal sealed class FakeHidChannel : IFFBeastChannel
 
     public void SendOutputReport(ReadOnlySpan<byte> apiBuffer, WriteAuthorization? authorization = null)
     {
+        SendEntered = true;
         if (SendDelay > TimeSpan.Zero)
         {
             Thread.Sleep(SendDelay);
         }
+        SendGate?.Wait();
         if (!IsConnected)
         {
             throw new InvalidOperationException("Fake channel: send while disconnected.");
@@ -251,6 +350,11 @@ internal sealed class FakeHidChannel : IFFBeastChannel
         }
         if (field is FieldId.ForceEnabled or FieldId.PinMode)
         {
+            if (DeferredMismatchForField == field)
+            {
+                Visible[(field, index)] = value + 42; // third value: neither From nor target
+                return;
+            }
             _staged[(field, index)] = value;
             return;
         }
@@ -263,6 +367,12 @@ internal sealed class FakeHidChannel : IFFBeastChannel
             return; // modeled controller non-application: read-back will mismatch.
         }
         Visible[(field, index)] = value;
+        if (DisconnectAfterSentWrites > 0 && SentWrites.Count >= DisconnectAfterSentWrites)
+        {
+            DisconnectAfterSentWrites = 0;
+            IsConnected = false;
+            Disconnected?.Invoke(this, EventArgs.Empty);
+        }
     }
 
     public void SendSaveReport(ReadOnlySpan<byte> apiBuffer, SaveAuthorization? authorization = null)
@@ -276,6 +386,18 @@ internal sealed class FakeHidChannel : IFFBeastChannel
         {
             throw new InvalidOperationException("Fake channel: valid one-time Save authorization required.");
         }
+        SaveInProgress = true;
+        try
+        {
+            if (SaveDelay > TimeSpan.Zero)
+            {
+                Thread.Sleep(SaveDelay);
+            }
+        }
+        finally
+        {
+            SaveInProgress = false;
+        }
         SaveCount++;
         foreach (((FieldId Field, int Index) key, long stagedValue) in _staged)
         {
@@ -284,6 +406,11 @@ internal sealed class FakeHidChannel : IFFBeastChannel
         }
         Flash = new Dictionary<(FieldId, int), long>(Visible);
         _staged.Clear();
+        if (DisconnectDuringSaveSend)
+        {
+            IsConnected = false;
+            Disconnected?.Invoke(this, EventArgs.Empty);
+        }
     }
 
     public void SendGenericCommandReport(ReadOnlySpan<byte> apiBuffer, GenericCommandAuthorization? authorization = null)

@@ -10,7 +10,7 @@ namespace FFBeast.Core.Tests;
 /// cross-session journal entries, corrupt-journal refusal, marker lifecycle
 /// through the driver. Isolated temp files only; no hardware.
 /// </summary>
-[Collection("ProcessLockout")]
+[Collection("ProcessWideState")]
 public sealed class DeferredResumeOperationTests
 {
     public DeferredResumeOperationTests() => ProcessWriteLockout.ResetForTests();
@@ -37,7 +37,7 @@ public sealed class DeferredResumeOperationTests
 
     private static DeferredTrialMarker MakeMarker(DeferredApplyOperationTests.DeferredFakeChannel origin)
     {
-        var originOp = new DeferredApplyOperation(origin, new FirmwareCompatibility([V2611]));
+        var originOp = new DeferredApplyOperation(origin, new FirmwareCompatibility());
         DeferredApplyPlan plan = originOp.Preview(
             DeferredScenario.ForceEnabled,
             DeferredApplyOperation.RequiredSafetyAttestationsFor(DeferredScenario.ForceEnabled));
@@ -56,7 +56,7 @@ public sealed class DeferredResumeOperationTests
 
     private static DeferredResumeOperation ResumeOp(
         DeferredApplyOperationTests.DeferredFakeChannel channel, DeferredTrialMarker marker, MemoryJournalStore journal)
-        => new(channel, new FirmwareCompatibility([V2611]), marker, journal);
+        => new(channel, new FirmwareCompatibility(), marker, journal);
 
     private static DeferredTrialJournalEntry Entry(long seq, string kind, string planHash, string? generation = null, string detail = "")
         => new(seq, kind, planHash, generation ?? Guid.NewGuid().ToString(), detail, DateTime.UtcNow.ToString("O"));
@@ -274,7 +274,7 @@ public sealed class DeferredResumeOperationTests
             DeferredApplyOperationTests.DeferredFakeChannel channel = AppliedChannel();
             DeferredTrialMarker marker = MakeMarker(new DeferredApplyOperationTests.DeferredFakeChannel());
             var op = new DeferredResumeOperation(
-                channel, new FirmwareCompatibility([V2611]), marker, new FileDeferredTrialJournalStore(journalPath));
+                channel, new FirmwareCompatibility(), marker, new FileDeferredTrialJournalStore(journalPath));
 
             DeferredResumeResult validation = op.ValidateEntry();
 
@@ -305,7 +305,7 @@ public sealed class DeferredResumeOperationTests
             var prompts = new DeferredApplyOperationTests.FakeDeferredPrompts(channel);
             var journal = new MemoryJournalStore();
             var driver = new DeferredResumeSessionDriver(
-                channel, new FirmwareCompatibility([V2611]),
+                channel, new FirmwareCompatibility(),
                 () =>
                 {
                     channel.ReconnectAsNewGeneration();
@@ -384,7 +384,7 @@ public sealed class DeferredResumeOperationTests
     {
         DeferredApplyOperationTests.DeferredFakeChannel channel = AppliedChannel();
         DeferredTrialMarker marker = MakeMarker(new DeferredApplyOperationTests.DeferredFakeChannel());
-        var originOp = new DeferredApplyOperation(channel, new FirmwareCompatibility([V2611]));
+        var originOp = new DeferredApplyOperation(channel, new FirmwareCompatibility());
         // origin channel is in applied state; build baseline snapshot from marker instead.
         SettingsSnapshot baseline = marker.ToBaselineSnapshot();
         var journalEntry = new DeferredTrialJournalEntry(
@@ -443,6 +443,24 @@ public sealed class DeferredResumeOperationTests
         Assert.Equal(DeferredResumeStage.Completed, op.CurrentStage);
     }
 
+    // E2 review M2: an interrupted PIN8 bench trial must be resumable — the
+    // resume whitelist accepts the PinModeBrakingPwm marker scenario.
+    [Fact]
+    public void ResumeWhitelist_AcceptsPinModeBrakingPwmMarker()
+    {
+        var origin = new DeferredApplyOperationTests.DeferredFakeChannel();
+        var originOp = new DeferredApplyOperation(origin, new FirmwareCompatibility());
+        DeferredApplyPlan plan = originOp.Preview(
+            DeferredScenario.PinModeBrakingPwm,
+            DeferredApplyOperation.RequiredSafetyAttestationsFor(DeferredScenario.PinModeBrakingPwm));
+        DeferredTrialMarker marker = DeferredTrialMarker.FromPlan(plan);
+        Assert.Equal(nameof(DeferredScenario.PinModeBrakingPwm), marker.Scenario);
+
+        var channel = new DeferredApplyOperationTests.DeferredFakeChannel();
+        var op = new DeferredResumeOperation(channel, new FirmwareCompatibility(), marker, new MemoryJournalStore());
+        Assert.NotNull(op);
+    }
+
     [Fact]
     public void TornJournalTail_RefusedAndFileUnchanged()
     {
@@ -458,7 +476,7 @@ public sealed class DeferredResumeOperationTests
             File.AppendAllText(journalPath, "{\"Seq\":2,\"Kind\":\"INTENT_RESTORE\",\"PlanHash\":\"3768"); // torn tail
             string before = File.ReadAllText(journalPath);
 
-            var op = new DeferredResumeOperation(channel, new FirmwareCompatibility([V2611]), marker, store);
+            var op = new DeferredResumeOperation(channel, new FirmwareCompatibility(), marker, store);
             DeferredResumeResult validation = op.ValidateEntry();
 
             Assert.False(validation.Completed);
@@ -487,7 +505,7 @@ public sealed class DeferredResumeOperationTests
             using (held)
             {
                 var driver = new DeferredResumeSessionDriver(
-                    channel, new FirmwareCompatibility([V2611]),
+                    channel, new FirmwareCompatibility(),
                     () => Task.FromResult<IFFBeastChannel>(channel),
                     new DeferredApplyOperationTests.FakeDeferredPrompts(channel),
                     new MemoryMarkerStore(marker), new MemoryJournalStore(),
@@ -529,7 +547,7 @@ public sealed class DeferredResumeOperationTests
     public void ResumePinReset_FromAppliedPreRestore_DeferredRestoreCompletes()
     {
         var origin = new DeferredApplyOperationTests.DeferredFakeChannel();
-        var originOp = new DeferredApplyOperation(origin, new FirmwareCompatibility([V2611]));
+        var originOp = new DeferredApplyOperation(origin, new FirmwareCompatibility());
         DeferredApplyPlan pinPlan = originOp.Preview(
             DeferredScenario.PinModeResetCenter,
             DeferredApplyOperation.RequiredSafetyAttestationsFor(DeferredScenario.PinModeResetCenter));
@@ -568,7 +586,7 @@ public sealed class DeferredResumeOperationTests
     public void ResumePinGeneric_FromRestoreDeferredJournalEntry_SkipsRestore()
     {
         var origin = new DeferredApplyOperationTests.DeferredFakeChannel();
-        var originOp = new DeferredApplyOperation(origin, new FirmwareCompatibility([V2611]));
+        var originOp = new DeferredApplyOperation(origin, new FirmwareCompatibility());
         DeferredApplyPlan pinPlan = originOp.Preview(
             DeferredScenario.PinMode,
             DeferredApplyOperation.RequiredSafetyAttestationsFor(DeferredScenario.PinMode));
@@ -644,7 +662,7 @@ public sealed class DeferredResumeOperationTests
             bool factorySawCloseCompleted = false;
             var prompts = new DeferredApplyOperationTests.FakeDeferredPrompts(channel);
             var driver = new DeferredResumeSessionDriver(
-                channel, new FirmwareCompatibility([V2611]),
+                channel, new FirmwareCompatibility(),
                 () =>
                 {
                     factorySawCloseCompleted = closeDelay.IsCompleted;
@@ -667,6 +685,47 @@ public sealed class DeferredResumeOperationTests
     }
 
     [Fact]
+    public async Task DriverResume_ReopenUnconfirmedRelease_StopsAndLatchesLockout()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "e853-resume-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            string markerPath = Path.Combine(dir, "marker.json");
+            var markerStore = new FileDeferredTrialMarkerStore(markerPath);
+            DeferredTrialMarker marker = MakeMarker(new DeferredApplyOperationTests.DeferredFakeChannel());
+            Assert.True(markerStore.TryCreate(marker));
+
+            DeferredApplyOperationTests.DeferredFakeChannel channel = AppliedChannel();
+            channel.PhysicalCloseCompletionOverride = Task.FromException(new IOException("simulated unconfirmed release"));
+            bool factoryCalled = false;
+            var prompts = new DeferredApplyOperationTests.FakeDeferredPrompts(channel);
+            var driver = new DeferredResumeSessionDriver(
+                channel, new FirmwareCompatibility(),
+                () =>
+                {
+                    factoryCalled = true;
+                    channel.ReconnectAsNewGeneration();
+                    return Task.FromResult<IFFBeastChannel>(channel);
+                },
+                prompts, markerStore, new MemoryJournalStore());
+
+            int exit = await driver.RunAsync();
+
+            Assert.NotEqual(0, exit);
+            Assert.False(factoryCalled);
+            Assert.True(ProcessWriteLockout.IsLatched);
+            Assert.Equal(WriteLockoutReason.PhysicalReleaseUnconfirmed, ProcessWriteLockout.Reason);
+            Assert.Contains(prompts.Lines, line => line.Contains("Physical release", StringComparison.Ordinal));
+            Assert.NotNull(markerStore.Load());
+        }
+        finally
+        {
+            if (Directory.Exists(dir))
+                Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task DriverResume_NonForceMarkerRefusedNothingSent()
     {
         string dir = Path.Combine(Path.GetTempPath(), "e853-resume-" + Guid.NewGuid().ToString("N"));
@@ -675,7 +734,7 @@ public sealed class DeferredResumeOperationTests
             string markerPath = Path.Combine(dir, "marker.json");
             var markerStore = new FileDeferredTrialMarkerStore(markerPath);
             var origin = new DeferredApplyOperationTests.DeferredFakeChannel();
-            var originOp = new DeferredApplyOperation(origin, new FirmwareCompatibility([V2611]));
+            var originOp = new DeferredApplyOperation(origin, new FirmwareCompatibility());
             DeferredApplyPlan pinPlan = originOp.Preview(
                 DeferredScenario.PinMode,
                 DeferredApplyOperation.RequiredSafetyAttestationsFor(DeferredScenario.PinMode));
@@ -683,7 +742,7 @@ public sealed class DeferredResumeOperationTests
 
             var channel = new DeferredApplyOperationTests.DeferredFakeChannel();
             var driver = new DeferredResumeSessionDriver(
-                channel, new FirmwareCompatibility([V2611]),
+                channel, new FirmwareCompatibility(),
                 () => Task.FromResult<IFFBeastChannel>(channel),
                 new DeferredApplyOperationTests.FakeDeferredPrompts(channel),
                 markerStore, new MemoryJournalStore());

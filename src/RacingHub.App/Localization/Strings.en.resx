@@ -12,36 +12,69 @@
   <data name="Nav_Periphery" xml:space="preserve"><value>Periphery</value></data>
   <data name="Nav_Presets" xml:space="preserve"><value>Presets</value></data>
   <data name="Nav_Pedals" xml:space="preserve"><value>Pedals</value></data>
+  <data name="Nav_Settings" xml:space="preserve"><value>Settings</value></data>
   <data name="Nav_Diagnostics" xml:space="preserve"><value>Diagnostics</value></data>
   <data name="Nav_About" xml:space="preserve"><value>About</value></data>
-  <data name="Header_Pedals" xml:space="preserve"><value>Pedals</value></data>
-  <data name="Shell_Placeholder" xml:space="preserve"><value>Interface shell (E8.1)</value></data>
+  <data name="Settings_Language" xml:space="preserve"><value>Language</value></data>
+  <data name="Settings_Behavior" xml:space="preserve"><value>App behavior</value></data>
+  <data name="Settings_StartWithWindows" xml:space="preserve"><value>Start with Windows</value></data>
+  <data name="Settings_StartInTray" xml:space="preserve"><value>Start in tray</value></data>
+  <data name="Settings_MinimizeToTray" xml:space="preserve"><value>Minimize to tray</value></data>
+  <data name="Settings_CloseToTray" xml:space="preserve"><value>Close to tray</value></data>
+  <data name="Settings_WheelCenter" xml:space="preserve"><value>Wheel centering</value></data>
+  <data name="Settings_WheelCenter_Keyboard" xml:space="preserve"><value>Keyboard shortcut</value></data>
+  <data name="Settings_WheelCenter_Controller" xml:space="preserve"><value>Controller button</value></data>
+  <data name="Settings_WheelCenter_Assign" xml:space="preserve"><value>Assign</value></data>
+  <data name="Settings_WheelCenter_Clear" xml:space="preserve"><value>Clear assignment</value></data>
+  <data name="Settings_WheelCenter_NotAssigned" xml:space="preserve"><value>Not assigned</value></data>
+  <data name="Settings_WheelCenter_PressKeyboard" xml:space="preserve"><value>Press a keyboard shortcut…</value></data>
+  <data name="Settings_WheelCenter_PressController" xml:space="preserve"><value>Press a controller button…</value></data>
+  <data name="Settings_WheelCenter_ButtonWord" xml:space="preserve"><value>Button</value></data>
+  <data name="Settings_WheelCenter_ControllerHoldHint" xml:space="preserve"><value>To center the wheel, hold the assigned controller button for 2 seconds.</value></data>
+  <data name="Tray_Open" xml:space="preserve"><value>Open</value></data>
+  <data name="Tray_Center" xml:space="preserve"><value>Center wheel</value></data>
+  <data name="Tray_Exit" xml:space="preserve"><value>Exit</value></data>
+  <data name="Welcome_Title" xml:space="preserve"><value>Welcome</value></data>
+  <data name="Welcome_Text" xml:space="preserve"><value>Choose a language and app behavior options. You can change them later in Settings.</value></data>
+  <data name="Welcome_Start" xml:space="preserve"><value>Get started</value></data>
   <data name="Footer_DeviceDisconnected" xml:space="preserve"><value>Device not connected</value></data>
   <data name="Footer_SaveButton" xml:space="preserve"><value>Save &amp; Reboot</value></data>
+  <data name="Footer_SettingsSaveFailed" xml:space="preserve"><value>Could not save settings. It will be retried at the next save.</value></data>
+  <data name="Footer_SettingsBlocked" xml:space="preserve"><value>Settings are blocked: the file is unavailable or incompatible.</value></data>
+  <data name="Footer_WaitOperation" xml:space="preserve"><value>Waiting for the current operation to finish</value></data>
+  <data name="Footer_PresetConflictReloaded" xml:space="preserve"><value>The preset file was changed outside the app; the library was reloaded. Please save again.</value></data>
   <data name="Footer_Saving" xml:space="preserve"><value>Saving…</value></data>
   <data name="Footer_Saved" xml:space="preserve"><value>Saved</value></data>
   <data name="Footer_SaveFailed" xml:space="preserve"><value>Failed to apply the value</value></data>
+  <data name="Footer_WriteLockout" xml:space="preserve"><value>Write interrupted by an error. Waiting for reconnect…</value></data>
+  <data name="Footer_WriteLockoutLocked" xml:space="preserve"><value>Writing is blocked after an error. Restart the application.</value></data>
+  <data name="Footer_WriteLockoutRecovered" xml:space="preserve"><value>Connection restored. Showing the controller's actual settings.</value></data>
   <data name="Footer_CalSpeedNotApplied" xml:space="preserve"><value>The controller did not apply the value</value></data>
   <data name="Footer_DeferredPending" xml:space="preserve"><value>Will apply after Save &amp; reboot</value></data>
   <data name="Footer_UnsavedChanges" xml:space="preserve"><value>Unsaved changes</value></data>
   <data name="Page_Periph_Z0Reset" xml:space="preserve"><value>Reset center (Z0)</value></data>
   <data name="Page_Periph_Z0Note" xml:space="preserve"><value>Reboot required after saving</value></data>
-  <data name="Confirm_D06Title" xml:space="preserve"><value>Confirm change</value></data>
-  <data name="Confirm_EngTitle" xml:space="preserve"><value>Engineering settings change</value></data>
-  <data name="Confirm_EngMessage" xml:space="preserve"><value>Incorrect encoder, pole-pair or braking-resistor settings may cause uncontrolled wheel movement or damage to equipment.</value></data>
-  <data name="Confirm_EngMessage2" xml:space="preserve"><value>This warning will not be shown again within the current connection</value></data>
+  <data name="Confirm_EngTitle" xml:space="preserve"><value>Attention! Engineering settings change</value></data>
+  <data name="Confirm_EngMessage" xml:space="preserve"><value>Incorrect engineering parameter values may cause unstable motor operation, oscillation, sudden wheel jerks and equipment damage.</value></data>
+  <data name="Confirm_EngMessage2" xml:space="preserve"><value>Continue only if you understand the purpose of the parameters being changed.</value></data>
+  <data name="BrakingPwmWarningTitle" xml:space="preserve"><value>Attention! GPIO8 mode change</value></data>
+  <data name="BrakingPwmWarningMessage" xml:space="preserve"><value>Braking PWM mode switches GPIO8 to a control output mode. Connecting incompatible equipment may damage the controller.&#xA;&#xA;Before continuing, make sure GPIO8 is free or connected to a compatible braking control circuit.</value></data>
   <data name="Common_Continue" xml:space="preserve"><value>Continue</value></data>
-  <data name="Confirm_D06Message" xml:space="preserve"><value>Change {0}: {1} → {2}?</value></data>
   <data name="Diag_MsgWriteApplied" xml:space="preserve"><value>{0}: {1} → {2} applied</value></data>
   <data name="Diag_MsgWriteNotApplied" xml:space="preserve"><value>{0}: requested {2}, controller did not apply the value (actual {1})</value></data>
   <data name="Diag_MsgWriteRejected" xml:space="preserve"><value>{0}: requested {2} (was {1}), rejected: {3}</value></data>
   <data name="Diag_MsgSaveSent" xml:space="preserve"><value>Save sent to device</value></data>
   <data name="Diag_MsgSaveFailed" xml:space="preserve"><value>Save failed ({0}): {1}</value></data>
+  <data name="Diag_MsgSettingsSaveFailed" xml:space="preserve"><value>Could not save settings: {0}</value></data>
+  <data name="Diag_MsgSettingsWarning" xml:space="preserve"><value>Settings: {0}</value></data>
   <data name="Diag_MsgDeferredPending" xml:space="preserve"><value>{0}: {1} → {2} pending until save</value></data>
   <data name="Diag_MsgDeferredCancelled" xml:space="preserve"><value>{0}: {1} → {2} cancelled before save</value></data>
   <data name="Diag_MsgCenterSent" xml:space="preserve"><value>Reset-center command sent</value></data>
   <data name="Diag_MsgRebootSent" xml:space="preserve"><value>Reboot command sent</value></data>
   <data name="Diag_MsgCommandFailed" xml:space="preserve"><value>{0}: failed ({1})</value></data>
+  <data name="Diag_MsgWriteLockout" xml:space="preserve"><value>Writing blocked after an error ({0})</value></data>
+  <data name="Diag_MsgRecoverySucceeded" xml:space="preserve"><value>Write lockout cleared after reconnect</value></data>
+  <data name="Diag_MsgRecoveryFailed" xml:space="preserve"><value>Could not clear write lockout ({0})</value></data>
   <data name="Dialog_RebootMessage" xml:space="preserve"><value>Reboot the base? Unsaved RAM values will be lost.</value></data>
   <data name="Dialog_RebootUnsavedMessage" xml:space="preserve"><value>There are unsaved changes. Rebooting without saving will lose them. Continue?</value></data>
   <data name="Caption_Minimize" xml:space="preserve"><value>Minimize</value></data>
@@ -136,7 +169,6 @@
   <data name="Page_Diag_Device" xml:space="preserve"><value>Device</value></data>
   <data name="Page_Diag_License" xml:space="preserve"><value>License</value></data>
   <data name="Page_Diag_Firmware" xml:space="preserve"><value>Firmware</value></data>
-  <data name="Page_Diag_Compat" xml:space="preserve"><value>Compatibility</value></data>
   <data name="Page_Diag_UsbConnection" xml:space="preserve"><value>USB connection</value></data>
   <data name="Page_Diag_TelemetryRate" xml:space="preserve"><value>Telemetry rate</value></data>
   <data name="Page_Diag_Packets" xml:space="preserve"><value>Packets received</value></data>
@@ -144,8 +176,6 @@
   <data name="Page_Diag_Disconnects" xml:space="preserve"><value>Disconnects</value></data>
   <data name="Page_Diag_Connected" xml:space="preserve"><value>Connected</value></data>
   <data name="Page_Diag_Disconnected" xml:space="preserve"><value>Not connected</value></data>
-  <data name="Page_Diag_CompatConfirmed" xml:space="preserve"><value>Confirmed</value></data>
-  <data name="Page_Diag_CompatUnknown" xml:space="preserve"><value>Not confirmed</value></data>
   <data name="Page_Diag_Hz" xml:space="preserve"><value>Hz</value></data>
   <data name="Page_Diag_FilterAll" xml:space="preserve"><value>All</value></data>
   <data name="Page_Diag_Clear" xml:space="preserve"><value>Clear journal</value></data>
@@ -160,6 +190,9 @@
   <data name="Diag_MsgExpectedDisconnect" xml:space="preserve"><value>Expected disconnect after {0} command</value></data>
   <data name="Diag_MsgExpectedReconnectTimeout" xml:space="preserve"><value>Controller did not return after restart ({0})</value></data>
   <data name="Diag_MsgParseErrors" xml:space="preserve"><value>Telemetry parse errors</value></data>
+  <data name="Diag_MsgPedalCommandFailed" xml:space="preserve"><value>Pedals: {0} ({1})</value></data>
+  <data name="Diag_MsgPedalPresetError" xml:space="preserve"><value>Pedal presets: {0}</value></data>
+  <data name="Diag_MsgPedalCalibration" xml:space="preserve"><value>Pedals: calibration: {0}</value></data>
   <data name="About_GitHub" xml:space="preserve"><value>GitHub</value></data>
   <data name="About_Support" xml:space="preserve"><value>Support development</value></data>
   <data name="About_SupportText" xml:space="preserve"><value>Racing Hub is a free and open-source application.
@@ -179,6 +212,10 @@ If you find it useful, you can support its development. All features are availab
   <data name="About_UpdateUpToDate" xml:space="preserve"><value>You are on the latest version</value></data>
   <data name="About_UpdateAvailable" xml:space="preserve"><value>A newer version is available</value></data>
   <data name="About_UpdateFailed" xml:space="preserve"><value>Update check failed</value></data>
+  <data name="Diag_MsgUpdateCheckUpToDate" xml:space="preserve"><value>Update check: up to date ({0})</value></data>
+  <data name="Diag_MsgUpdateCheckAvailable" xml:space="preserve"><value>Update check: update available {0}</value></data>
+  <data name="Diag_MsgUpdateCheckFailed" xml:space="preserve"><value>Update check failed: {0}</value></data>
+  <data name="Diag_MsgUpdateCheckNotConfigured" xml:space="preserve"><value>Update check: source not configured</value></data>
   <data name="About_FreeText" xml:space="preserve"><value>Free application with open source code</value></data>
   <data name="About_MitLink" xml:space="preserve"><value>MIT License</value></data>
   <data name="About_ThirdPartyLink" xml:space="preserve"><value>Third-party libraries</value></data>
@@ -224,6 +261,9 @@ Racing Hub is an independent project and is not an official FFBeast application.
 <data name="Page_Presets_CaptureFailed" xml:space="preserve"><value>Could not create a preset from the current settings.</value></data>
 <data name="Page_Presets_CaptureFailedField" xml:space="preserve"><value>Could not capture parameter "{0}": its value is unavailable or invalid.</value></data>
 <data name="Page_Presets_Error_SaveFailed" xml:space="preserve"><value>Could not save the preset library.</value></data>
+  <data name="Page_Presets_ExternalChangeReloaded" xml:space="preserve"><value>The preset file was changed outside the app. The library was reloaded from disk; the current save was cancelled.</value></data>
+<data name="Page_Presets_Error_ConsentsSaveFailed" xml:space="preserve"><value>Could not save the games list: preset save cancelled.</value></data>
+<data name="Page_Presets_Partial_ConsentsRevoked" xml:space="preserve"><value>Preset was not saved, but Power Limit permissions of bound games were revoked.</value></data>
 <data name="Page_Presets_Error_FlushFailed" xml:space="preserve"><value>Could not apply pending changes before capturing the preset.</value></data>
 <data name="Page_Presets_Error_FileTooLarge" xml:space="preserve"><value>File is too large (over 1 MiB).</value></data>
 <data name="Page_Presets_Error_FileInvalid" xml:space="preserve"><value>Invalid preset file.</value></data>
@@ -245,6 +285,7 @@ Racing Hub is an independent project and is not an official FFBeast application.
 <data name="Dialog_PresetDuplicate_Confirm" xml:space="preserve"><value>Create copy</value></data>
 <data name="Dialog_PresetDelete_Title" xml:space="preserve"><value>Delete preset</value></data>
 <data name="Dialog_PresetDelete_Message" xml:space="preserve"><value>Delete the saved preset "{0}"? The current wheelbase settings will not change. This cannot be undone.</value></data>
+<data name="Dialog_PresetDeleteBound_Message" xml:space="preserve"><value>The preset "{0}" is bound to these games: {1}. Delete the preset and remove these bindings? The current wheelbase settings will not change. This cannot be undone.</value></data>
 <data name="Dialog_PresetDelete_Confirm" xml:space="preserve"><value>Delete</value></data>
 <data name="Dialog_PresetImport_Title" xml:space="preserve"><value>Import preset</value></data>
 <data name="Dialog_PresetImport_Hint" xml:space="preserve"><value>A preset with this name already exists in the library. Enter a different name for the imported preset.</value></data>
@@ -254,11 +295,15 @@ Racing Hub is an independent project and is not an official FFBeast application.
 <data name="Diag_MsgPresetRenamed" xml:space="preserve"><value>Preset "{0}" renamed to "{1}"</value></data>
 <data name="Diag_MsgPresetDuplicated" xml:space="preserve"><value>Copy of preset "{0}" created</value></data>
 <data name="Diag_MsgPresetDeleted" xml:space="preserve"><value>Preset "{0}" deleted</value></data>
+  <data name="Diag_MsgPresetDeletePartial" xml:space="preserve"><value>The preset "{0}" was deleted, but removing its bindings failed. The bindings remain and will display "Preset not found". There is no automatic restore, retry or cleanup.</value></data>
 <data name="Diag_MsgPresetImported" xml:space="preserve"><value>Preset "{0}" imported</value></data>
 <data name="Diag_MsgPresetExported" xml:space="preserve"><value>Preset "{0}" exported</value></data>
 <data name="Diag_MsgPresetCaptureFailed" xml:space="preserve"><value>Could not capture preset: parameter {0}</value></data>
 <data name="Diag_MsgPresetCaptureFailedGeneric" xml:space="preserve"><value>Could not capture preset parameters</value></data>
 <data name="Diag_MsgPresetSaveFailed" xml:space="preserve"><value>Could not save the preset library</value></data>
+<data name="Diag_MsgPresetConsentsSaveFailed" xml:space="preserve"><value>Could not save the games list; preset save cancelled</value></data>
+<data name="Diag_MsgPresetSavePartialConsentsRevoked" xml:space="preserve"><value>Preset was not saved; Power Limit permissions of bound games were revoked, no automatic restore</value></data>
+  <data name="Diag_MsgPresetExternalChangeReloaded" xml:space="preserve"><value>The preset library was changed outside the app; reloaded from disk, save cancelled</value></data>
 <data name="Diag_MsgPresetStoreLoadFailed" xml:space="preserve"><value>Could not load the preset library</value></data>
 <data name="Diag_MsgPresetImportFailed" xml:space="preserve"><value>Could not import the preset</value></data>
 <data name="Diag_MsgPresetImportTooLarge" xml:space="preserve"><value>Preset file is too large</value></data>
@@ -272,6 +317,16 @@ Racing Hub is an independent project and is not an official FFBeast application.
 <data name="Dialog_PresetApply_MotionClamped" xml:space="preserve"><value>Rotation angle will be limited to the current license maximum: {0}°.</value></data>
 <data name="Dialog_PresetApply_Skipped" xml:space="preserve"><value>Parameters unavailable on the current license will be skipped: {0}.</value></data>
 <data name="Dialog_PresetApply_Confirm" xml:space="preserve"><value>Apply</value></data>
+  <data name="Dialog_PresetPowerLimit_Title" xml:space="preserve"><value>Power limit</value></data>
+  <data name="Dialog_PresetPowerLimit_Question" xml:space="preserve"><value>Change the power limit when applying the preset?</value></data>
+  <data name="Dialog_PresetPowerLimit_Current" xml:space="preserve"><value>Current value: {0}%</value></data>
+  <data name="Dialog_PresetPowerLimit_Preset" xml:space="preserve"><value>Preset value: {0}%</value></data>
+  <data name="Dialog_PresetPowerLimit_KeepCurrent" xml:space="preserve"><value>Keep current</value></data>
+  <data name="Dialog_PresetPowerLimit_Change" xml:space="preserve"><value>Change</value></data>
+  <data name="Diag_MsgPresetPowerLimitKept" xml:space="preserve"><value>Preset: Power Limit kept at current value ({0}%)</value></data>
+  <data name="Diag_MsgPresetAppliedWithoutPowerLimit" xml:space="preserve"><value>Preset "{0}" applied without changing the Power Limit</value></data>
+  <data name="Page_Presets_PowerLimitKeptOnly" xml:space="preserve"><value>Power Limit left unchanged</value></data>
+  <data name="Diag_MsgPresetPowerLimitKeptOnly" xml:space="preserve"><value>Preset "{0}": Power Limit left unchanged</value></data>
 <data name="Diag_MsgPresetApplied" xml:space="preserve"><value>Preset "{0}" applied</value></data>
 <data name="Diag_MsgPresetPartial" xml:space="preserve"><value>Preset "{0}" partially applied: {1} of {2}</value></data>
 <data name="Diag_MsgPresetApplyFailed" xml:space="preserve"><value>Could not apply preset "{0}": {1}</value></data>
@@ -280,6 +335,39 @@ Racing Hub is an independent project and is not an official FFBeast application.
 <data name="Diag_MsgPresetFieldSkipped" xml:space="preserve"><value>Preset: parameter {0} skipped ({1})</value></data>
 <data name="Diag_MsgPresetMotionClamped" xml:space="preserve"><value>Preset: MotionRange clamped: {0} -&gt; {1}</value></data>
 <data name="Diag_MsgPresetFlushFailed" xml:space="preserve"><value>Could not apply pending changes before the preset</value></data>
+  <data name="Diag_MsgAutoApplyStarted" xml:space="preserve"><value>Applying the linked preset automatically at game launch: {0}</value></data>
+  <data name="Diag_MsgAutoApplyFailed" xml:space="preserve"><value>Automatic preset application failed: {0}</value></data>
+  <data name="Diag_MsgAutoApplySkippedDisabled" xml:space="preserve"><value>Automatic preset application skipped (disabled): {0}</value></data>
+  <data name="Diag_MsgAutoApplySkippedAmbiguous" xml:space="preserve"><value>Automatic preset application skipped (ambiguous simultaneous game launch): {0}</value></data>
+  <data name="Diag_MsgAutoApplySkippedGameEnded" xml:space="preserve"><value>Automatic preset application skipped (game already ended): {0}</value></data>
+  <data name="Diag_MsgAutoApplySkippedStaleBinding" xml:space="preserve"><value>Automatic preset application skipped (binding changed): {0}</value></data>
+  <data name="Diag_MsgAutoApplySkippedAnotherRunning" xml:space="preserve"><value>Automatic preset application skipped (another game is already running): {0}</value></data>
+  <data name="Diag_MsgAutoApplySkippedPresetMissing" xml:space="preserve"><value>Automatic preset application skipped (preset missing): {0}</value></data>
+  <data name="Diag_MsgAutoApplySkippedStoreLoadFailed" xml:space="preserve"><value>Automatic preset application skipped (preset store unavailable): {0}</value></data>
+  <data name="Diag_MsgAutoApplySkippedDisconnected" xml:space="preserve"><value>Automatic preset application skipped (base disconnected): {0}</value></data>
+  <data name="Diag_MsgAutoApplySkippedLockout" xml:space="preserve"><value>Automatic preset application skipped (write lockout): {0}</value></data>
+  <data name="Diag_MsgAutoApplySkippedBusy" xml:space="preserve"><value>Automatic preset application skipped (another hardware operation in progress): {0}</value></data>
+  <data name="Diag_MsgAutoApplySkippedPendingEdits" xml:space="preserve"><value>Automatic preset application skipped (unapplied user edits pending): {0}</value></data>
+  <data name="Diag_MsgAutoApplySkippedDialog" xml:space="preserve"><value>Automatic preset application skipped (dialog is open): {0}</value></data>
+  <data name="Diag_MsgAutoApplySkippedGameEditing" xml:space="preserve"><value>Automatic preset application skipped (game is being edited): {0}</value></data>
+  <data name="Diag_MsgAutoApplySkippedDeferred" xml:space="preserve"><value>Automatic preset application skipped (deferred changes are pending): {0}</value></data>
+  <data name="Consent_Dialog_Title" xml:space="preserve"><value>Preset binding</value></data>
+  <data name="Consent_Dialog_Title_Rebind" xml:space="preserve"><value>Preset binding</value></data>
+  <data name="Consent_CheckboxText" xml:space="preserve"><value>Allow automatic Power Limit changes</value></data>
+  <data name="Consent_HintText" xml:space="preserve"><value>When permission is enabled, Power Limit is applied together with the preset at game launch; otherwise it stays unchanged. Changing the preset's Power Limit or the binding resets the permission.</value></data>
+  <data name="Consent_Apply" xml:space="preserve"><value>Bind</value></data>
+  <data name="Consent_Menu_Title" xml:space="preserve"><value>Power Limit permission</value></data>
+  <data name="Consent_Dialog_Title_Manage" xml:space="preserve"><value>Power Limit permission</value></data>
+  <data name="Consent_Save" xml:space="preserve"><value>Save</value></data>
+  <data name="Consent_GameLabel" xml:space="preserve"><value>Game: {0}</value></data>
+  <data name="Consent_PresetLabel" xml:space="preserve"><value>Preset: {0}</value></data>
+  <data name="Consent_PresetReplacedLabel" xml:space="preserve"><value>Preset: {0} → {1}</value></data>
+  <data name="Diag_MsgPowerLimitConsentRevoked" xml:space="preserve"><value>Power Limit permission revoked: {0}</value></data>
+  <data name="Diag_MsgAutoApplyNotificationFailed" xml:space="preserve"><value>Could not show the system notification: {0}</value></data>
+  <data name="Notification_AutoApply_Applied" xml:space="preserve"><value>Preset automatically applied</value></data>
+  <data name="Notification_AutoApply_Game" xml:space="preserve"><value>Game: {0}</value></data>
+  <data name="Notification_AutoApply_Preset" xml:space="preserve"><value>Preset: {0}</value></data>
+  <data name="Notification_AutoApply_PowerLimitUnchanged" xml:space="preserve"><value>Power Limit unchanged.</value></data>
 <data name="Footer_PresetApplyFailed" xml:space="preserve"><value>Preset application failed</value></data>
 <data name="Page_Presets_Active" xml:space="preserve"><value>Active</value></data>
 <data name="Page_Pedals_Brake" xml:space="preserve"><value>BRAKE</value></data>
@@ -296,14 +384,6 @@ Racing Hub is an independent project and is not an official FFBeast application.
 <data name="Page_Pedals_CurveThreshold" xml:space="preserve"><value>Threshold</value></data>
 <data name="Page_Pedals_CurvePartial" xml:space="preserve"><value>Partial</value></data>
 <data name="Page_Pedals_CurveSmooth" xml:space="preserve"><value>Smooth</value></data>
-<data name="Page_Pedals_CurveLinearFull" xml:space="preserve"><value>Linear</value></data>
-<data name="Page_Pedals_CurveTrailFull" xml:space="preserve"><value>Trail Braking</value></data>
-<data name="Page_Pedals_CurveProgressiveFull" xml:space="preserve"><value>Progressive</value></data>
-<data name="Page_Pedals_CurveThresholdFull" xml:space="preserve"><value>Threshold</value></data>
-<data name="Page_Pedals_CurveSmoothFull" xml:space="preserve"><value>Smooth Throttle</value></data>
-<data name="Page_Pedals_CurvePartialFull" xml:space="preserve"><value>Partial Throttle</value></data>
-<data name="Page_Pedals_CurveProgressiveGasFull" xml:space="preserve"><value>Progressive Gas</value></data>
-<data name="Page_Pedals_CurveCustomFull" xml:space="preserve"><value>Custom (9 points)</value></data>
 <data name="Page_Pedals_NewPreset" xml:space="preserve"><value>New preset</value></data>
 <data name="Page_Pedals_SavePreset" xml:space="preserve"><value>Save</value></data>
 <data name="Page_Pedals_DeletePreset" xml:space="preserve"><value>Delete preset</value></data>
@@ -333,7 +413,7 @@ Racing Hub is an independent project and is not an official FFBeast application.
 <data name="Pedals_NoResponse" xml:space="preserve"><value>No response from the device</value></data>
 <data name="Pedals_NoTelemetry" xml:space="preserve"><value>No telemetry</value></data>
 <data name="Pedals_GetBudget" xml:space="preserve"><value>GET budget exhausted: too many confirmation attempts</value></data>
-<data name="Pedals_DataFormatFmt" xml:space="preserve"><value>Invalid response to GET: {0}</value></data>
+<data name="Pedals_FirmwareError" xml:space="preserve"><value>Pedals device error</value></data>
 <data name="Pedals_FlashUnknown" xml:space="preserve"><value>Outcome of the last Flash write is undetermined: reading and LOAD only</value></data>
 <data name="Pedals_CalBusyBlocked" xml:space="preserve"><value>Calibration in progress: settings changes are blocked</value></data>
 <data name="Pedals_WaitApply" xml:space="preserve"><value>Wait for settings to apply</value></data>
@@ -343,7 +423,7 @@ Racing Hub is an independent project and is not an official FFBeast application.
 <data name="Pedals_PresetConflict" xml:space="preserve"><value>The preset file was changed by another process. Changes were re-read; please save again.</value></data>
 <data name="Pedals_PresetBusy" xml:space="preserve"><value>The preset file is in use by another process instance. Saving cancelled.</value></data>
 <data name="Pedals_PresetSelectFirst" xml:space="preserve"><value>Select a preset from the list first.</value></data>
-<data name="Pedals_PresetStoreFailedFmt" xml:space="preserve"><value>The preset file is damaged, unavailable or in an incompatible format (axmax=65535 expected): {0} — {1}. Saving cancelled; the file was not overwritten.</value></data>
+<data name="Pedals_PresetStoreFailed" xml:space="preserve"><value>The preset file is damaged, unavailable or incompatible. Saving cancelled; the file was not overwritten.</value></data>
 <data name="Dialog_Pedals_ResetAllTitle" xml:space="preserve"><value>Reset all settings</value></data>
 <data name="Dialog_Pedals_ResetAllMessage" xml:space="preserve"><value>Travel range, dead zone and curve mode will be reset to factory values for both pedals.
 
@@ -391,14 +471,12 @@ until the measurement finishes.</value></data>
 <data name="Cal_Preparing" xml:space="preserve"><value>Preparing measurement…</value></data>
 <data name="Cal_PhaseWaitIdle" xml:space="preserve"><value>Measuring the rest position. Do not touch the pedal.</value></data>
 <data name="Cal_PhaseWaitPress" xml:space="preserve"><value>Press the pedal to the stop.</value></data>
-<data name="Cal_PhaseHold" xml:space="preserve"><value>Hold the pedal.</value></data>
 <data name="Cal_PhaseWaitRelease" xml:space="preserve"><value>Release the pedal.</value></data>
 <data name="Cal_PhaseWaitReleaseRetry" xml:space="preserve"><value>Release the pedal to retry.</value></data>
 <data name="Cal_PhaseDefault" xml:space="preserve"><value>Continue the measurement.</value></data>
 <data name="Cal_AcceptedTitle" xml:space="preserve"><value>Press accepted</value></data>
 <data name="Cal_AcceptedText" xml:space="preserve"><value>Fully release the pedal
 before the next press.</value></data>
-<data name="Cal_RejectedTitle" xml:space="preserve"><value>Press rejected</value></data>
 <data name="Cal_RejectedText" xml:space="preserve"><value>Fully release the pedal
 and press again.</value></data>
 <data name="Cal_RejectedUnstable" xml:space="preserve"><value>Press rejected: effort unstable. Hold the pedal still.</value></data>
@@ -419,4 +497,73 @@ to verify the result.</value></data>
 <data name="Cal_SaveNotConfirmed" xml:space="preserve"><value>Saving not confirmed</value></data>
 <data name="Cal_SaveRefused" xml:space="preserve"><value>Saving refused</value></data>
 <data name="Cal_SaveRefusedText" xml:space="preserve"><value>Saving refused: the previous Flash configuration is unchanged</value></data>
+<data name="Settings_Games" xml:space="preserve"><value>Games</value></data>
+<data name="Settings_Games_Add" xml:space="preserve"><value>+ Add game</value></data>
+<data name="Settings_Games_Edit" xml:space="preserve"><value>Edit</value></data>
+<data name="Settings_Games_Delete" xml:space="preserve"><value>Delete</value></data>
+<data name="Settings_Games_Empty" xml:space="preserve"><value>No games yet. Add a game and choose its EXE file.</value></data>
+<data name="Settings_Games_MissingExe" xml:space="preserve"><value>File not found</value></data>
+<data name="Settings_Games_BoundPreset" xml:space="preserve"><value>Preset: {0}</value></data>
+<data name="Settings_Games_Unbound" xml:space="preserve"><value>No preset</value></data>
+<data name="Settings_Games_PresetNotFound" xml:space="preserve"><value>Preset not found</value></data>
+<data name="Settings_Games_EditAutomation" xml:space="preserve"><value>Edit game "{0}"</value></data>
+<data name="Settings_Games_DeleteAutomation" xml:space="preserve"><value>Delete game "{0}"</value></data>
+<data name="Settings_Games_SaveFailed" xml:space="preserve"><value>Failed to save the games list.</value></data>
+<data name="Settings_AutoProfiles" xml:space="preserve"><value>Auto-apply presets</value></data>
+<data name="Settings_AutoProfiles_Hint" xml:space="preserve"><value>Apply the linked preset when a game starts.</value></data>
+<data name="Settings_Games_Running" xml:space="preserve"><value>Game running</value></data>
+<data name="Dialog_Games_Title" xml:space="preserve"><value>Games</value></data>
+<data name="Dialog_GameAdd_Title" xml:space="preserve"><value>Add game</value></data>
+<data name="Dialog_GameEdit_Title" xml:space="preserve"><value>Edit game</value></data>
+<data name="Dialog_Game_NameLabel" xml:space="preserve"><value>Game name</value></data>
+<data name="Dialog_Game_PathLabel" xml:space="preserve"><value>EXE file path</value></data>
+<data name="Dialog_Game_Browse" xml:space="preserve"><value>Browse…</value></data>
+<data name="Dialog_Game_Confirm" xml:space="preserve"><value>Save</value></data>
+<data name="Dialog_Game_NameInvalid" xml:space="preserve"><value>Enter a name (1–80 characters).</value></data>
+<data name="Dialog_Game_PathInvalid" xml:space="preserve"><value>Enter a full path to an EXE file.</value></data>
+<data name="Dialog_Game_PathDuplicate" xml:space="preserve"><value>This file is already added.</value></data>
+<data name="Dialog_Game_FileFilter" xml:space="preserve"><value>Applications (*.exe)|*.exe|All files (*.*)|*.*</value></data>
+<data name="Dialog_GameDelete_Title" xml:space="preserve"><value>Delete game</value></data>
+<data name="Dialog_GameDelete_Message" xml:space="preserve"><value>Delete the game "{0}"? The current wheelbase settings will not change. This cannot be undone.</value></data>
+<data name="Dialog_GameDeleteBound_Message" xml:space="preserve"><value>Delete the game "{0}"? Its binding to preset "{1}" will be removed. The current wheelbase settings will not change. This cannot be undone.</value></data>
+<data name="Dialog_GameDelete_Confirm" xml:space="preserve"><value>Delete</value></data>
+<data name="Diag_MsgGameAdded" xml:space="preserve"><value>Game added: {0}</value></data>
+<data name="Diag_MsgGameEdited" xml:space="preserve"><value>Game edited: {0}</value></data>
+<data name="Diag_MsgGameRemoved" xml:space="preserve"><value>Game removed: {0}</value></data>
+<data name="Diag_MsgGameSaveFailed" xml:space="preserve"><value>Failed to save the games list.</value></data>
+<data name="Settings_LanguageTitle" xml:space="preserve"><value>Interface language</value></data>
+<data name="Settings_AppManagement" xml:space="preserve"><value>Application</value></data>
+<data name="Settings_Hotkeys" xml:space="preserve"><value>Hotkeys</value></data>
+<data name="Settings_Games_FieldName" xml:space="preserve"><value>Name</value></data>
+<data name="Settings_Games_FieldPath" xml:space="preserve"><value>EXE</value></data>
+<data name="Settings_Games_BindingSaveFailed" xml:space="preserve"><value>Failed to save bindings.</value></data>
+<data name="Page_Presets_ChoosePreset" xml:space="preserve"><value>Choose preset</value></data>
+<data name="Page_Presets_Unbind" xml:space="preserve"><value>Unbind</value></data>
+<data name="Page_Presets_BindToGame" xml:space="preserve"><value>Bind to game</value></data>
+<data name="Page_Presets_UnbindAll" xml:space="preserve"><value>Unbind all</value></data>
+<data name="Page_Presets_UnbindAll_Title" xml:space="preserve"><value>Remove bindings</value></data>
+<data name="Page_Presets_UnbindAll_Message" xml:space="preserve"><value>Remove all bindings of preset "{0}"? Games: {1}. The current wheelbase settings will not change.</value></data>
+<data name="Page_Presets_UnbindAll_Confirm" xml:space="preserve"><value>Unbind</value></data>
+<data name="Dialog_GameBindingReplace_Title" xml:space="preserve"><value>Replace binding</value></data>
+<data name="Dialog_GameBindingReplace_Message" xml:space="preserve"><value>The game "{0}" is already bound to preset "{1}". Bind it to preset "{2}" instead? The current binding will be replaced.</value></data>
+<data name="Dialog_GameBindingReplace_Confirm" xml:space="preserve"><value>Replace</value></data>
+<data name="Dialog_GameList_More" xml:space="preserve"><value>{0} and {1} more</value></data>
+<data name="Diag_MsgGameBindingChanged" xml:space="preserve"><value>Game binding changed: {0} — {1}</value></data>
+<data name="Diag_MsgGameBindingRemoved" xml:space="preserve"><value>Game unbound: {0}</value></data>
+<data name="Diag_MsgGameBindingsCleared" xml:space="preserve"><value>Preset bindings removed: {0}</value></data>
+<data name="Recovery_Title" xml:space="preserve"><value>Settings</value></data>
+<data name="Recovery_DamagedWithBackupMessage" xml:space="preserve"><value>The settings file is damaged. A valid backup was found.&#xA;&#xA;Restore it or use default settings?</value></data>
+<data name="Recovery_DamagedNoBackupMessage" xml:space="preserve"><value>The settings file is damaged and no valid backup exists.&#xA;&#xA;Use default settings? Exit cancels startup.</value></data>
+<data name="Recovery_Restore" xml:space="preserve"><value>Restore</value></data>
+<data name="Recovery_UseDefaults" xml:space="preserve"><value>Use defaults</value></data>
+<data name="Recovery_Exit" xml:space="preserve"><value>Exit</value></data>
+<data name="Recovery_Ok" xml:space="preserve"><value>OK</value></data>
+<data name="Recovery_UnknownError" xml:space="preserve"><value>unknown error</value></data>
+<data name="Recovery_UnsupportedMessage" xml:space="preserve"><value>The settings file uses a newer schema version and is not supported by this version of the app.&#xA;&#xA;The file will not be overwritten. Update Racing Hub to access these settings.</value></data>
+<data name="Recovery_ReadErrorMessage" xml:space="preserve"><value>settings.json could not be read safely.&#xA;&#xA;The app is running with default settings (or the backup), but overwriting the file is disabled until the problem is fixed manually.</value></data>
+<data name="Recovery_RestoreSaveFailedMessage" xml:space="preserve"><value>Could not save the restored settings:&#xA;&#xA;The app is running with the restored settings in memory, but overwriting settings.json is disabled.</value></data>
+<data name="Recovery_RestoreFailedMessage" xml:space="preserve"><value>Could not restore the backup:&#xA;{0}&#xA;&#xA;The app is running with the backup settings in memory, but overwriting settings.json is disabled.</value></data>
+<data name="Recovery_DefaultsInstallFailedMessage" xml:space="preserve"><value>Could not write the default settings:&#xA;{0}&#xA;&#xA;The app is running with the default settings in memory, but overwriting settings.json is disabled.</value></data>
+<data name="Footer_AutostartFailed" xml:space="preserve"><value>Autostart could not be updated. See Diagnostics.</value></data>
+<data name="Diag_MsgAutostartFailed" xml:space="preserve"><value>Autostart: {0}</value></data>
 </root>

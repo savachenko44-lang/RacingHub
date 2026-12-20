@@ -1,0 +1,107 @@
+; Racing Hub installer script (Inno Setup 6.7.3).
+;
+; Built by scripts/package-release.ps1 from the same staged folder
+; (zip-root) as the portable ZIP, so both delivery variants share one
+; Release build and the same files, documentation and runtime licenses.
+;
+; Required preprocessor defines (passed by the packaging script):
+;   /DVersion=<application version>        e.g. 0.4.0
+;   /DStageDir=<staged delivery folder>    publish + docs + runtime licenses
+;   /DOutputDir=<artifacts folder>
+;   /DOutputBaseFilename=<setup base name>
+;   /DSetupIcon=<path to RacingHub.ico>
+
+#ifndef Version
+  #error Version define is required (pass /DVersion=<version>)
+#endif
+#ifndef StageDir
+  #error StageDir define is required (pass /DStageDir=<folder>)
+#endif
+#ifndef OutputDir
+  #error OutputDir define is required (pass /DOutputDir=<folder>)
+#endif
+#ifndef OutputBaseFilename
+  #define OutputBaseFilename "RacingHub-" + Version + "-win-x64-Setup"
+#endif
+#ifndef SetupIcon
+  #define SetupIcon "..\src\RacingHub.App\RacingHub.ico"
+#endif
+
+#define AppName "Racing Hub"
+#define AppExeName "RacingHub.exe"
+#define AppPublisher "Sava"
+
+[Setup]
+; Stable per-user application identity: keep this AppId unchanged in all
+; future versions so Inno Setup upgrades the existing installation in place.
+AppId={{7C3E4B2A-9F6D-4A8E-B5C1-2D7F8E9A1B3C}
+AppName={#AppName}
+AppVersion={#Version}
+AppVerName={#AppName} {#Version}
+AppPublisher={#AppPublisher}
+VersionInfoVersion={#Version}.0
+VersionInfoProductVersion={#Version}.0
+DefaultDirName={localappdata}\Programs\RacingHub
+DefaultGroupName={#AppName}
+DisableProgramGroupPage=yes
+PrivilegesRequired=lowest
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+OutputDir={#OutputDir}
+OutputBaseFilename={#OutputBaseFilename}
+SetupIconFile={#SetupIcon}
+UninstallDisplayIcon={app}\{#AppExeName}
+Compression=lzma2
+SolidCompression=yes
+WizardStyle=modern
+; Do not forcibly terminate a running Racing Hub: the app's own single-
+; instance mutex makes Setup ask the user to close it, and Restart Manager
+; (CloseApplications) only requests a normal close for apps holding files.
+AppMutex=Local\RacingHub-SingleInstance
+CloseApplications=yes
+RestartApplications=no
+
+[Languages]
+Name: "english"; MessagesFile: "compiler:Default.isl"
+Name: "russian"; MessagesFile: "compiler:Languages\Russian.isl"
+
+[Tasks]
+Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
+
+[Files]
+Source: "{#StageDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+[Icons]
+Name: "{group}\{#AppName}"; Filename: "{app}\{#AppExeName}"
+Name: "{group}\{cm:UninstallProgram,{#AppName}}"; Filename: "{uninstallexe}"
+Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExeName}"; Tasks: desktopicon
+
+; No [Run] entry: the application is never started automatically after install.
+
+[Code]
+function RemoveMatchingAutostartValue: Boolean;
+var
+  ExistingValue: string;
+  ExePath: string;
+  Deleted: Boolean;
+begin
+  Result := True;
+  if RegQueryStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run',
+                         'RacingHub', ExistingValue) then
+  begin
+    ExePath := ExpandConstant('{app}\RacingHub.exe');
+    if (CompareText(ExistingValue, '"' + ExePath + '"') = 0) or
+       (CompareText(ExistingValue, ExePath) = 0) then
+    begin
+      Deleted := RegDeleteValue(HKCU,
+        'Software\Microsoft\Windows\CurrentVersion\Run', 'RacingHub');
+      Result := Deleted;
+    end;
+  end;
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if CurUninstallStep = usUninstall then
+    RemoveMatchingAutostartValue;
+end;

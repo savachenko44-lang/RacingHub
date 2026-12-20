@@ -4,6 +4,7 @@ using System.Net.Http.Headers;
 using System.Reflection;
 using System.Text.Json;
 using System.Windows;
+using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using FFBeast.Core.Protocol;
@@ -49,20 +50,59 @@ public sealed class DiagnosticJournal
 {
     public const int MaxEntries = 1000;
 
+    private readonly object _sync = new();
     private readonly List<DiagEntryViewModel> _entries = [];
 
-    public IReadOnlyList<DiagEntryViewModel> Entries => _entries;
-
-    public void Add(DiagEntryViewModel entry)
+    // Snapshot under lock: callers may read the journal while UI-thread adds
+    // are queued/executed; enumeration never observes a half-mutated list.
+    public IReadOnlyList<DiagEntryViewModel> Entries
     {
-        _entries.Add(entry);
-        while (_entries.Count > MaxEntries)
+        get
         {
-            _entries.RemoveAt(0);
+            lock (_sync)
+            {
+                return _entries.ToArray();
+            }
         }
     }
 
-    public void Clear() => _entries.Clear();
+    /// <summary>Newest journal entry without copying the whole journal (D22-11).</summary>
+    public DiagEntryViewModel? LastEntry
+    {
+        get
+        {
+            lock (_sync)
+            {
+                return _entries.Count == 0 ? null : _entries[^1];
+            }
+        }
+    }
+
+    /// <summary>Appends one entry; returns the oldest rotated-out entry when the
+    /// 1000-entry cap is exceeded (D22-11 incremental visible-list update).</summary>
+    public DiagEntryViewModel? Add(DiagEntryViewModel entry)
+    {
+        lock (_sync)
+        {
+            _entries.Add(entry);
+            if (_entries.Count > MaxEntries)
+            {
+                DiagEntryViewModel removed = _entries[0];
+                _entries.RemoveAt(0);
+                return removed;
+            }
+
+            return null;
+        }
+    }
+
+    public void Clear()
+    {
+        lock (_sync)
+        {
+            _entries.Clear();
+        }
+    }
 }
 
 public enum UpdateCheckOutcome
@@ -99,6 +139,14 @@ public static class UpdateCheckService
     /// the UI never shows it). Null after any non-failure outcome.</summary>
     internal static Exception? LastFailure { get; private set; }
 
+    /// <summary>E12.4: per-request diagnostic detail for the journal — HTTP status
+    /// code, exception (type/message) or "invalid response". Reset at the start
+    /// of every check so a reason never leaks from a previous request.</summary>
+    internal static int? LastHttpStatusCode { get; private set; }
+
+    /// <summary>E12.4: human-readable per-request failure reason (see LastHttpStatusCode).</summary>
+    internal static string? LastErrorDetail { get; private set; }
+
     /// <summary>
     /// Visual-acceptance fake (owner decision Q5): when the build carries the
     /// <c>FakeUpdateVersion</c> assembly metadata (set only for the separate
@@ -110,6 +158,11 @@ public static class UpdateCheckService
 
     public static async Task<UpdateCheckResult> CheckAsync(CancellationToken cancellationToken = default)
     {
+        // E12.4: per-request diagnostics — clear any previous reason first so
+        // the journal never shows a stale cause. Outcomes/URLs/timeouts unchanged.
+        LastHttpStatusCode = null;
+        LastErrorDetail = null;
+
         if (FakeUpdateVersion is { Length: > 0 } fake)
         {
             return new UpdateCheckResult(
@@ -129,8 +182,11 @@ public static class UpdateCheckService
                 .ConfigureAwait(false);
             using (response)
             {
+                LastHttpStatusCode = (int)response.StatusCode;
                 if (!response.IsSuccessStatusCode)
                 {
+                    // E12.4: record the status code for the journal (logic unchanged).
+                    LastErrorDetail = $"HTTP {(int)response.StatusCode}";
                     return new UpdateCheckResult(UpdateCheckOutcome.Failed);
                 }
 
@@ -145,10 +201,13 @@ public static class UpdateCheckService
                 string? latest = NormalizeTag(tag);
                 if (latest is null || string.IsNullOrWhiteSpace(url))
                 {
+                    // E12.4: HTTP 200 but malformed payload — journal reason.
+                    LastErrorDetail = "invalid response";
                     return new UpdateCheckResult(UpdateCheckOutcome.Failed);
                 }
 
                 LastFailure = null;
+                LastErrorDetail = null;
                 return CompareVersions(latest, AppVersion.Version) > 0
                     ? new UpdateCheckResult(UpdateCheckOutcome.UpdateAvailable, latest, url)
                     : new UpdateCheckResult(UpdateCheckOutcome.UpToDate);
@@ -159,6 +218,11 @@ public static class UpdateCheckService
             // Network safety net (E12.2): update-check problems are reported
             // as a neutral failure, never thrown into the UI/startup path.
             LastFailure = ex;
+            // E12.4: HTTP 200 with an unparseable body is "invalid response";
+            // other failures carry the exception type/message (network/timeout).
+            LastErrorDetail = LastHttpStatusCode == 200 && ex is JsonException
+                ? "invalid response"
+                : $"{ex.GetType().Name}: {ex.Message}";
             return new UpdateCheckResult(UpdateCheckOutcome.Failed);
         }
     }
@@ -298,8 +362,10 @@ public static class UpdateCheckService
     }
 }
 
-public partial class AboutViewModel(LocalizationService loc) : ObservableObject
+public partial class AboutViewModel(LocalizationService loc, Action<DiagLevel, string, object[]?>? journal = null) : ObservableObject
 {
+    private readonly Action<DiagLevel, string, object[]?>? _journal = journal;
+
     private UpdateCheckOutcome? _lastOutcome;
 
     /// <summary>E12.2: raised when a check finds a newer stable release (drives the
@@ -329,6 +395,7 @@ public partial class AboutViewModel(LocalizationService loc) : ObservableObject
 
     public bool IsCheckingUpdates { get; private set; }
 
+    [RelayCommand]
     public async Task CheckUpdatesAsync()
     {
         if (IsCheckingUpdates)
@@ -354,6 +421,26 @@ public partial class AboutViewModel(LocalizationService loc) : ObservableObject
             }
 
             OnPropertyChanged(nameof(IsUpdateStatusLink));
+
+            // E12.4: one journal entry per completed request (automatic or
+            // manual) with the per-request detail; statics were reset at the
+            // start of CheckAsync so no previous cause can leak in.
+            _journal?.Invoke(
+                result.Outcome == UpdateCheckOutcome.Failed ? DiagLevel.Warn : DiagLevel.Info,
+                result.Outcome switch
+                {
+                    UpdateCheckOutcome.UpToDate => "Diag_MsgUpdateCheckUpToDate",
+                    UpdateCheckOutcome.UpdateAvailable => "Diag_MsgUpdateCheckAvailable",
+                    UpdateCheckOutcome.Failed => "Diag_MsgUpdateCheckFailed",
+                    _ => "Diag_MsgUpdateCheckNotConfigured",
+                },
+                result.Outcome switch
+                {
+                    UpdateCheckOutcome.UpToDate => new object[] { AppVersion.Version },
+                    UpdateCheckOutcome.UpdateAvailable => new object[] { result.LatestVersion ?? string.Empty },
+                    UpdateCheckOutcome.Failed => new object[] { UpdateCheckService.LastErrorDetail ?? "unknown" },
+                    _ => Array.Empty<object>(),
+                });
         }
         finally
         {
@@ -406,15 +493,9 @@ public partial class DiagnosticsViewModel(LocalizationService loc) : ObservableO
     [ObservableProperty]
     private string _firmwareText = "—";
 
-    [ObservableProperty]
-    private string _compatibilityText = "—";
-
-    [ObservableProperty]
-    private bool _compatibilityIsConfirmed;
-
-    /// <summary>"ok" (confirmed, accent) / "error" (unconfirmed, red) / "neutral" (disconnected, grey).</summary>
-    [ObservableProperty]
-    private string _compatibilityState = "neutral";
+    // E12.3 (D6/R3): no compatibility-by-version status. Diagnostics shows the
+    // factual firmware version only; no warning or restriction is derived
+    // from the version number.
 
     [ObservableProperty]
     private bool _isConnected;
@@ -433,7 +514,15 @@ public partial class DiagnosticsViewModel(LocalizationService loc) : ObservableO
 
     public string ConnectionText => IsConnected ? loc["Page_Diag_Connected"] : loc["Page_Diag_Disconnected"];
 
-    partial void OnIsConnectedChanged(bool value) => OnPropertyChanged(nameof(ConnectionText));
+    /// <summary>E12.4 (D8): "ok" renders green (AccentBrush), "neutral" renders
+    /// the neutral gray (SecondaryTextBrush) via StatusBrushConverter.</summary>
+    public string ConnectionKind => IsConnected ? "ok" : "neutral";
+
+    partial void OnIsConnectedChanged(bool value)
+    {
+        OnPropertyChanged(nameof(ConnectionText));
+        OnPropertyChanged(nameof(ConnectionKind));
+    }
 
     public void ApplySnapshot(SettingsSnapshot? snapshot)
     {
@@ -443,9 +532,6 @@ public partial class DiagnosticsViewModel(LocalizationService loc) : ObservableO
             DeviceNameText = "—";
             LicenseText = "—";
             FirmwareText = "—";
-            CompatibilityText = "—";
-            CompatibilityIsConfirmed = false;
-            CompatibilityState = "neutral";
             return;
         }
 
@@ -454,12 +540,8 @@ public partial class DiagnosticsViewModel(LocalizationService loc) : ObservableO
         FirmwareText = snapshot.Firmware.ReleaseType == 1
             ? $"RC.{snapshot.Firmware.Major}.{snapshot.Firmware.Minor}.{snapshot.Firmware.Patch}"
             : snapshot.Firmware.ToString();
-        // Compatibility = this tuple's mechanisms are hardware-proven (either
-        // license, E8.5.2/E8.5.3). The previous DynamicDampening PRO-only read
-        // predicate misreported a proven Light RC.26.1.1 as "Not confirmed".
-        CompatibilityIsConfirmed = FirmwareCompatibility.IsHardwareProvenTuple(snapshot.Firmware);
-        CompatibilityState = CompatibilityIsConfirmed ? "ok" : "error";
-        CompatibilityText = CompatibilityIsConfirmed ? loc["Page_Diag_CompatConfirmed"] : loc["Page_Diag_CompatUnknown"];
+        // E12.3 (R3): factual firmware text only — no confirmed/not-confirmed
+        // status is derived from the firmware version.
     }
 
     public void RefreshCounters(SessionCounters? counters, double telemetryRateHz)
@@ -504,24 +586,66 @@ public partial class DiagnosticsViewModel(LocalizationService loc) : ObservableO
         AddEntryDeduped(entry);
     }
 
+    /// <summary>E12.4: appends without collapsing consecutive identical entries —
+    /// used for per-request diagnostics (update checks, pedal errors) so every
+    /// request is represented even when its text repeats.</summary>
+    public void AddEntryDirect(DiagLevel level, string messageKey, DateTimeOffset now, params object[] args)
+    {
+        string message = FormatMessage(loc[messageKey], args);
+        var entry = new DiagEntryViewModel(
+            now.ToString("HH:mm:ss"), level, messageKey)
+        {
+            Message = message,
+            FormatArgs = args.Length == 0 ? null : (object[])args.Clone(),
+        };
+        RunOnUi(() => AddEntryIncremental(entry));
+    }
+
     /// <summary>Consecutive identical entries (binding re-triggers) are collapsed;
     /// history is otherwise preserved verbatim, including in the full report.</summary>
-    private void AddEntryDeduped(DiagEntryViewModel entry)
+    private void AddEntryDeduped(DiagEntryViewModel entry) => RunOnUi(() =>
     {
-        DiagEntryViewModel? last = _journal.Entries.LastOrDefault();
+        DiagEntryViewModel? last = _journal.LastEntry;
         if (last is not null && last.Level == entry.Level && last.Message == entry.Message)
         {
             return;
         }
-        _journal.Add(entry);
-        RefreshVisible();
+        AddEntryIncremental(entry);
+    });
+
+    /// <summary>E22.2 D22-11: append to the bounded journal and update the
+    /// newest-first visible list incrementally instead of Clear + re-add of up
+    /// to 1000 rows. Filtering, order and the journal cap stay identical.</summary>
+    private void AddEntryIncremental(DiagEntryViewModel entry)
+    {
+        bool showNew = MatchesFilter(entry);
+        DiagEntryViewModel? removed = _journal.Add(entry);
+        if (removed is not null && MatchesFilter(removed)
+            && VisibleEntries.Count > 0
+            && ReferenceEquals(VisibleEntries[VisibleEntries.Count - 1], removed))
+        {
+            VisibleEntries.RemoveAt(VisibleEntries.Count - 1);
+        }
+
+        if (showNew)
+        {
+            VisibleEntries.Insert(0, entry);
+        }
     }
 
-    public void ClearJournal()
+    private bool MatchesFilter(DiagEntryViewModel e) => SelectedFilter switch
+    {
+        "info" => e.Level == DiagLevel.Info,
+        "warn" => e.Level == DiagLevel.Warn,
+        "error" => e.Level == DiagLevel.Error,
+        _ => true,
+    };
+
+    public void ClearJournal() => RunOnUi(() =>
     {
         _journal.Clear();
         RefreshVisible();
-    }
+    });
 
     [RelayCommand]
     private void SelectFilter(string? filter)
@@ -556,7 +680,6 @@ public partial class DiagnosticsViewModel(LocalizationService loc) : ObservableO
             $"{loc["Page_Diag_DeviceInfo"]}: {DeviceNameText}",
             $"{loc["Page_Diag_License"]}: {LicenseText}",
             $"{loc["Page_Diag_Firmware"]}: {FirmwareText}",
-            $"{loc["Page_Diag_Compat"]}: {CompatibilityText}",
             "USB VID / PID: 045B / 59D7",
             $"{loc["Page_Diag_Packets"]}: {PacketsReceivedText}",
             $"{loc["Page_Diag_ReadErrors"]}: {ReadErrorsText}",
@@ -578,23 +701,16 @@ public partial class DiagnosticsViewModel(LocalizationService loc) : ObservableO
         VisibleEntries.Clear();
         foreach (DiagEntryViewModel e in _journal.Entries.Reverse())
         {
-            bool show = SelectedFilter switch
-            {
-                "info" => e.Level == DiagLevel.Info,
-                "warn" => e.Level == DiagLevel.Warn,
-                "error" => e.Level == DiagLevel.Error,
-                _ => true,
-            };
-            if (show)
+            if (MatchesFilter(e))
             {
                 VisibleEntries.Add(e);
             }
         }
     }
 
-    partial void OnSelectedFilterChanged(string value) => RefreshVisible();
+    partial void OnSelectedFilterChanged(string value) => RunOnUi(RefreshVisible);
 
-    public void RefreshTexts()
+    public void RefreshTexts() => RunOnUi(() =>
     {
         foreach (DiagEntryViewModel e in _journal.Entries)
         {
@@ -606,6 +722,35 @@ public partial class DiagnosticsViewModel(LocalizationService loc) : ObservableO
         totalApplySnapshotTexts();
         RefreshVisible();
         OnPropertyChanged(nameof(ConnectionText));
+    });
+
+    /// <summary>E21.2: all journal/VisibleEntries mutations run on the WPF UI
+    /// dispatcher (synchronously when already there or when no Application is
+    /// present). Background callers are queued via BeginInvoke; a dispatcher
+    /// that is shutting down simply drops the late update.</summary>
+    private static void RunOnUi(Action action)
+    {
+        Dispatcher? dispatcher = Application.Current?.Dispatcher;
+        if (dispatcher is null || dispatcher.CheckAccess())
+        {
+            action();
+            return;
+        }
+
+        if (dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished)
+        {
+            return;
+        }
+
+        try
+        {
+            dispatcher.BeginInvoke(action);
+        }
+        catch (InvalidOperationException)
+        {
+            // The dispatcher started shutting down between the check and
+            // BeginInvoke; never throw during application close.
+        }
     }
 
     private void totalApplySnapshotTexts()

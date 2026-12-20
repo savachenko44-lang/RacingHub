@@ -140,7 +140,7 @@ public sealed class DeferredResumeOperation
         _confirmation = confirmation;
         _operationJournal = operationJournal;
         if (!Enum.TryParse<DeferredScenario>(_marker.Scenario, out DeferredScenario scenario)
-            || scenario is not (DeferredScenario.ForceEnabled or DeferredScenario.PinMode or DeferredScenario.PinModeResetCenter or DeferredScenario.ResetCenterOnZ0 or DeferredScenario.CalibrationSpeed))
+            || scenario is not (DeferredScenario.ForceEnabled or DeferredScenario.PinMode or DeferredScenario.PinModeResetCenter or DeferredScenario.ResetCenterOnZ0 or DeferredScenario.CalibrationSpeed or DeferredScenario.PinModeBrakingPwm))
         {
             throw new ArgumentException(
                 "Deferred resume marker scenario is not a supported deferred scenario; refusing.", nameof(marker));
@@ -625,13 +625,7 @@ public sealed class DeferredResumeOperation
         }
 
         HidDeviceCandidate candidate = channel.Candidate;
-        bool strictCandidate = candidate.VendorId == HidTransportConstants.VendorId
-            && candidate.ProductId == HidTransportConstants.ProductId
-            && candidate.UsagePage == HidTransportConstants.VendorUsagePage
-            && candidate.Usage == HidTransportConstants.VendorUsage
-            && candidate.MaxInputReportLength == HidTransportConstants.ApiBufferLength
-            && candidate.MaxOutputReportLength == HidTransportConstants.ApiBufferLength
-            && candidate.MaxFeatureReportLength == HidTransportConstants.ApiBufferLength;
+        bool strictCandidate = StrictVendorCandidate.Is(candidate);
         if (!strictCandidate)
             throw new ArgumentException("Attached channel is not a strict FFBeast vendor candidate (VID/PID/usage/caps); refused.", nameof(channel));
 

@@ -31,7 +31,7 @@ public sealed class NavigationStartupTests
         try
         {
             // Simulate a previous session that ended on Diagnostics with EN and a placed window.
-            AppSettingsStore.Save(new AppSettings
+            Assert.True(AppSettingsStore.TrySave(new AppSettings
             {
                 SelectedPage = "diagnostics",
                 Language = "en",
@@ -41,13 +41,14 @@ public sealed class NavigationStartupTests
                 WindowHeight = 900,
                 WindowMaximized = false,
                 HasWindowPlacement = true,
-            }, path);
+            }, path, out string? saveError, out _), saveError);
 
-            AppSettings loaded = AppSettingsStore.Load(path);
+            AppSettingsLoadResult loadedResult = AppSettingsStore.LoadWithRecovery(path);
+            AppSettings loaded = loadedResult.Settings;
 
             // NAV-01: saved page ignored at startup...
             Assert.Equal("main", StartupNavigation.ResolveInitialPage(loaded.SelectedPage));
-            var vm = new MainViewModel(
+            var vm = TestVms.Create(
                 new LocalizationService(loaded.Language),
                 StartupNavigation.ResolveInitialPage(loaded.SelectedPage),
                 _ => { },
@@ -79,12 +80,12 @@ public sealed class NavigationStartupTests
         try
         {
             var settings = new AppSettings { SelectedPage = "diagnostics", Language = "ru" };
-            AppSettingsStore.Save(settings, path);
+            Assert.True(AppSettingsStore.TrySave(settings, path, out string? saveError, out _), saveError);
             string before = File.ReadAllText(path);
 
             // The App composition root now passes a no-op save callback for page
             // changes; emulate exactly that wiring and navigate the VM.
-            var vm = new MainViewModel(
+            var vm = TestVms.Create(
                 new LocalizationService("ru"),
                 StartupNavigation.ResolveInitialPage(settings.SelectedPage),
                 _ => { },
@@ -96,7 +97,7 @@ public sealed class NavigationStartupTests
 
             // Nothing was written back: the file still holds the old (ignored) value.
             Assert.Equal(before, File.ReadAllText(path));
-            Assert.Equal("main", StartupNavigation.ResolveInitialPage(AppSettingsStore.Load(path).SelectedPage));
+            Assert.Equal("main", StartupNavigation.ResolveInitialPage(AppSettingsStore.LoadWithRecovery(path).Settings.SelectedPage));
         }
         finally
         {

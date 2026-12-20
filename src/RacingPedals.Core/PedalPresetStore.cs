@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.IO;
 using System.Text;
 
 namespace RacingPedals.Core;
@@ -13,6 +14,7 @@ public enum PedalPresetSaveOutcome
     SnapshotConflict,
     MutexFailed,
     IoFailed,
+    InvalidInput,
 }
 
 /// <summary>
@@ -81,7 +83,9 @@ public sealed class PedalPresetStore(string path)
             string hash = HashBytes(bytes!);
             if (bytes!.Length == 0)
             {
-                Items = []; Selected = ""; Hash = hash; LoadFailed = false; LoadError = null;
+                // A zero-byte file is truncation/corruption, not an empty library.
+                // Keep it untouched and block saves until it is repaired manually.
+                FailLoad(hash, "empty file");
                 return;
             }
 
@@ -179,6 +183,12 @@ public sealed class PedalPresetStore(string path)
     public PedalPresetSaveOutcome TrySave(IReadOnlyList<PedalCurvePreset> items, string selected, out string? detail)
     {
         detail = null;
+        if (!ValidateSaveInput(items, selected, out string? validationError))
+        {
+            detail = validationError;
+            return PedalPresetSaveOutcome.InvalidInput;
+        }
+
         Mutex? mutex = null;
         bool acquired = false;
         string? temporary = null;
@@ -225,7 +235,20 @@ public sealed class PedalPresetStore(string path)
                 };
                 foreach (var p in items)
                     lines.Add(p.Name + "|" + string.Join(",", Array.ConvertAll(p.Points, x => x.ToString(CultureInfo.InvariantCulture))));
-                File.WriteAllLines(temporary, lines, new UTF8Encoding(false));
+
+                // Flush the temp file to disk before Replace, like PresetStore.
+                using (var stream = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None))
+                using (var writer = new StreamWriter(stream, new UTF8Encoding(false)))
+                {
+                    foreach (string line in lines)
+                    {
+                        writer.WriteLine(line);
+                    }
+
+                    writer.Flush();
+                    stream.Flush(flushToDisk: true);
+                }
+
                 byte[] written = File.ReadAllBytes(temporary);
 
                 bool beforeExists = TryReadBytes(FilePath, out byte[]? before);
@@ -277,15 +300,83 @@ public sealed class PedalPresetStore(string path)
         }
     }
 
+    /// <summary>D-33: fail-closed validation of save input before any file
+    /// write. Names/points must round-trip through the strict Load parser
+    /// (preserving legacy names that Load already accepts, e.g. >80 chars);
+    /// selected must be a safe single-line header value (empty is allowed,
+    /// unknown legacy selections are kept valid to avoid breaking existing
+    /// files). New names from the Hub dialog still use IsValidPresetName.</summary>
+    private static bool ValidateSaveInput(
+        IReadOnlyList<PedalCurvePreset>? items,
+        string? selected,
+        out string? error)
+    {
+        error = null;
+        if (items is null)
+        {
+            error = "invalid preset list";
+            return false;
+        }
+
+        if (!IsValidSelected(selected))
+        {
+            error = "invalid selected";
+            return false;
+        }
+
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (PedalCurvePreset? preset in items)
+        {
+            if (preset is null || !IsValidStoredPresetName(preset.Name))
+            {
+                error = "invalid preset name";
+                return false;
+            }
+
+            if (!names.Add(preset.Name))
+            {
+                error = "duplicate preset name: " + preset.Name;
+                return false;
+            }
+
+            if (preset.Points is null
+                || preset.Points.Length != PedalProtocol.PointCount
+                || preset.Points.Any(p => p < 0 || p > PedalProtocol.AxisMax))
+            {
+                error = "invalid points: " + preset.Name;
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool IsValidStoredPresetName(string? name)
+        => name is not null
+            && name.Length > 0
+            && name == name.Trim()
+            && !name.Contains('|')
+            && !name.Contains('\r')
+            && !name.Contains('\n')
+            && !name.StartsWith("# axmax=", StringComparison.Ordinal)
+            && !name.StartsWith("# selected=", StringComparison.Ordinal);
+
+    private static bool IsValidSelected(string? selected)
+        => selected is not null
+            && selected == selected.Trim()
+            && !selected.Contains('|')
+            && !selected.Any(char.IsControl);
+
     /// <summary>Preset-name rules for the Hub dialog (OQ-2): the original
-    /// length/control rules plus rejection of '|' and the '# axmax=' prefix
-    /// (a name the original file parser would misread).</summary>
+    /// length/control rules plus rejection of '|' and header-resembling prefixes
+    /// (# axmax= and # selected=) that the original file parser would misread.</summary>
     public static bool IsValidPresetName(string? name, out string trimmed)
     {
         trimmed = name?.Trim() ?? string.Empty;
         return trimmed.Length is >= 1 and <= 80 &&
             !trimmed.Any(char.IsControl) &&
             !trimmed.Contains('|') &&
-            !trimmed.StartsWith("# axmax=", StringComparison.Ordinal);
+            !trimmed.StartsWith("# axmax=", StringComparison.Ordinal) &&
+            !trimmed.StartsWith("# selected=", StringComparison.Ordinal);
     }
 }

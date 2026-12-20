@@ -34,7 +34,7 @@ public sealed class ProductionChainTests
         try
         {
             var loc = new LocalizationService("en");
-            var vm = new MainViewModel(loc, "main", _ => { }, _ => { }, session, 15.0, _ => { });
+            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session, 15.0, _ => { });
             body(new Harness(channel, session, vm));
         }
         finally
@@ -101,7 +101,7 @@ public sealed class ProductionChainTests
         Assert.True(pendingCount > 0,
             $"edit was not queued: pending={pendingCount} applyingSnapshot={applying} timerEnabled={editTimer?.IsEnabled} timerInterval={editTimer?.Interval} journal=[{JournalDump(h.Vm)}]");
         PumpMs(4000);
-        bool inProgress = (bool)vmType.GetField("_editInProgress", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(h.Vm)!;
+        bool inProgress = (bool)vmType.GetField("_editInProgressBacking", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(h.Vm)!;
         int pendingNow = ((System.Collections.IDictionary)vmType.GetField("_pendingEdits", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(h.Vm)!).Count;
         Assert.True(
             h.Channel.SentWrites.Skip(before).Any(w => w.Field == field && w.Index == index && w.Value == value),
@@ -270,6 +270,7 @@ public sealed class ProductionChainTests
         {
             Connect(h);
             MainViewModel vm = h.Vm;
+            vm.ConfirmationDialogOverride = (_, _, _, _) => true; // E5: PGain/IGain grant (dialog behavior covered by the dedicated E5 tests)
 
             EditExpectApplied(h, () => vm.Effects.MotionRange = 720, FieldId.MotionRange, 0, 720, () => vm.Effects.MotionRange);
             EditExpectApplied(h, () => vm.Effects.TotalEffect = 42, FieldId.TotalEffectStrength, 0, 42, () => vm.Effects.TotalEffect);
@@ -305,6 +306,7 @@ public sealed class ProductionChainTests
         {
             Connect(h);
             MainViewModel vm = h.Vm;
+            vm.ConfirmationDialogOverride = (_, _, _, _) => true; // E5: PGain/IGain grant (dialog behavior covered by the dedicated E5 tests)
 
             EditExpectApplied(h, () => vm.Effects.MotionRange = 720, FieldId.MotionRange, 0, 720, () => vm.Effects.MotionRange);
             EditExpectApplied(h, () => vm.Effects.TotalEffect = 50, FieldId.TotalEffectStrength, 0, 50, () => vm.Effects.TotalEffect);
@@ -466,7 +468,7 @@ public sealed class ProductionChainTests
             h.Session.Dispose();
 
             var session2 = new FFBeastSession(new FakeHidTransport(h.Channel));
-            var vm2 = new MainViewModel(new LocalizationService("en"), "main",
+            var vm2 = TestVms.Create(new LocalizationService("en"), "main",
                 _ => { }, _ => { }, session2, 15.0, _ => { });
             h.Channel.ReconnectAsNewGeneration();
             int writesBeforeConnect = h.Channel.SentWrites.Count;
@@ -987,7 +989,7 @@ public sealed class ProductionChainTests
             Assert.Equal("Unsaved changes", vm.SaveStatusText);
             Assert.DoesNotContain(h.Channel.SentWrites, w => w.Field == FieldId.PolePairs);
             Assert.Single(shown);
-            Assert.Equal("Engineering settings change", shown[0].Title);
+            Assert.Equal("Attention! Engineering settings change", shown[0].Title); // E5 title
             Assert.Equal("Continue", shown[0].Apply);
 
             // Grant on CPR: packet flows; Brake + PolePairs then edit silently.
@@ -1018,6 +1020,295 @@ public sealed class ProductionChainTests
             PumpMs(1200);
             Assert.Equal(16, vm.Engineering.PolePairs);
             Assert.Equal(3, shown.Count);
+        });
+    }
+
+    // ---- E5: shared engineering confirmation for all five fields ----
+
+    private static void SetEngineeringField(MainViewModel vm, FieldId field, long value)
+    {
+        switch (field)
+        {
+            case FieldId.BrakingLimit: vm.Engineering.BrakingLimit = value; break;
+            case FieldId.PolePairs: vm.Engineering.PolePairs = value; break;
+            case FieldId.EncoderCPR: vm.Engineering.EncoderCpr = value; break;
+            case FieldId.PGain: vm.Engineering.PGain = value; break;
+            case FieldId.IGain: vm.Engineering.IGain = value; break;
+            default: throw new ArgumentOutOfRangeException(nameof(field));
+        }
+    }
+
+    private static double ReadEngineeringField(MainViewModel vm, FieldId field) => field switch
+    {
+        FieldId.BrakingLimit => vm.Engineering.BrakingLimit,
+        FieldId.PolePairs => vm.Engineering.PolePairs ?? 0,
+        FieldId.EncoderCPR => vm.Engineering.EncoderCpr ?? 0,
+        FieldId.PGain => vm.Engineering.PGain,
+        FieldId.IGain => vm.Engineering.IGain,
+        _ => throw new ArgumentOutOfRangeException(nameof(field)),
+    };
+
+    private static void AssertSharedEngineeringDialog(
+        MainViewModel vm, List<(string Title, string Message, string Apply, string Cancel)> shown)
+    {
+        Assert.Single(shown);
+        Assert.Equal(vm.Loc["Confirm_EngTitle"], shown[0].Title);
+        Assert.Contains(vm.Loc["Confirm_EngMessage"], shown[0].Message);
+        Assert.Contains(vm.Loc["Confirm_EngMessage2"], shown[0].Message);
+        Assert.Equal(vm.Loc["Common_Continue"], shown[0].Apply);
+        Assert.Equal(vm.Loc["Common_Cancel"], shown[0].Cancel);
+    }
+
+    /// <summary>E5: each of the five fields as the FIRST change of a connection
+    /// shows the one shared dialog exactly once; grant writes exactly one
+    /// packet and the value sticks everywhere.</summary>
+    [Theory]
+    [InlineData(FieldId.BrakingLimit, 30, 40)]
+    [InlineData(FieldId.PolePairs, 15, 16)]
+    [InlineData(FieldId.EncoderCPR, 4096, 4095)]
+    [InlineData(FieldId.PGain, 10, 20)]
+    [InlineData(FieldId.IGain, 100, 110)]
+    public void EngineeringConfirmation_EachFieldAsFirst_Grant_ShowsSharedDialogOnce(FieldId field, long seed, long target)
+    {
+        RunOnSta(registered: true, h =>
+        {
+            Connect(h);
+            MainViewModel vm = h.Vm;
+            Assert.Equal(seed, (long)ReadEngineeringField(vm, field));
+            var shown = new List<(string Title, string Message, string Apply, string Cancel)>();
+            vm.ConfirmationDialogOverride = (title, message, apply, cancel) =>
+            {
+                lock (shown)
+                {
+                    shown.Add((title, message, apply, cancel));
+                }
+
+                return true;
+            };
+
+            int before = h.Channel.SentWrites.Count;
+            SetEngineeringField(vm, field, target);
+            PumpUntil(() => h.Channel.SentWrites.Skip(before).Any(w => w.Field == field && w.Value == target),
+                "packet flows after grant");
+            PumpMs(1200);
+
+            AssertSharedEngineeringDialog(vm, shown);
+            Assert.Equal("Attention! Engineering settings change", shown[0].Title);
+            Assert.Contains("unstable motor operation", shown[0].Message);
+            Assert.Equal(before + 1, h.Channel.SentWrites.Count); // exactly one packet
+            Assert.Equal(target, (long)ReadEngineeringField(vm, field));
+            Assert.Equal(target, h.Session.Snapshot!.GetValue(field, 0));
+            Assert.Equal(target, h.Channel.Visible[(field, 0)]);
+        });
+    }
+
+    /// <summary>E5: each field as first with DENY — dialog shown once, zero
+    /// packets, value restored, footer not error; retry with grant applies.</summary>
+    [Theory]
+    [InlineData(FieldId.BrakingLimit, 30, 40)]
+    [InlineData(FieldId.PolePairs, 15, 16)]
+    [InlineData(FieldId.EncoderCPR, 4096, 4095)]
+    [InlineData(FieldId.PGain, 10, 20)]
+    [InlineData(FieldId.IGain, 100, 110)]
+    public void EngineeringConfirmation_EachFieldAsFirst_DenyRestoresNoPacketThenRetryGrants(FieldId field, long seed, long target)
+    {
+        RunOnSta(registered: true, h =>
+        {
+            Connect(h);
+            MainViewModel vm = h.Vm;
+            var shown = new List<(string Title, string Message, string Apply, string Cancel)>();
+            bool grantNext = false;
+            vm.ConfirmationDialogOverride = (title, message, apply, cancel) =>
+            {
+                lock (shown)
+                {
+                    shown.Add((title, message, apply, cancel));
+                }
+
+                return grantNext;
+            };
+
+            int before = h.Channel.SentWrites.Count;
+            int rejectedBefore = vm.Diagnostics.VisibleEntries.Count(e => e.MessageKey == "Diag_MsgWriteRejected");
+            SetEngineeringField(vm, field, target);
+            PumpUntil(() => vm.Diagnostics.VisibleEntries.Count(e => e.MessageKey == "Diag_MsgWriteRejected") > rejectedBefore,
+                "confirmation-denied journal");
+            PumpMs(1200);
+
+            AssertSharedEngineeringDialog(vm, shown);
+            Assert.Equal(before, h.Channel.SentWrites.Count); // nothing sent
+            Assert.Equal(seed, (long)ReadEngineeringField(vm, field)); // restored
+            Assert.Equal(seed, h.Channel.Visible[(field, 0)]);
+            Assert.NotEqual("error", vm.SaveStatusKind);
+
+            // Denial does not latch: retrying the same field with grant applies.
+            grantNext = true;
+            SetEngineeringField(vm, field, target);
+            PumpUntil(() => h.Channel.SentWrites.Skip(before).Any(w => w.Field == field && w.Value == target),
+                "packet flows on granted retry");
+            PumpMs(1200);
+            Assert.Equal(2, shown.Count);
+            Assert.Equal(before + 1, h.Channel.SentWrites.Count);
+            Assert.Equal(target, (long)ReadEngineeringField(vm, field));
+        });
+    }
+
+    /// <summary>E5: one grant (via PGain) covers the remaining four fields in
+    /// the same connection with no further dialogs.</summary>
+    [Fact]
+    public void EngineeringConfirmation_OneGrantCoversAllFive_SameConnection()
+    {
+        RunOnSta(registered: true, h =>
+        {
+            Connect(h);
+            MainViewModel vm = h.Vm;
+            int dialogs = 0;
+            vm.ConfirmationDialogOverride = (_, _, _, _) =>
+            {
+                Interlocked.Increment(ref dialogs);
+                return true;
+            };
+
+            EditExpectApplied(h, () => vm.Engineering.PGain = 20, FieldId.PGain, 0, 20, () => vm.Engineering.PGain);
+            Assert.Equal(1, dialogs);
+            EditExpectApplied(h, () => vm.Engineering.IGain = 110, FieldId.IGain, 0, 110, () => vm.Engineering.IGain);
+            EditExpectApplied(h, () => vm.Engineering.BrakingLimit = 40, FieldId.BrakingLimit, 0, 40, () => vm.Engineering.BrakingLimit);
+            EditExpectApplied(h, () => vm.Engineering.PolePairs = 16, FieldId.PolePairs, 0, 16, () => vm.Engineering.PolePairs ?? 0);
+            EditExpectApplied(h, () => vm.Engineering.EncoderCpr = 4095, FieldId.EncoderCPR, 0, 4095, () => vm.Engineering.EncoderCpr ?? 0);
+            Assert.Equal(1, dialogs); // still exactly one for the whole connection
+        });
+    }
+
+    /// <summary>E5: reconnect resets the shared confirmation — verified for
+    /// BOTH manual and device-initiated disconnects, with a different field
+    /// (IGain / BrakingLimit) first in the new connection.</summary>
+    [Fact]
+    public void EngineeringConfirmation_ReconnectResets_ManualAndDeviceDisconnect()
+    {
+        RunOnSta(registered: true, h =>
+        {
+            Connect(h);
+            MainViewModel vm = h.Vm;
+            int dialogs = 0;
+            bool grantNext = true;
+            vm.ConfirmationDialogOverride = (_, _, _, _) =>
+            {
+                Interlocked.Increment(ref dialogs);
+                return grantNext;
+            };
+
+            EditExpectApplied(h, () => vm.Engineering.PGain = 20, FieldId.PGain, 0, 20, () => vm.Engineering.PGain);
+            Assert.Equal(1, dialogs);
+
+            // Manual disconnect + reconnect: IGain is first in the new connection.
+            h.Session.DisconnectManually();
+            PumpUntil(() => !vm.IsDeviceConnected, "manual disconnect");
+            PumpMs(400);
+            h.Channel.ReconnectAsNewGeneration();
+            h.Session.RestartAutoReconnect();
+            Assert.True(Task.Run(() => h.Session.Connect()).Result);
+            PumpUntil(() => vm.IsDeviceConnected, "reconnect (manual)");
+            PumpMs(400);
+
+            grantNext = false;
+            int rejectedBefore = vm.Diagnostics.VisibleEntries.Count(e => e.MessageKey == "Diag_MsgWriteRejected");
+            int writesBefore = h.Channel.SentWrites.Count;
+            vm.Engineering.IGain = 110;
+            PumpUntil(() => vm.Diagnostics.VisibleEntries.Count(e => e.MessageKey == "Diag_MsgWriteRejected") > rejectedBefore,
+                "deny journal after manual reconnect");
+            PumpMs(1200);
+            Assert.Equal(2, dialogs); // dialog returned after reconnect
+            Assert.Equal(100, vm.Engineering.IGain); // restored
+            Assert.Equal(writesBefore, h.Channel.SentWrites.Count);
+
+            grantNext = true;
+            EditExpectApplied(h, () => vm.Engineering.IGain = 110, FieldId.IGain, 0, 110, () => vm.Engineering.IGain);
+            Assert.Equal(3, dialogs);
+
+            // Device-initiated disconnect + reconnect: BrakingLimit first now.
+            h.Channel.RaiseDisconnected();
+            PumpUntil(() => !vm.IsDeviceConnected, "device disconnect");
+            PumpMs(400);
+            h.Channel.ReconnectAsNewGeneration();
+            Assert.True(Task.Run(() => h.Session.Connect()).Result);
+            PumpUntil(() => vm.IsDeviceConnected, "reconnect (device)");
+            PumpMs(400);
+
+            grantNext = false;
+            rejectedBefore = vm.Diagnostics.VisibleEntries.Count(e => e.MessageKey == "Diag_MsgWriteRejected");
+            writesBefore = h.Channel.SentWrites.Count;
+            vm.Engineering.BrakingLimit = 40;
+            PumpUntil(() => vm.Diagnostics.VisibleEntries.Count(e => e.MessageKey == "Diag_MsgWriteRejected") > rejectedBefore,
+                "deny journal after device reconnect");
+            PumpMs(1200);
+            Assert.Equal(4, dialogs);
+            Assert.Equal(30, vm.Engineering.BrakingLimit);
+            Assert.Equal(writesBefore, h.Channel.SentWrites.Count);
+        });
+    }
+
+    /// <summary>E5: direct Confirm text/latch contract in EN and RU — shared
+    /// title/message/buttons, second field latched silently, unknown field
+    /// fail-closed without a dialog.</summary>
+    [Fact]
+    public void EngineeringConfirmation_Text_RuAndEn_DirectConfirmLatches()
+    {
+        static ConfirmationRequest Req(FieldId field, long from, long to, Guid generation)
+            => new(field, 0, from, to, new FirmwareVersion(1, 26, 1, 1), true, generation);
+
+        RunOnSta(registered: true, h =>
+        {
+            Connect(h);
+            Guid generation = h.Session.CurrentGeneration;
+            var shown = new List<(string Title, string Message, string Apply, string Cancel)>();
+            h.Vm.ConfirmationDialogOverride = (title, message, apply, cancel) =>
+            {
+                shown.Add((title, message, apply, cancel));
+                return true;
+            };
+
+            Assert.Equal(ConfirmationDecision.Granted, h.Vm.Confirm(Req(FieldId.PGain, 10, 20, generation)));
+            Assert.Single(shown);
+            Assert.Equal("Attention! Engineering settings change", shown[0].Title);
+            Assert.Equal(
+                "Incorrect engineering parameter values may cause unstable motor operation, oscillation, sudden wheel jerks and equipment damage.\n\n" +
+                "Continue only if you understand the purpose of the parameters being changed.",
+                shown[0].Message);
+            Assert.Equal("Continue", shown[0].Apply);
+            Assert.Equal("Cancel", shown[0].Cancel);
+
+            // Latched for the connection: another of the five needs no dialog.
+            Assert.Equal(ConfirmationDecision.Granted, h.Vm.Confirm(Req(FieldId.IGain, 100, 110, generation)));
+            Assert.Single(shown);
+
+            // Unknown/non-set field: fail-closed, no dialog.
+            Assert.Equal(ConfirmationDecision.Denied, h.Vm.Confirm(Req(FieldId.StaticDampeningStrength, 2, 3, generation)));
+            Assert.Single(shown);
+        });
+
+        StaTestHost.Run(() =>
+        {
+            var channel = new FakeHidChannel(registered: true);
+            using var session = new FFBeastSession(new FakeHidTransport(channel));
+            Assert.True(Task.Run(() => session.Connect()).Result);
+            var vm = TestVms.Create(new LocalizationService("ru"), "main", _ => { }, _ => { }, session, 15.0, _ => { });
+            Guid generation = session.CurrentGeneration;
+            var shown = new List<(string Title, string Message, string Apply, string Cancel)>();
+            vm.ConfirmationDialogOverride = (title, message, apply, cancel) =>
+            {
+                shown.Add((title, message, apply, cancel));
+                return true;
+            };
+
+            Assert.Equal(ConfirmationDecision.Granted, vm.Confirm(Req(FieldId.IGain, 100, 110, generation)));
+            Assert.Single(shown);
+            Assert.Equal("Внимание! Изменение инженерных настроек", shown[0].Title);
+            Assert.Equal(
+                "Неправильные значения инженерных параметров могут привести к нестабильной работе двигателя, колебаниям, резким рывкам руля и повреждению оборудования.\n\n" +
+                "Продолжайте только в том случае, если понимаете назначение изменяемых параметров.",
+                shown[0].Message);
+            Assert.Equal("Продолжить", shown[0].Apply);
+            Assert.Equal("Отмена", shown[0].Cancel);
         });
     }
 
@@ -1387,6 +1678,26 @@ internal static class StaTestHost
         foreach (Action job in Queue.GetConsumingEnumerable())
         {
             try { job(); } catch { /* jobs capture their own failures */ }
+            finally
+            {
+                // Never leak test windows when an assertion fails before the
+                // test's own Close() (E18.4: observed leftover Settings windows).
+                try
+                {
+                    if (Application.Current is not null)
+                    {
+                        foreach (Window window in Application.Current.Windows.Cast<Window>().ToArray())
+                        {
+                            try { window.Close(); } catch { }
+                        }
+                    }
+                }
+                catch { }
+                finally
+                {
+                    TestVms.CleanupTimersForCurrentThread();
+                }
+            }
         }
     }
 

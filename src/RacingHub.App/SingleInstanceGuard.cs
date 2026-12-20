@@ -11,10 +11,17 @@ namespace RacingHub.App;
 /// </summary>
 public static class ExistingInstanceFinder
 {
+    private const int SwShow = 5;
     private const int SwRestore = 9;
 
     [DllImport("user32.dll")]
     private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
+    [DllImport("user32.dll")]
+    private static extern bool IsWindowVisible(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern bool IsIconic(IntPtr hWnd);
 
     [DllImport("user32.dll")]
     private static extern bool SetForegroundWindow(IntPtr hWnd);
@@ -48,7 +55,15 @@ public static class ExistingInstanceFinder
                     {
                         continue;
                     }
-                    ShowWindow(handle, SwRestore);
+                    // E15.2: a window hidden in the tray needs SW_SHOW;
+                    // SW_RESTORE alone does not make a hidden window visible.
+                    // D1 fix: hidden+minimized (minimize-to-tray) additionally
+                    // needs SW_RESTORE, otherwise it reappears minimized.
+                    ShowWindow(handle, IsWindowVisible(handle) ? SwRestore : SwShow);
+                    if (IsIconic(handle))
+                    {
+                        ShowWindow(handle, SwRestore);
+                    }
                     SetForegroundWindow(handle);
                     return true;
                 }

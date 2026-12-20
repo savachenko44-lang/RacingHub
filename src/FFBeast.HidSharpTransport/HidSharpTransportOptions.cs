@@ -24,11 +24,18 @@ public sealed record HidSharpTransportOptions
     /// <summary>Optional E5.1 diagnostic sink (bounded, in-memory only). Null disables diagnostics.</summary>
     public IProbeDiagnosticSink? DiagnosticSink { get; init; }
 
+    /// <summary>E21.2 D-14: internal watchdog for the whole physical-release
+    /// process (stream Dispose, reader and tracked operations). Default 5000 ms;
+    /// internal so tests can shorten it without adding a user setting.</summary>
+    internal int PhysicalReleaseTimeoutMs { get; init; } = 5000;
+
     internal void Validate()
     {
         if (FeatureTimeoutMs <= 0)
             throw new ArgumentOutOfRangeException(nameof(FeatureTimeoutMs), FeatureTimeoutMs, "FeatureTimeoutMs must be positive.");
         if (TelemetryReadTimeoutMs <= 0 || TelemetryReadTimeoutMs == Timeout.Infinite)
             throw new ArgumentOutOfRangeException(nameof(TelemetryReadTimeoutMs), TelemetryReadTimeoutMs, "TelemetryReadTimeoutMs must be a positive finite value.");
+        if (PhysicalReleaseTimeoutMs <= 0 || PhysicalReleaseTimeoutMs == Timeout.Infinite)
+            throw new ArgumentOutOfRangeException(nameof(PhysicalReleaseTimeoutMs), PhysicalReleaseTimeoutMs, "PhysicalReleaseTimeoutMs must be a positive finite value.");
     }
 }

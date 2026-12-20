@@ -45,7 +45,7 @@ public sealed class E12SupportTests
     private static MainViewModel CreateVm(LocalizationService loc)
     {
         var settings = new AppSettings { Language = loc.LanguageTag, SelectedPage = "main" };
-        return new MainViewModel(
+        return TestVms.Create(
             loc, "main",
             selected => settings.SelectedPage = selected,
             lang => settings.Language = lang);
@@ -348,7 +348,7 @@ public sealed class E12UpdateTests
     private static MainViewModel CreateVm(LocalizationService loc)
     {
         var settings = new AppSettings { Language = loc.LanguageTag, SelectedPage = "main" };
-        return new MainViewModel(
+        return TestVms.Create(
             loc, "main",
             selected => settings.SelectedPage = selected,
             lang => settings.Language = lang);
@@ -370,12 +370,12 @@ public sealed class E12UpdateTests
     [Fact]
     public async Task UpdateCheck_NewStableRelease_ReportsAvailableWithUrl()
     {
-        var handler = new FakeHttpHandler(HttpStatusCode.OK, ReleaseJson("v0.3.1", ReleaseUrl("v0.3.1")));
+        var handler = new FakeHttpHandler(HttpStatusCode.OK, ReleaseJson("v0.4.1", ReleaseUrl("v0.4.1")));
         UpdateCheckResult result = await CheckWith(handler);
 
         Assert.Equal(UpdateCheckOutcome.UpdateAvailable, result.Outcome);
-        Assert.Equal("0.3.1", result.LatestVersion);
-        Assert.Equal(ReleaseUrl("v0.3.1"), result.ReleaseUrl);
+        Assert.Equal("0.4.1", result.LatestVersion);
+        Assert.Equal(ReleaseUrl("v0.4.1"), result.ReleaseUrl);
         Assert.Equal(RepositoryInfo.LatestReleaseApiUrl, handler.LastRequestUri?.ToString());
         Assert.Contains("RacingHub", handler.LastUserAgent);
     }
@@ -383,9 +383,9 @@ public sealed class E12UpdateTests
     [Fact]
     public async Task UpdateCheck_StableEqualToCurrent_ReportsUpToDate()
     {
-        // Current build is the stable 0.3.0 itself: the same tag is not an update
+        // Current build is the stable 0.4.0 itself: the same tag is not an update
         // (prerelease precedence is covered directly by CompareVersions tests).
-        var handler = new FakeHttpHandler(HttpStatusCode.OK, ReleaseJson("v0.3.0", ReleaseUrl("v0.3.0")));
+        var handler = new FakeHttpHandler(HttpStatusCode.OK, ReleaseJson("v0.4.0", ReleaseUrl("v0.4.0")));
         UpdateCheckResult result = await CheckWith(handler);
         Assert.Equal(UpdateCheckOutcome.UpToDate, result.Outcome);
         Assert.Null(result.LatestVersion);
@@ -394,7 +394,7 @@ public sealed class E12UpdateTests
     [Fact]
     public async Task UpdateCheck_OlderOrEqualTag_ReportsUpToDate()
     {
-        foreach (string tag in new[] { "v0.2.9", "v0.3.0-beta.1", "0.3.0-alpha" })
+        foreach (string tag in new[] { "v0.2.9", "v0.3.0-beta.1", "0.3.0-alpha", "v0.4.0-beta.1", "0.4.0-alpha" })
         {
             var handler = new FakeHttpHandler(HttpStatusCode.OK, ReleaseJson(tag, ReleaseUrl(tag)));
             UpdateCheckResult result = await CheckWith(handler);
@@ -432,7 +432,7 @@ public sealed class E12UpdateTests
         Assert.True(UpdateCheckService.CompareVersions("1.0.0-beta.2", "1.0.0-beta.11") < 0);
         Assert.True(UpdateCheckService.CompareVersions("2.1.1", "2.1.0") > 0);
         Assert.Equal(0, UpdateCheckService.CompareVersions("1.0.0+build.5", "1.0.0"));
-        Assert.Equal(0, UpdateCheckService.CompareVersions("0.3.0-beta.1", "0.3.0-beta.1"));
+        Assert.Equal(0, UpdateCheckService.CompareVersions("0.4.0-beta.1", "0.4.0-beta.1"));
         Assert.Throws<FormatException>(() => UpdateCheckService.CompareVersions("vX.Y", "1.0.0"));
     }
 
@@ -489,14 +489,14 @@ public sealed class E12UpdateTests
 
                 // --- update available: block visible directly above Diagnostics, latched
                 UpdateCheckService.HandlerOverride = new FakeHttpHandler(
-                    HttpStatusCode.OK, ReleaseJson("v0.3.1", ReleaseUrl("v0.3.1")));
+                    HttpStatusCode.OK, ReleaseJson("v0.4.1", ReleaseUrl("v0.4.1")));
                 var loc = new LocalizationService("en");
                 var vm = CreateVm(loc);
                 RunCheckUntilSettled(vm);
                 Assert.True(vm.HasUpdateAvailable);
-                Assert.Equal("0.3.1", vm.AvailableUpdateVersion);
-                Assert.Equal(ReleaseUrl("v0.3.1"), vm.AvailableReleaseUrl);
-                Assert.Contains("v0.3.1", vm.AvailableUpdateText);
+                Assert.Equal("0.4.1", vm.AvailableUpdateVersion);
+                Assert.Equal(ReleaseUrl("v0.4.1"), vm.AvailableReleaseUrl);
+                Assert.Contains("v0.4.1", vm.AvailableUpdateText);
 
                 var window = new MainWindow { DataContext = vm, Width = 1280, Height = 720 };
                 window.Show();
@@ -548,11 +548,11 @@ public sealed class E12UpdateTests
                 var dialog = new UpdateDialog(
                     loc["Update_DialogTitle"],
                     string.Format(System.Globalization.CultureInfo.InvariantCulture, loc["Update_CurrentVersion"], RacingHub.App.AppVersion.DisplayText),
-                    string.Format(System.Globalization.CultureInfo.InvariantCulture, loc["Update_LatestVersion"], "v0.3.1"),
+                    string.Format(System.Globalization.CultureInfo.InvariantCulture, loc["Update_LatestVersion"], "v0.4.1"),
                     loc["Update_OpenRelease"],
                     loc["Update_OpenFailed"],
                     loc["Common_Close"],
-                    ReleaseUrl("v0.3.1"));
+                    ReleaseUrl("v0.4.1"));
                 dialog.Show();
                 PumpMs(400);
 
@@ -569,7 +569,7 @@ public sealed class E12UpdateTests
                         return true;
                     };
                     open.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                    Assert.Equal(ReleaseUrl("v0.3.1"), captured);
+                    Assert.Equal(ReleaseUrl("v0.4.1"), captured);
                     Assert.Equal(Visibility.Collapsed, failed.Visibility);
 
                     BrowserLauncher.OpenOverride = _ => false;
@@ -613,9 +613,9 @@ public sealed class E12UpdateTests
                     loc["About_Support"], loc["About_SupportText"], loc["About_SupportThanks"],
                     loc["About_SupportOpenFailed"], loc["Common_Close"]),
                 new UpdateDialog(
-                    loc["Update_DialogTitle"], "Current version: v0.3.0", "New version: v0.3.1",
+                    loc["Update_DialogTitle"], "Current version: v0.4.0", "New version: v0.4.1",
                     loc["Update_OpenRelease"], loc["Update_OpenFailed"], loc["Common_Close"],
-                    ReleaseUrl("v0.3.1")),
+                    ReleaseUrl("v0.4.1")),
                 new TextInfoDialog("MIT License", "body", loc["Common_Close"]),
             ];
 
@@ -693,11 +693,11 @@ public sealed class E12UpdateTests
             Assert.False(about.IsUpdateStatusLink);
 
             UpdateCheckService.HandlerOverride = new FakeHttpHandler(
-                HttpStatusCode.OK, ReleaseJson("v0.3.1", ReleaseUrl("v0.3.1")));
+                HttpStatusCode.OK, ReleaseJson("v0.4.1", ReleaseUrl("v0.4.1")));
             await about.CheckUpdatesAsync();
             Assert.False(about.IsUpdateStatusNeutral);
             Assert.True(about.IsUpdateStatusLink);
-            Assert.Equal("0.3.1", about.LatestVersion);
+            Assert.Equal("0.4.1", about.LatestVersion);
         }
         finally
         {
@@ -732,7 +732,7 @@ public sealed class E12UpdateTests
 
             // Handler installed BEFORE the VM is created: the constructor's
             // fire-and-forget startup check must not race the real endpoint.
-            var handler = new FakeHttpHandler(HttpStatusCode.OK, ReleaseJson("v0.3.1", ReleaseUrl("v0.3.1")));
+            var handler = new FakeHttpHandler(HttpStatusCode.OK, ReleaseJson("v0.4.1", ReleaseUrl("v0.4.1")));
             UpdateCheckService.HandlerOverride = handler;
             var vm = CreateVm(loc);
             try
@@ -815,7 +815,7 @@ public sealed class E12UpdateTests
                 }
 
                 Assert.NotNull(seen);
-                Assert.Contains("v0.3.1", ((TextBlock)seen!.FindName("LatestVersionText")!).Text);
+                Assert.Contains("v0.4.1", ((TextBlock)seen!.FindName("LatestVersionText")!).Text);
                 window.Close();
                 Application.Current!.MainWindow = previousMainWindow;
             }
@@ -889,12 +889,12 @@ public sealed class E12UpdateTests
         var ru = new LocalizationService("ru");
         var en = new LocalizationService("en");
 
-        Assert.Equal("Доступна версия v0.3.1", string.Format(System.Globalization.CultureInfo.InvariantCulture, ru["Menu_UpdateAvailable"], "v0.3.1"));
-        Assert.Equal("Version v0.3.1 available", string.Format(System.Globalization.CultureInfo.InvariantCulture, en["Menu_UpdateAvailable"], "v0.3.1"));
+        Assert.Equal("Доступна версия v0.4.1", string.Format(System.Globalization.CultureInfo.InvariantCulture, ru["Menu_UpdateAvailable"], "v0.4.1"));
+        Assert.Equal("Version v0.4.1 available", string.Format(System.Globalization.CultureInfo.InvariantCulture, en["Menu_UpdateAvailable"], "v0.4.1"));
         Assert.Equal("Доступна новая версия", ru["Update_DialogTitle"]);
         Assert.Equal("A newer version is available", en["Update_DialogTitle"]);
-        Assert.Equal("Текущая версия: v0.3.0", string.Format(System.Globalization.CultureInfo.InvariantCulture, ru["Update_CurrentVersion"], "v0.3.0"));
-        Assert.Equal("Current version: v0.3.0", string.Format(System.Globalization.CultureInfo.InvariantCulture, en["Update_CurrentVersion"], "v0.3.0"));
+        Assert.Equal("Текущая версия: v0.4.0", string.Format(System.Globalization.CultureInfo.InvariantCulture, ru["Update_CurrentVersion"], "v0.4.0"));
+        Assert.Equal("Current version: v0.4.0", string.Format(System.Globalization.CultureInfo.InvariantCulture, en["Update_CurrentVersion"], "v0.4.0"));
         Assert.Equal("Открыть страницу релиза", ru["Update_OpenRelease"]);
         Assert.Equal("Open release page", en["Update_OpenRelease"]);
         Assert.False(string.IsNullOrWhiteSpace(ru["Update_OpenFailed"]));

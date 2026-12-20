@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.IO;
 using System.Windows;
 using System.Windows.Media;
@@ -64,10 +65,10 @@ public sealed class FakePedalsTransport : IPedalsTransport
 public static class PedalTestDataUi
 {
     public static string FullData(
-        int cs = 1, int maxknown = 3, int cB = 4, int validB = 1, int axB = 0,
+        int cs = 1, int maxknown = 3, int cB = 4, int validB = 1, int axB = 0, int dB = 2, int dT = 0,
         string customB = "0,8192,16384,24576,32768,40960,49152,57344,65535")
-        => $"DATA ver=2.0.0 proto=2.0.0 zB=0 sB=1500000 dB=2 cB={cB} rawB=0 axB={axB} rejB=0 " +
-           $"zT=0 sT=450000 dT=0 cT=0 rawT=0 axT=0 rejT=0 validB={validB} validT=1 " +
+        => $"DATA ver=2.0.0 proto=2.0.0 zB=0 sB=1500000 dB={dB} cB={cB} rawB=0 axB={axB} rejB=0 " +
+           $"zT=0 sT=450000 dT={dT} cT=0 rawT=0 axT=0 rejT=0 validB={validB} validT=1 " +
            $"customB={customB} customT={customB} cs={cs} calapi=1 saved=1 known=3 maxknown={maxknown} " +
            $"gen=7 flash=0 rev=1 szB=0 ssB=1500000 szT=0 ssT=450000 axmax=65535";
 
@@ -83,8 +84,188 @@ public sealed class PedalsTests
         var transport = new FakePedalsTransport();
         var session = new PedalSession(transport, () => null, _ => { });
         var loc = new LocalizationService(lang);
-        var vm = new MainViewModel(loc, "main", _ => { }, _ => { }, null, 15.0, _ => { }, pedalsSession: session);
+        var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, null, 15.0, _ => { }, pedalsSession: session);
         return (vm, session, transport);
+    }
+
+    private static void PumpDispatcher(int ms)
+    {
+        var frame = new DispatcherFrame();
+        var timer = new System.Threading.Timer(_ => frame.Continue = false, null, ms, Timeout.Infinite);
+        try
+        {
+            Dispatcher.PushFrame(frame);
+        }
+        finally
+        {
+            timer.Dispose();
+        }
+    }
+
+    private static void PumpUntilLocal(Func<bool> condition, string what, int timeoutMs = 5000)
+    {
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        while (!condition())
+        {
+            if (sw.ElapsedMilliseconds > timeoutMs)
+            {
+                throw new TimeoutException(what);
+            }
+
+            Thread.Sleep(10);
+        }
+    }
+
+    [Fact]
+    public void CurveModeChange_NotifiesCurveModeDisplay()
+    {
+        // R-H2: the tile-highlight binding must update when CurveMode changes
+        // while data is present (previously no notification).
+        var channel = new PedalChannelViewModel(isGas: false);
+        channel.HasData = true;
+        channel.CurveMode = 4;
+        Assert.Equal(4, channel.CurveModeDisplay);
+
+        int raised = 0;
+        channel.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(PedalChannelViewModel.CurveModeDisplay))
+            {
+                raised++;
+            }
+        };
+
+        channel.CurveMode = 2;
+        Assert.Equal(2, channel.CurveModeDisplay);
+        Assert.True(raised > 0, "CurveMode change must raise CurveModeDisplay");
+    }
+
+    [Fact]
+    public void Pedals_ChangingRefreshing_BlocksReadyCommands_KeepsSliderInteractive()
+    {
+        // D4-1: preset/reset/editor commands require Ready; during
+        // Changing/Refreshing they are disabled while slider edits still queue.
+        StaTestHost.Run(() =>
+        {
+            var (vm, session, transport) = MakeReadyVm("en");
+            var link = ConnectReady(session, transport, PedalTestDataUi.FullData());
+            Assert.True(vm.Pedals.Brake.CommandsEnabled);
+            Assert.True(vm.Pedals.Brake.PresetsEnabled);
+            Assert.True(vm.Pedals.Brake.ControlsEnabled);
+
+            // Enter the write flight with a direct Ready command (reset curve),
+            // which deterministically puts the session into Changing.
+            vm.Pedals.ResetCurveCommand.Execute("B");
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            while (session.State != PedalLinkState.Changing && sw.ElapsedMilliseconds < 5000)
+            {
+                PumpDispatcher(20);
+                Thread.Sleep(10);
+            }
+            Assert.Equal(PedalLinkState.Changing, session.State);
+
+            // Ready-only direct commands and the preset LIST (combo/delete)
+            // blocked during the flight; slider interactivity remains.
+            Assert.False(vm.Pedals.Brake.CommandsEnabled);
+            Assert.False(vm.Pedals.Brake.PresetsEnabled);
+            Assert.True(vm.Pedals.Brake.ControlsEnabled);
+
+            link.Inject("OK");
+            link.Inject(PedalTestDataUi.FullData());
+            sw = System.Diagnostics.Stopwatch.StartNew();
+            while (session.State != PedalLinkState.Ready && sw.ElapsedMilliseconds < 5000)
+            {
+                PumpDispatcher(20);
+                Thread.Sleep(10);
+            }
+            Assert.Equal(PedalLinkState.Ready, session.State);
+            Assert.True(vm.Pedals.Brake.CommandsEnabled);
+            Assert.True(vm.Pedals.Brake.PresetsEnabled);
+            session.Dispose();
+        });
+    }
+
+    [Fact]
+    public void CalibrationError_JournalsThroughSharedJournal()
+    {
+        // D4-2: calibration device errors reach the shared journal.
+        StaTestHost.Run(() =>
+        {
+            var (vm, session, transport) = MakeReadyVm("en");
+            var entries = new List<(DiagLevel Level, string Message)>();
+            vm.Pedals.Journal = (level, key, args) => entries.Add((level,
+                string.Format(CultureInfo.InvariantCulture, vm.Pedals.Loc[key], args ?? Array.Empty<object>())));
+            try
+            {
+                Assert.True(session.Connect("COM3"));
+                var link = transport.LastLink!;
+                link.Inject(PedalTestDataUi.FullData());
+                link.Inject("OK");
+                PumpUntilLocal(() => vm.Pedals.IsSessionConnected && vm.Pedals.CanEdit, "ready");
+
+                // Drive the session's calibration error line (the same event the
+                // calibration flow raises); it must be journaled via the shared sink.
+                link.Inject("ERR cal boom ch=B");
+                var deadline = System.Diagnostics.Stopwatch.StartNew();
+                while (!entries.Any(e => e.Message.Contains("ERR cal boom")) && deadline.ElapsedMilliseconds < 3000)
+                {
+                    PumpDispatcher(20);
+                    Thread.Sleep(10);
+                }
+
+                Assert.Contains(entries, e => e.Level == DiagLevel.Error && e.Message.Contains("ERR cal boom"));
+            }
+            finally
+            {
+                session.Dispose();
+            }
+        });
+    }
+
+    [Fact]
+    public void PedalPresetError_Journal_RedactsAbsolutePaths()
+    {
+        // D4-5: absolute paths embedded in store/protocol text must not leak
+        // into the journal (the old exact-FilePath replacement was insufficient).
+        StaTestHost.Run(() =>
+        {
+            string dir = Path.Combine(Path.GetTempPath(), "rh-e124-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            string brakePath = Path.Combine(dir, "curves-brake.txt");
+            File.WriteAllText(brakePath, "# axmax=65535\nC:\\Secret\\evil.txt\n");
+            string gasPath = Path.Combine(dir, "curves-throttle.txt");
+
+            var transport = new FakePedalsTransport();
+            var session = new PedalSession(transport, () => null, _ => { });
+            var loc = new LocalizationService("en");
+            var vm = new PedalsViewModel(loc, session, brakePath, gasPath);
+            vm.InfoOverride = (_, _) => { };
+            vm.PromptNameOverride = _ => "MyPreset";
+            var entries = new List<(DiagLevel Level, string Message)>();
+            vm.Journal = (level, key, args) => entries.Add((level,
+                string.Format(CultureInfo.InvariantCulture, loc[key], args ?? Array.Empty<object>())));
+            try
+            {
+                Assert.True(session.Connect("COM3"));
+                var link = transport.LastLink!;
+                link.Inject(PedalTestDataUi.FullData());
+                link.Inject("OK");
+                PumpUntilLocal(() => vm.IsSessionConnected && vm.CanEdit, "ready");
+
+                vm.Brake.SelectedPresetIndex = 0;
+                vm.SavePresetCommand.Execute("B4");
+
+                Assert.Contains(entries, e => e.Level == DiagLevel.Error);
+                Assert.Contains(entries, e => e.Message.Contains("<path>"));
+                Assert.DoesNotContain(entries, e => e.Message.Contains("C:\\Secret"));
+                Assert.DoesNotContain(entries, e => e.Message.Contains(dir));
+            }
+            finally
+            {
+                session.Dispose();
+                try { Directory.Delete(dir, true); } catch { /* best effort */ }
+            }
+        });
     }
 
     private static FakePedalLink ConnectReady(PedalSession session, FakePedalsTransport transport, string data)
@@ -142,6 +323,111 @@ public sealed class PedalsTests
             Assert.Equal("nonsignal", vm.Pedals.Brake.SensorStatusKind);
             Assert.Equal("Нет сигнала", vm.Pedals.Brake.SensorStatusText);
             session.Dispose();
+        });
+    }
+
+    [Fact]
+    public void PedalsDisconnect_ClearsReadingsCurveAndLocksEditing_ReconnectRestores()
+    {
+        StaTestHost.Run(() =>
+        {
+            var (vm, session, transport) = MakeReadyVm("en");
+            var link = ConnectReady(session, transport, PedalTestDataUi.FullData());
+            Assert.True(vm.Pedals.Brake.HasData);
+            Assert.NotEqual(-1, vm.Pedals.Brake.CurveModeDisplay);
+            Assert.NotEqual("—", vm.Pedals.Brake.AxisPercentText);
+
+            int setWritesBefore = link.Written.Count(l => l.StartsWith("SET", StringComparison.Ordinal));
+            int dzBefore = vm.Pedals.Brake.Deadzone;
+            int cmBefore = vm.Pedals.Brake.CurveMode;
+
+            session.DisconnectManually();
+            PumpUntilLocal(() => !vm.Pedals.IsSessionConnected && !vm.Pedals.Brake.HasData, "disconnected");
+
+            // E12.4 (D7): display-only reset — dashes, no curve highlight, editing
+            // locked. Stored settings are not cleared or sent.
+            Assert.False(vm.Pedals.Brake.HasData);
+            Assert.False(vm.Pedals.Gas.HasData);
+            Assert.Equal("—", vm.Pedals.Brake.AxisPercentText);
+            Assert.Equal("—", vm.Pedals.Gas.AxisPercentText);
+            Assert.Equal("—", vm.Pedals.Brake.DeadzoneText);
+            Assert.Equal("—", vm.Pedals.Gas.DeadzoneText);
+            Assert.Equal(-1, vm.Pedals.Brake.CurveModeDisplay);
+            Assert.Equal(-1, vm.Pedals.Gas.CurveModeDisplay);
+            Assert.False(vm.Pedals.Brake.ControlsEnabled);
+            Assert.False(vm.Pedals.Brake.Valid);
+
+            Assert.Equal(setWritesBefore, link.Written.Count(l => l.StartsWith("SET", StringComparison.Ordinal)));
+
+            // Reconnect: actual controller data restored.
+            Assert.True(session.Connect("COM3"));
+            var link2 = transport.LastLink!;
+            link2.Inject(PedalTestDataUi.FullData(dB: 7, cB: 2));
+            link2.Inject("OK");
+            PumpUntilLocal(() => vm.Pedals.IsSessionConnected && vm.Pedals.Brake.HasData, "reconnected");
+
+            Assert.True(vm.Pedals.Brake.HasData);
+            Assert.NotEqual("—", vm.Pedals.Brake.AxisPercentText);
+            Assert.Equal(vm.Pedals.Brake.CurveMode, vm.Pedals.Brake.CurveModeDisplay);
+            Assert.True(vm.Pedals.Brake.Valid);
+
+            // Restore reflects the controller data (different from the pre-disconnect values).
+            Assert.NotEqual(dzBefore, vm.Pedals.Brake.Deadzone);
+            Assert.NotEqual(cmBefore, vm.Pedals.Brake.CurveMode);
+            Assert.Equal(7, vm.Pedals.Brake.Deadzone);
+            Assert.Equal("7%", vm.Pedals.Brake.DeadzoneText);
+            Assert.Equal(2, vm.Pedals.Brake.CurveMode);
+            Assert.Equal(2, vm.Pedals.Brake.CurveModeDisplay);
+            session.Dispose();
+        });
+    }
+
+    [Fact]
+    public void PedalPresetSaveFailure_Localized_JournaledWithoutAbsolutePath()
+    {
+        StaTestHost.Run(() =>
+        {
+            string dir = Path.Combine(Path.GetTempPath(), "rh-e124-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            string brakePath = Path.Combine(dir, "curves-brake.txt");
+            File.WriteAllText(brakePath, "garbage"); // damaged preset file → LoadFailed
+            string gasPath = Path.Combine(dir, "curves-throttle.txt");
+
+            var transport = new FakePedalsTransport();
+            var session = new PedalSession(transport, () => null, _ => { });
+            var loc = new LocalizationService("en");
+            var vm = new PedalsViewModel(loc, session, brakePath, gasPath);
+            string? infoMessage = null;
+            vm.InfoOverride = (_, message) => infoMessage = message;
+            var entries = new List<(DiagLevel Level, string Message)>();
+            vm.Journal = (level, key, args) =>
+                entries.Add((level, string.Format(CultureInfo.InvariantCulture, loc[key], args ?? Array.Empty<object>())));
+            vm.PromptNameOverride = _ => "MyPreset";
+
+            try
+            {
+                Assert.True(session.Connect("COM3"));
+                var link = transport.LastLink!;
+                link.Inject(PedalTestDataUi.FullData()); // UserCurve (cB=4) + custom points
+                link.Inject("OK");
+                PumpUntilLocal(() => vm.IsSessionConnected && vm.CanEdit, "ready");
+                Assert.Equal(4, vm.Brake.CurveMode);
+
+                vm.Brake.SelectedPresetIndex = 0; // "New preset" → prompts for a name
+                vm.SavePresetCommand.Execute("B4");
+
+                // User-facing: localized, no absolute path; journal: technical
+                // detail without the file path.
+                Assert.False(string.IsNullOrEmpty(infoMessage));
+                Assert.DoesNotContain(dir, infoMessage!);
+                Assert.Contains(entries, e => e.Level == DiagLevel.Error && e.Message.StartsWith("Pedal presets:"));
+                Assert.DoesNotContain(entries, e => e.Message.Contains(dir));
+            }
+            finally
+            {
+                session.Dispose();
+                try { Directory.Delete(dir, true); } catch { /* best effort */ }
+            }
         });
     }
 
@@ -294,6 +580,54 @@ public sealed class PedalsTests
             Assert.Equal("Сохранено", previewTitle.Text);
 
             dialog.Close();
+            session.Dispose();
+        });
+    }
+
+    private static CalibrationDialog OpenCollectingZeroDialog(
+        MainViewModel vm, PedalSession session, FakePedalsTransport transport, out FakePedalLink link)
+    {
+        link = ConnectReady(session, transport, PedalTestDataUi.FullData());
+        var dialog = new CalibrationDialog(vm.Pedals, isGas: false, zeroKind: true);
+        dialog.Show();
+        Pump(150);
+
+        ((System.Windows.Controls.Button)dialog.FindName("StartButton")!)
+            .RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        link.Inject("OK op=CAL0_START ch=B a=1 q=1");
+        Pump(50);
+        link.Inject(PedalTestDataUi.FullData(cs: 2).Replace("rev=1 ", "rev=1 q=2 a=1 "));
+        Pump(50);
+        return dialog;
+    }
+
+    [Fact]
+    public void CalibrationDialog_NormalClose_DuringCalibration_SendsCancel()
+    {
+        StaTestHost.Run(() =>
+        {
+            var (vm, session, transport) = MakeReadyVm();
+            var dialog = OpenCollectingZeroDialog(vm, session, transport, out FakePedalLink link);
+
+            dialog.Close();
+            Pump(50);
+            Assert.Contains(link.Written, w => w.StartsWith("CAL0_CANCEL B", StringComparison.Ordinal));
+            session.Dispose();
+        });
+    }
+
+    [Fact]
+    public void CalibrationDialog_SessionEndingClose_DoesNotSendCancel()
+    {
+        StaTestHost.Run(() =>
+        {
+            var (vm, session, transport) = MakeReadyVm();
+            var dialog = OpenCollectingZeroDialog(vm, session, transport, out FakePedalLink link);
+            vm.Pedals.SetSessionEnding(true);
+
+            dialog.Close();
+            Pump(50);
+            Assert.DoesNotContain(link.Written, w => w.Contains("_CANCEL", StringComparison.Ordinal));
             session.Dispose();
         });
     }
@@ -487,7 +821,33 @@ public sealed class PedalsTests
                 Assert.False(pedals.Brake.CanDeletePreset);
 
                 pedals.Brake.SelectedPresetIndex = 1;
-                Assert.True(pedals.Brake.CanDeletePreset);
+                // E12.4 (D4-1 residual): while the preset apply is in flight
+                // (Changing/Refreshing) the preset LIST and delete are blocked
+                // (selection would silently revert); restore in Ready per the
+                // selected preset.
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                while (pedals.Session?.State != PedalLinkState.Changing &&
+                       sw.ElapsedMilliseconds < 2000)
+                {
+                    PumpDispatcher(20);
+                    Thread.Sleep(10);
+                }
+                Assert.Equal(PedalLinkState.Changing, pedals.Session?.State);
+                Assert.False(pedals.Brake.PresetsEnabled);
+                Assert.False(pedals.Brake.CanDeletePreset);
+
+                link.Inject("OK");
+                link.Inject(PedalTestDataUi.FullData());
+                sw = System.Diagnostics.Stopwatch.StartNew();
+                while (pedals.Session?.State != PedalLinkState.Ready &&
+                       sw.ElapsedMilliseconds < 3000)
+                {
+                    PumpDispatcher(20);
+                    Thread.Sleep(10);
+                }
+                Assert.Equal(PedalLinkState.Ready, pedals.Session?.State);
+                Assert.True(pedals.Brake.PresetsEnabled);
+                Assert.True(pedals.Brake.CanDeletePreset); // restored per selection
 
                 // Leaving UserCurve disables preset controls (and delete) too.
                 pedals.SelectCurveCommand.Execute("B0");
@@ -568,6 +928,383 @@ public sealed class PedalsTests
                 Render(cal, 540, 290, $"pedals-cal-gasmax-{lang}.png");
                 session.Dispose();
             }
+        });
+    }
+
+    /// <summary>E8 I-2 regression: Retry from Preview must not surface the
+    /// stale-preview error, and the new attempt's candidate must be accepted
+    /// (auto-COMMIT). Before the fix the session-global preview flag stayed
+    /// set, the baseline DATA after RETRY was reported as "ERR cal stale",
+    /// the dialog entered Error and ignored the genuine candidate.</summary>
+    [Fact]
+    public void CalibrationDialog_RetryFromPreview_NoStaleError()
+    {
+        StaTestHost.Run(() =>
+        {
+            var (vm, session, transport) = MakeReadyVm();
+            var link = ConnectReady(session, transport, PedalTestDataUi.FullData());
+            var dialog = new CalibrationDialog(vm.Pedals, isGas: false, zeroKind: true);
+            dialog.Show();
+            Pump(250);
+
+            string fullExtra(string extra, int cs = 2, int gen = 7, int zB = 0, int sB = 1500000)
+                => $"DATA ver=2.0.0 proto=2.0.0 zB={zB} sB={sB} dB=2 cB=4 rawB=0 axB=0 rejB=0 " +
+                   $"zT=0 sT=450000 dT=0 cT=0 rawT=0 axT=0 rejT=0 validB=1 validT=1 " +
+                   $"customB=0,8192,16384,24576,32768,40960,49152,57344,65535 customT=0,8192,16384,24576,32768,40960,49152,57344,65535 " +
+                   $"cs={cs} calapi=1 saved=1 known=3 maxknown=3 gen={gen} flash=0 rev=1{extra} szB=0 ssB=1500000 szT=0 ssT=450000 axmax=65535";
+
+            uint LastQ(string prefix)
+            {
+                for (int i = link.Written.Length - 1; i >= 0; i--)
+                {
+                    if (link.Written[i].StartsWith(prefix, StringComparison.Ordinal) &&
+                        uint.TryParse(link.Written[i].Split("q=")[^1], out uint q))
+                        return q;
+                }
+
+                throw new InvalidOperationException($"no written line with prefix {prefix}");
+            }
+
+            void Click(string name)
+                => ((System.Windows.Controls.Button)dialog.FindName(name)!)
+                    .RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+
+            Click("StartButton");
+            link.Inject("OK op=CAL0_START ch=B a=1 q=1");
+            Pump(100);
+            link.Inject(fullExtra(" q=2 a=1"));
+            link.Inject("CAL0_CANDIDATE B z=100 s=1499900 a=1");
+            Pump(100);
+            link.Inject("OK op=CAL0_COMMIT ch=B a=1 q=3 z=100 s=1499900 sz=100 ss=1499900");
+            link.Inject(fullExtra(" q=4 a=1", zB: 100, sB: 1499900));
+            Pump(100);
+            var previewPanel = (FrameworkElement)dialog.FindName("PreviewPanel")!;
+            Assert.Equal(Visibility.Visible, previewPanel.Visibility);
+
+            Click("RetryButton");
+            uint retryQ = LastQ("CAL0_RETRY B a=1 q=");
+            link.Inject($"OK op=CAL0_RETRY ch=B a={retryQ} q={retryQ}");
+            Pump(100);
+            uint getQ = LastQ("GET q=");
+            // Firmware restores the baseline effective config after RETRY.
+            link.Inject(fullExtra($" q={getQ} a={retryQ}", zB: 0, sB: 1500000));
+            Pump(150);
+
+            var measureMark = (FrameworkElement)dialog.FindName("MeasureMark")!;
+            Assert.Equal(Visibility.Collapsed, measureMark.Visibility);
+
+            link.Inject($"CAL0_CANDIDATE B z=120 s=1499880 a={retryQ}");
+            Pump(150);
+            Assert.Contains(link.Written,
+                w => w.StartsWith($"CAL0_COMMIT B a={retryQ} q=", StringComparison.Ordinal));
+
+            dialog.Close();
+            session.Dispose();
+        });
+    }
+
+    [Fact]
+    public void SavePreset_AtReadyWithoutPriorEdit_DoesNotToggleAvailabilityOrTouchDevice()
+    {
+        StaTestHost.Run(() =>
+        {
+            var (vm, session, transport) = MakeReadyVm("en");
+            var link = ConnectReady(session, transport, PedalTestDataUi.FullData(cB: 4));
+            Pump(100);
+            var pedals = vm.Pedals;
+            bool prompted = false;
+            pedals.PromptNameOverride = _ => { prompted = true; return "ReadySaved"; };
+            pedals.Brake.SelectedPresetIndex = 0;
+            int commandFlagChanges = 0;
+            int controlFlagChanges = 0;
+            pedals.Brake.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(PedalChannelViewModel.CommandsEnabled)) commandFlagChanges++;
+                if (e.PropertyName == nameof(PedalChannelViewModel.ControlsEnabled)) controlFlagChanges++;
+            };
+            int written = link.Written.Length;
+
+            pedals.SavePresetCommand.Execute("B");
+
+            Assert.True(prompted);
+            Assert.Contains(pedals.BrakeStore.Items, p => p.Name == "ReadySaved");
+            Assert.Equal(1, pedals.Brake.SelectedPresetIndex);
+            Assert.Equal(PedalLinkState.Ready, session.State);
+            Assert.True(pedals.CanEdit);
+            Assert.True(pedals.Brake.CommandsEnabled);
+            Assert.True(pedals.Brake.ControlsEnabled);
+            Assert.Equal(0, commandFlagChanges);
+            Assert.Equal(0, controlFlagChanges);
+            Assert.Equal(written, link.Written.Length);
+            Assert.False(pedals.StatusIsError);
+            Assert.NotEqual(pedals.Loc["Pedals_WaitApply"], pedals.StatusText);
+            session.Dispose();
+        });
+    }
+
+    /// <summary>E21.5r3 (v3.2 pattern): RESET visual availability follows
+    /// ControlsAvailable through Ready -> Changing -> Refreshing -> Ready (no
+    /// flicker), while the Ready-only CanEdit guard rejects RESET outside Ready
+    /// with Pedals_WaitApply and no device command. FORMAT keeps CanEditCommands.</summary>
+    [Fact]
+    public void ResetAllButton_KeepsVisualAvailabilityDuringWriteFlight_FormatStaysReadyOnly()
+    {
+        StaTestHost.Run(() =>
+        {
+            var (vm, session, transport) = MakeReadyVm("en");
+            var page = new PedalsPage { DataContext = vm };
+            var pageHost = new Window { Content = page, Width = 1280, Height = 720 };
+            var settings = new PedalsSettingsDialog(vm.Pedals);
+            try
+            {
+                pageHost.Show();
+                settings.Show();
+                Pump(200);
+
+                System.Windows.Controls.Button? FindButton(
+                    DependencyObject root, System.Windows.Input.ICommand command)
+                {
+                    if (root is System.Windows.Controls.Button b && b.Command == command)
+                        return b;
+                    int count = VisualTreeHelper.GetChildrenCount(root);
+                    for (int i = 0; i < count; i++)
+                    {
+                        if (FindButton(VisualTreeHelper.GetChild(root, i), command) is { } found)
+                            return found;
+                    }
+                    return null;
+                }
+
+                var resetAll = FindButton(page, vm.Pedals.ResetAllCommand);
+                var format = FindButton(settings, vm.Pedals.FormatCommand);
+                Assert.NotNull(resetAll);
+                Assert.NotNull(format);
+                Assert.False(vm.Pedals.ControlsAvailable);
+                Assert.False(vm.Pedals.CanEditCommands);
+                Assert.False(resetAll!.IsEnabled);
+                Assert.False(format!.IsEnabled);
+
+                var link = ConnectReady(session, transport, PedalTestDataUi.FullData());
+                Pump(150);
+                Assert.True(vm.Pedals.CanEdit);
+                Assert.True(vm.Pedals.CanEditCommands);
+                Assert.True(vm.Pedals.ControlsAvailable);
+                Assert.True(resetAll.IsEnabled);
+                Assert.True(format.IsEnabled);
+
+                void WaitForState(PedalLinkState expected)
+                {
+                    var sw = System.Diagnostics.Stopwatch.StartNew();
+                    while (session.State != expected && sw.ElapsedMilliseconds < 5000)
+                    {
+                        PumpDispatcher(20);
+                        Thread.Sleep(10);
+                    }
+                    Assert.Equal(expected, session.State);
+                    Pump(100);
+                }
+
+                void AssertResetBlockedWithoutWrite()
+                {
+                    int written = link.Written.Length;
+                    vm.Pedals.ResetAllCommand.Execute(null);
+                    Assert.Equal(written, link.Written.Length);
+                    Assert.DoesNotContain(link.Written, w => w == "RESET");
+                    Assert.Equal(vm.Pedals.Loc["Pedals_WaitApply"], vm.Pedals.StatusText);
+                    Assert.True(vm.Pedals.StatusIsError);
+                }
+
+                vm.Pedals.ResetCurveCommand.Execute("B");
+                WaitForState(PedalLinkState.Changing);
+                Assert.False(vm.Pedals.CanEdit);
+                Assert.False(vm.Pedals.CanEditCommands);
+                Assert.True(vm.Pedals.ControlsAvailable);
+                Assert.True(resetAll.IsEnabled);
+                Assert.False(format.IsEnabled);
+                AssertResetBlockedWithoutWrite();
+
+                link.Inject("OK");
+                WaitForState(PedalLinkState.Refreshing);
+                Assert.False(vm.Pedals.CanEdit);
+                Assert.False(vm.Pedals.CanEditCommands);
+                Assert.True(vm.Pedals.ControlsAvailable);
+                Assert.True(resetAll.IsEnabled);
+                Assert.False(format.IsEnabled);
+                AssertResetBlockedWithoutWrite();
+
+                link.Inject(PedalTestDataUi.FullData());
+                WaitForState(PedalLinkState.Ready);
+                Assert.True(vm.Pedals.CanEdit);
+                Assert.True(vm.Pedals.CanEditCommands);
+                Assert.True(vm.Pedals.ControlsAvailable);
+                Assert.True(resetAll.IsEnabled);
+                Assert.True(format.IsEnabled);
+                Assert.DoesNotContain(link.Written, w => w == "RESET" || w == "FORMAT");
+            }
+            finally
+            {
+                settings.Close();
+                pageHost.Close();
+                session.Dispose();
+            }
+        });
+    }
+
+    /// <summary>v3.2: Save/Reset curve buttons visually follow ControlsEnabled
+    /// (stable through the short Changing/Refreshing write flight) while the
+    /// Ready-only CommandsEnabled/CanEdit guard still rejects conflicts with the
+    /// existing Pedals_WaitApply status and sends no device command.</summary>
+    [Fact]
+    public void CurveEditAndReset_KeepSaveResetButtonsVisuallyEnabled_ConflictShowsWaitApply()
+    {
+        StaTestHost.Run(() =>
+        {
+            var (vm, session, transport) = MakeReadyVm("en");
+            var link = ConnectReady(session, transport, PedalTestDataUi.FullData(cB: 4));
+            Pump(100);
+            vm.NavigateCommand.Execute("pedals");
+            var window = new MainWindow { DataContext = vm, Width = 1600, Height = 900 };
+            void WaitFor(Func<bool> condition, string what)
+            {
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                while (!condition())
+                {
+                    if (sw.ElapsedMilliseconds > 5000) throw new TimeoutException(what);
+                    PumpDispatcher(20);
+                    Thread.Sleep(10);
+                }
+            }
+            try
+            {
+                window.Show();
+                Pump(300);
+                window.UpdateLayout();
+
+                PedalsPage? page = null;
+                var stack = new Stack<DependencyObject>();
+                stack.Push(window);
+                while (stack.Count > 0)
+                {
+                    var node = stack.Pop();
+                    if (node is PedalsPage p)
+                    {
+                        page = p;
+                        break;
+                    }
+                    int count = VisualTreeHelper.GetChildrenCount(node);
+                    for (int i = 0; i < count; i++) stack.Push(VisualTreeHelper.GetChild(node, i));
+                }
+                Assert.NotNull(page);
+
+                string saveLabel = vm.Pedals.Loc["Page_Pedals_SavePreset"];
+                string resetLabel = vm.Pedals.Loc["Page_Pedals_ResetCurve"];
+                var buttons = new List<System.Windows.Controls.Button>();
+                void Walk(DependencyObject d)
+                {
+                    if (d is System.Windows.Controls.Button b && b.Content is string s
+                        && (s == saveLabel || s == resetLabel))
+                    {
+                        buttons.Add(b);
+                    }
+                    int count = VisualTreeHelper.GetChildrenCount(d);
+                    for (int i = 0; i < count; i++) Walk(VisualTreeHelper.GetChild(d, i));
+                }
+                Walk(page!);
+                Assert.Equal(4, buttons.Count);
+                Assert.All(buttons, b => Assert.True(b.IsEnabled));
+
+                // Curve point edit -> Changing/Refreshing write flight: Ready-only
+                // CommandsEnabled drops, but the visual buttons stay enabled.
+                Assert.True(vm.Pedals.TryCommitCurvePoint(false, 0, 1000));
+                WaitFor(() => session.State == PedalLinkState.Changing, "curve write entered Changing");
+                PumpDispatcher(60);
+                Assert.False(vm.Pedals.Brake.CommandsEnabled);
+                Assert.True(vm.Pedals.Brake.ControlsEnabled);
+                Assert.All(buttons, b => Assert.True(b.IsEnabled));
+
+                // Real conflict during the flight: existing status, no new write,
+                // no preset prompt.
+                int written = link.Written.Length;
+                bool prompted = false;
+                vm.Pedals.PromptNameOverride = _ => { prompted = true; return null; };
+                vm.Pedals.ResetCurveCommand.Execute("B");
+                Assert.Equal(vm.Pedals.Loc["Pedals_WaitApply"], vm.Pedals.StatusText);
+                Assert.True(vm.Pedals.StatusIsError);
+                Assert.Equal(written, link.Written.Length);
+                vm.Pedals.SavePresetCommand.Execute("B");
+                Assert.Equal(vm.Pedals.Loc["Pedals_WaitApply"], vm.Pedals.StatusText);
+                Assert.False(prompted);
+                Assert.Equal(written, link.Written.Length);
+
+                link.Inject("OK");
+                link.Inject(PedalTestDataUi.FullData(cB: 4));
+                WaitFor(() => session.State == PedalLinkState.Ready, "ready after curve write");
+                PumpDispatcher(80);
+                Assert.True(vm.Pedals.Brake.CommandsEnabled);
+                Assert.All(buttons, b => Assert.True(b.IsEnabled));
+
+                // Reset curve from Ready: its own SET flight keeps buttons
+                // visually stable (the reported flicker).
+                vm.Pedals.ResetCurveCommand.Execute("B");
+                WaitFor(() => session.State == PedalLinkState.Changing, "reset write entered Changing");
+                PumpDispatcher(60);
+                Assert.False(vm.Pedals.Brake.CommandsEnabled);
+                Assert.True(vm.Pedals.Brake.ControlsEnabled);
+                Assert.All(buttons, b => Assert.True(b.IsEnabled));
+
+                link.Inject("OK");
+                link.Inject(PedalTestDataUi.FullData());
+                WaitFor(() => session.State == PedalLinkState.Ready, "ready after reset");
+                PumpDispatcher(80);
+                Assert.True(vm.Pedals.Brake.CommandsEnabled);
+                Assert.All(buttons, b => Assert.True(b.IsEnabled));
+            }
+            finally
+            {
+                window.Close();
+                session.Dispose();
+            }
+        });
+    }
+
+    /// <summary>E10 acceptance fix (replaces E8 I-9 expectation): while a write
+    /// is in flight (Changing) the page stays VISUALLY enabled (no flicker);
+    /// the Ready-only CanEdit command guard is unchanged. After the confirming
+    /// DATA the value is applied and telemetry keeps flowing.</summary>
+    [Fact]
+    public void ControlsAvailability_VisibleDuringWriteFlight()
+    {
+        StaTestHost.Run(() =>
+        {
+            var (vm, session, transport) = MakeReadyVm();
+            var link = ConnectReady(session, transport, PedalTestDataUi.FullData());
+            Pump(100);
+            Assert.True(vm.Pedals.Brake.ControlsEnabled);
+            Assert.True(vm.Pedals.ControlsAvailable);
+            Assert.True(vm.Pedals.CanEdit);
+
+            vm.Pedals.Brake.Deadzone = 9;
+            Thread.Sleep(500);
+            session.ProcessTimersForTest();
+            Assert.Equal(PedalLinkState.Changing, session.State);
+            Pump(150);
+            Assert.True(vm.Pedals.Brake.ControlsEnabled);
+            Assert.True(vm.Pedals.Gas.ControlsEnabled);
+            Assert.True(vm.Pedals.ControlsAvailable);
+            Assert.False(vm.Pedals.CanEdit);
+
+            link.Inject("OK");
+            link.Inject(PedalTestDataUi.FullData(dB: 9));
+            Pump(150);
+            Assert.Equal(PedalLinkState.Ready, session.State);
+            Assert.True(vm.Pedals.Brake.ControlsEnabled);
+            Assert.Equal(9, vm.Pedals.Brake.Deadzone);
+
+            link.Inject(PedalTestDataUi.Stream(axB: 5000));
+            Pump(100);
+            Assert.Equal(5000, vm.Pedals.Brake.Axis);
+
+            session.Dispose();
         });
     }
 }

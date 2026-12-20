@@ -62,6 +62,8 @@ public sealed class HidSharpChannel : IFFBeastChannel
     private volatile bool _physicalReleaseFailed;
     private int _disposeStarted;
     private int _physicalReleaseStarted;
+    private int _physicalReleaseFailureRaised;
+    private int _physicalReleaseStallRaised;
     private int _disconnectRaised;
     // Feature-priority signaling (S2): number of feature calls currently waiting for
     // the gate, guarded by _featureWaitLock. The event is reset on 0->1 and set on 1->0
@@ -209,7 +211,7 @@ public sealed class HidSharpChannel : IFFBeastChannel
                 }
                 byte[] buffer = new byte[VendorRules.ExpectedApiBufferLength];
                 buffer[0] = reportId;
-                EmitDiag("feature.physical.begin", new System.Collections.Generic.Dictionary<string, object?> { ["reportId"] = reportId });
+                if (_diag is not null) EmitDiag("feature.physical.begin", new System.Collections.Generic.Dictionary<string, object?> { ["reportId"] = reportId });
                 Task task = Task.Run(() => _stream.GetFeature(buffer.AsSpan()));
                 innerTask = task;
                 if (!task.Wait(Remaining(deadline)))
@@ -221,7 +223,7 @@ public sealed class HidSharpChannel : IFFBeastChannel
                         $"Feature report 0x{reportId:X2} did not complete within {_options.FeatureTimeoutMs} ms (watchdog expired); channel poisoned.");
                 }
                 task.GetAwaiter().GetResult();
-                EmitDiag("feature.physical.end", new System.Collections.Generic.Dictionary<string, object?> { ["reportId"] = reportId, ["connected"] = _connected, ["poisoned"] = _poisoned, ["disposed"] = _disposed });
+                if (_diag is not null) EmitDiag("feature.physical.end", new System.Collections.Generic.Dictionary<string, object?> { ["reportId"] = reportId, ["connected"] = _connected, ["poisoned"] = _poisoned, ["disposed"] = _disposed });
                 if (_disposed || _poisoned || !_connected)
                 {
                     EmitDiag("feature.postcheck.discarded_disconnected", new System.Collections.Generic.Dictionary<string, object?> { ["reportId"] = reportId, ["connected"] = _connected, ["poisoned"] = _poisoned, ["disposed"] = _disposed, ["disconnectSource"] = _disconnectSource ?? string.Empty });
@@ -304,7 +306,7 @@ public sealed class HidSharpChannel : IFFBeastChannel
     public void SendOutputReport(ReadOnlySpan<byte> apiBuffer, WriteAuthorization? authorization = null)
     {
         if (apiBuffer.Length != VendorRules.ExpectedApiBufferLength || apiBuffer[0] != 0xA3 || apiBuffer[1] != 0x14)
-            throw new ArgumentException("Only 65-byte generic output reports (Report ID 0xA3, subcommand 0x14) are supported.", nameof(apiBuffer));
+            throw new ReportRefusedException("Only 65-byte generic output reports (Report ID 0xA3, subcommand 0x14) are supported.");
         (FieldId authorizedField, int authorizedIndex, long authorizedValue) = ValidateAuthorizedWrite(apiBuffer, authorization);
         if (authorization is null
             || !authorization.TryConsumeFor(this, authorizedField, authorizedIndex, authorizedValue))
@@ -357,7 +359,7 @@ public sealed class HidSharpChannel : IFFBeastChannel
                 }
 
                 using var writeScope = ProcessWriteLockout.EnterWriteScope();
-                EmitDiag("write.physical.begin", new System.Collections.Generic.Dictionary<string, object?> { ["reportId"] = 0xA3 });
+                if (_diag is not null) EmitDiag("write.physical.begin", new System.Collections.Generic.Dictionary<string, object?> { ["reportId"] = 0xA3 });
                 Task task = Task.Run(() => _stream.Write(copy.AsSpan()));
                 innerTask = task;
                 if (!task.Wait(Remaining(deadline)))
@@ -374,7 +376,7 @@ public sealed class HidSharpChannel : IFFBeastChannel
                         $"Output report 0xA3 did not complete within {_options.FeatureTimeoutMs} ms (watchdog expired); channel poisoned.");
                 }
                 task.GetAwaiter().GetResult();
-                EmitDiag("write.physical.end", new System.Collections.Generic.Dictionary<string, object?> { ["connected"] = _connected, ["poisoned"] = _poisoned, ["disposed"] = _disposed, ["reportId"] = 0xA3 });
+                if (_diag is not null) EmitDiag("write.physical.end", new System.Collections.Generic.Dictionary<string, object?> { ["connected"] = _connected, ["poisoned"] = _poisoned, ["disposed"] = _disposed, ["reportId"] = 0xA3 });
                 if (_disposed || _poisoned || !_connected)
                 {
                     EmitDiag("write.postcheck.discarded_disconnected", new System.Collections.Generic.Dictionary<string, object?> { ["reportId"] = 0xA3, ["connected"] = _connected, ["poisoned"] = _poisoned, ["disposed"] = _disposed, ["disconnectSource"] = _disconnectSource ?? string.Empty });
@@ -458,7 +460,7 @@ public sealed class HidSharpChannel : IFFBeastChannel
         if (apiBuffer.Length != VendorRules.ExpectedApiBufferLength || apiBuffer[0] != 0xA3 || apiBuffer[1] != 0x02
             || apiBuffer[2..].ToArray().Any(b => b != 0))
         {
-            throw new ArgumentException("Only the exact 65-byte Save report (Report ID 0xA3, subcommand 0x02, zero payload) is supported.", nameof(apiBuffer));
+            throw new ReportRefusedException("Only the exact 65-byte Save report (Report ID 0xA3, subcommand 0x02, zero payload) is supported.");
         }
         bool authorized = authorization is not null
             && (authorization.ExpectedSetHash.Length > 0
@@ -518,7 +520,7 @@ public sealed class HidSharpChannel : IFFBeastChannel
                 }
 
                 using var writeScope = ProcessWriteLockout.EnterWriteScope();
-                EmitDiag(diagPrefix + ".physical.begin", new System.Collections.Generic.Dictionary<string, object?> { ["reportId"] = 0xA3 });
+                if (_diag is not null) EmitDiag(diagPrefix + ".physical.begin", new System.Collections.Generic.Dictionary<string, object?> { ["reportId"] = 0xA3 });
                 Task task = Task.Run(() => _stream.Write(copy.AsSpan()));
                 innerTask = task;
                 if (!task.Wait(Remaining(deadline)))
@@ -531,7 +533,7 @@ public sealed class HidSharpChannel : IFFBeastChannel
                         $"Save report 0xA3 did not complete within {_options.FeatureTimeoutMs} ms (watchdog expired); channel poisoned.");
                 }
                 task.GetAwaiter().GetResult();
-                EmitDiag(diagPrefix + ".physical.end", new System.Collections.Generic.Dictionary<string, object?> { ["connected"] = _connected, ["poisoned"] = _poisoned, ["disposed"] = _disposed, ["reportId"] = 0xA3 });
+                if (_diag is not null) EmitDiag(diagPrefix + ".physical.end", new System.Collections.Generic.Dictionary<string, object?> { ["connected"] = _connected, ["poisoned"] = _poisoned, ["disposed"] = _disposed, ["reportId"] = 0xA3 });
                 if (_disposed || _poisoned || !_connected)
                 {
                     // Physical send completed: a disconnect now is the expected save path
@@ -606,7 +608,7 @@ public sealed class HidSharpChannel : IFFBeastChannel
         if (apiBuffer.Length != VendorRules.ExpectedApiBufferLength || apiBuffer[0] != 0xA3
             || apiBuffer[1] is not (0x01 or 0x03 or 0x04) || apiBuffer[2..].ToArray().Any(b => b != 0))
         {
-            throw new ArgumentException("Only the exact 65-byte generic command report (0xA3, subcommand 0x01, 0x03 or 0x04, zero payload) is supported.", nameof(apiBuffer));
+            throw new ReportRefusedException("Only the exact 65-byte generic command report (0xA3, subcommand 0x01, 0x03 or 0x04, zero payload) is supported.");
         }
         if (authorization is null || !authorization.TryConsumeForCommand(this, apiBuffer[1]))
         {
@@ -638,7 +640,7 @@ public sealed class HidSharpChannel : IFFBeastChannel
         byte wireId = apiBuffer[2];
         int index = apiBuffer[3];
         if (!FieldCatalog.TryGetByWireId(wireId, out FieldDescriptor? field) || field is null)
-            throw new ArgumentException($"Unknown setting field wire ID {wireId}; write refused.", nameof(apiBuffer));
+            throw new ReportRefusedException($"Unknown setting field wire ID {wireId}; write refused.");
         long value = field.WireType switch
         {
             WireType.UInt8 => apiBuffer[4],
@@ -652,9 +654,8 @@ public sealed class HidSharpChannel : IFFBeastChannel
         {
             if (apiBuffer[i] != 0)
             {
-                throw new ArgumentException(
-                    $"Field {field.Name} report has a nonzero trailing byte at offset {i}; write refused.",
-                    nameof(apiBuffer));
+                throw new ReportRefusedException(
+                    $"Field {field.Name} report has a nonzero trailing byte at offset {i}; write refused.");
             }
         }
         if (field.License == LicenseRequirement.DenyAlways)
@@ -799,7 +800,13 @@ public sealed class HidSharpChannel : IFFBeastChannel
             becameClosed = true;
         }
         if (becameClosed)
+        {
             DropPendingInputs();
+            // E21.2 D-14: a channel logically closed before StartReader must
+            // not keep physical release pending on a reader that never starts.
+            if (Volatile.Read(ref _readerStarted) == 0)
+                _readerCompletion.TrySetResult();
+        }
     }
 
     private void DropPendingInputs()
@@ -924,7 +931,7 @@ public sealed class HidSharpChannel : IFFBeastChannel
             if (successfulReadsLogged < 5)
             {
                 successfulReadsLogged++;
-                EmitDiag("reader.read_ok", new System.Collections.Generic.Dictionary<string, object?> { ["requestedLength"] = buffer.Length, ["returnedLength"] = n, ["actualReportId"] = buffer[0], ["expectedReportId"] = 0xA3 });
+                if (_diag is not null) EmitDiag("reader.read_ok", new System.Collections.Generic.Dictionary<string, object?> { ["requestedLength"] = buffer.Length, ["returnedLength"] = n, ["actualReportId"] = buffer[0], ["expectedReportId"] = 0xA3 });
             }
             EnqueueInput((byte[])buffer.Clone());
             _gate.Release();
@@ -1097,39 +1104,138 @@ public sealed class HidSharpChannel : IFFBeastChannel
             catch { return false; }
         });
         Task[] tracked = [physicalDispose, _readerCompletion.Task, .. _opsAtClose];
-        _ = Task.WhenAll(tracked).ContinueWith(done =>
+        _ = ObservePhysicalReleaseAsync(physicalDispose, tracked, TimeSpan.FromMilliseconds(_options.PhysicalReleaseTimeoutMs));
+    }
+
+    /// <summary>E21.2 D-14: watches the whole physical-release process with a
+    /// bounded watchdog. If Dispose/reader/tracked operations do not finish in
+    /// time, the process-wide lockout latches immediately (unknown physical
+    /// state) without signalling completion or releasing the claim; logical
+    /// resources (dispatcher/shutdown) are stopped right away. A late completion
+    /// runs the normal completion path but never clears the latch; a late
+    /// Dispose failure is recorded immediately as <see cref="PhysicalReleaseFailed"/>
+    /// so the E6 verified clear cannot accept the channel.</summary>
+    /// <summary>Internal auxiliary cleanup notification: raised once when the
+    /// physical-release watchdog expires (claim stays retained, no release).</summary>
+    internal event EventHandler? PhysicalReleaseStalled;
+
+    private async Task ObservePhysicalReleaseAsync(Task<bool> physicalDispose, Task[] tracked, TimeSpan timeout)
+    {
+        // Observe Dispose failure independently of the slower reader/tracked ops:
+        // PhysicalReleaseFailed must become visible as soon as Dispose fails.
+        _ = ObservePhysicalDisposeAsync(physicalDispose);
+
+        Task all = Task.WhenAll(tracked);
+        var timeoutCts = new CancellationTokenSource();
+        Task delay = Task.Delay(timeout, timeoutCts.Token);
+        Task first;
+        try
         {
-            bool disposeSucceeded = physicalDispose.IsCompletedSuccessfully && physicalDispose.Result;
-            if (!disposeSucceeded)
+            first = await Task.WhenAny(all, delay).ConfigureAwait(false);
+        }
+        finally
+        {
+            // Release the timer/CTS promptly even if tracked work never finishes.
+            timeoutCts.Cancel();
+            timeoutCts.Dispose();
+        }
+
+        bool timedOut = first != all && !all.IsCompleted;
+        if (timedOut)
+        {
+            bool disposeFailed = physicalDispose.IsCompleted && !(physicalDispose.IsCompletedSuccessfully && physicalDispose.Result);
+            // Physical state is unknown: latch process-wide write lockout now,
+            // keep ownership, do not complete PhysicalCloseCompletion. Sleeping
+            // tracked work must not keep the dispatcher alive forever.
+            ProcessWriteLockout.Latch(disposeFailed || _physicalReleaseFailed
+                ? WriteLockoutReason.PhysicalReleaseFailed
+                : WriteLockoutReason.PhysicalReleaseUnconfirmed);
+            EmitDiag("physical_release.timeout", new System.Collections.Generic.Dictionary<string, object?>
             {
-                // Unknown physical state: retain ownership and never signal completion.
-                // The claim (R2-05) is retained by the transport; the dispatcher and
-                // synchronization primitives are still released, because nothing can be
-                // delivered or started after logical close.
-                _physicalReleaseFailed = true;
-                // M-6: process-wide write lockout — physical state is unknown, so no
-                // write may ever be attempted again in this process (any path/instance).
-                ProcessWriteLockout.Latch(WriteLockoutReason.PhysicalReleaseFailed);
-                EmitDiag("physical_release.end", new System.Collections.Generic.Dictionary<string, object?> { ["confirmed"] = false, ["physicalReleaseFailed"] = true });
-                try { PhysicalReleaseFailure?.Invoke(this, EventArgs.Empty); }
-                catch { /* subscription cleanup must not break the failure transition */ }
-                StopDispatcher();
-                DisposeQuietly(_shutdown);
-                DisposeQuietly(_gate);
-                DisposeQuietly(_noFeatureGateWaiters);
-                return;
-            }
-            // Release the device claim BEFORE signalling completion, so awaiting
-            // PhysicalCloseCompletion guarantees reopening is possible.
-            EmitDiag("physical_release.end", new System.Collections.Generic.Dictionary<string, object?> { ["confirmed"] = true, ["physicalReleaseFailed"] = false });
-            try { PhysicalClosed?.Invoke(this, EventArgs.Empty); }
-            catch (Exception) { /* claim release is attempted by the subscriber; completion must still signal */ }
-            _physicalClosed.TrySetResult();
+                ["timeoutMs"] = timeout.TotalMilliseconds,
+                ["confirmed"] = false,
+                ["physicalReleaseFailed"] = _physicalReleaseFailed,
+            });
             StopDispatcher();
+            try { _shutdown.Cancel(); } catch { }
+            if (Interlocked.Exchange(ref _physicalReleaseStallRaised, 1) == 0)
+            {
+                try { PhysicalReleaseStalled?.Invoke(this, EventArgs.Empty); }
+                catch { /* subscription cleanup must not break the timeout path */ }
+            }
+        }
+
+        try
+        {
+            await all.ConfigureAwait(false);
+        }
+        catch
+        {
+            // Tracked tasks signal completion rather than fault; keep the
+            // completion path deterministic even for a contract-violating fake.
+        }
+
+        bool disposeSucceeded = physicalDispose.IsCompletedSuccessfully && physicalDispose.Result;
+        if (!disposeSucceeded)
+        {
+            RaisePhysicalReleaseFailure();
+            StopDispatcher();
+            // Late completion path: safe to dispose synchronization primitives.
             DisposeQuietly(_shutdown);
             DisposeQuietly(_gate);
             DisposeQuietly(_noFeatureGateWaiters);
-        }, TaskScheduler.Default);
+            return;
+        }
+
+        // Release the device claim BEFORE signalling completion, so awaiting
+        // PhysicalCloseCompletion guarantees reopening is possible.
+        EmitDiag("physical_release.end", new System.Collections.Generic.Dictionary<string, object?> { ["confirmed"] = true, ["physicalReleaseFailed"] = false });
+        try { PhysicalClosed?.Invoke(this, EventArgs.Empty); }
+        catch (Exception) { /* claim release is attempted by the subscriber; completion must still signal */ }
+        _physicalClosed.TrySetResult();
+        StopDispatcher();
+        DisposeQuietly(_shutdown);
+        DisposeQuietly(_gate);
+        DisposeQuietly(_noFeatureGateWaiters);
+    }
+
+    private async Task ObservePhysicalDisposeAsync(Task<bool> physicalDispose)
+    {
+        bool succeeded = false;
+        try
+        {
+            succeeded = await physicalDispose.ConfigureAwait(false);
+        }
+        catch
+        {
+            succeeded = false;
+        }
+
+        if (!succeeded)
+        {
+            RaisePhysicalReleaseFailure();
+        }
+    }
+
+    private void RaisePhysicalReleaseFailure()
+    {
+        // Unknown physical state: retain ownership and never signal completion.
+        // The claim (R2-05) is retained by the transport; the dispatcher and
+        // shutdown are released promptly, and the remaining synchronization
+        // primitives are released once tracked operations finish (or on late
+        // failure if they are already done).
+        _physicalReleaseFailed = true;
+        if (Interlocked.Exchange(ref _physicalReleaseFailureRaised, 1) != 0)
+        {
+            return;
+        }
+
+        ProcessWriteLockout.Latch(WriteLockoutReason.PhysicalReleaseFailed);
+        EmitDiag("physical_release.end", new System.Collections.Generic.Dictionary<string, object?> { ["confirmed"] = false, ["physicalReleaseFailed"] = true });
+        try { PhysicalReleaseFailure?.Invoke(this, EventArgs.Empty); }
+        catch { /* subscription cleanup must not break the failure transition */ }
+        StopDispatcher();
+        try { _shutdown.Cancel(); } catch { }
     }
 
     private static void DisposeQuietly(IDisposable disposable)

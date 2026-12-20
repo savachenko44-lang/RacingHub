@@ -67,10 +67,7 @@ public sealed class PedalSession : IDisposable
         public IPedalLink Link { get; } = link;
         public volatile bool Closing;
         public PedalLinkState State;
-        public bool Confirmed;
-        public int Attempts;
         public int FormatAttempts;
-        public string? Followup;
         public int? ApplySince, ResponseSince;
         public int LastTelemetry;
         public PendingPreset? PendingPreset;
@@ -123,7 +120,6 @@ public sealed class PedalSession : IDisposable
     private int[] _customT = PedalProtocol.LinearPoints();
     private int _dzB, _dzT, _curveB, _curveT;
     private int _csVal;
-    private bool _savedCalExists;
     private int _szB, _ssB, _szT, _ssT;
     private bool _savePending, _savePendingGas;
     private int _savedVal, _knownMask, _maxKnownMask, _genVal, _flashVal;
@@ -200,6 +196,33 @@ public sealed class PedalSession : IDisposable
         }
     }
     public bool ApplyPending { get { lock (_sync) return _connection?.ApplySince.HasValue == true; } }
+
+    /// <summary>True while a hardware command/calibration/save is actively in flight on a connected pedal.</summary>
+    public bool HasActiveOperation
+    {
+        get
+        {
+            lock (_sync)
+            {
+                if (_connection is null)
+                {
+                    return false;
+                }
+
+                if (_connection.State == PedalLinkState.Changing || _connection.State == PedalLinkState.Refreshing)
+                {
+                    return true;
+                }
+
+                if (_connection.HasPending || _connection.HasPendingGet || _connection.ApplySince.HasValue)
+                {
+                    return true;
+                }
+
+                return _savePending || AwaitingCalibrationPreview || _csVal == 2;
+            }
+        }
+    }
 
     private int Tick() => _tick();
 
@@ -322,7 +345,7 @@ public sealed class PedalSession : IDisposable
     private bool AutoConnectAttemptValid(int attempt)
     {
         lock (_sync)
-            return !_autoConnectSuppressed && _connection is null && _closingConnection is null && attempt == _connectionAttempt;
+            return !_disposed && !_autoConnectSuppressed && _connection is null && _closingConnection is null && attempt == _connectionAttempt;
     }
 
     /// <summary>One background probe pass (original TryAutoConnect body).</summary>
@@ -331,7 +354,7 @@ public sealed class PedalSession : IDisposable
         int attempt;
         lock (_sync)
         {
-            if (_autoConnectSuppressed || _connection is not null || _closingConnection is not null || _searchingPort)
+            if (_disposed || _autoConnectSuppressed || _connection is not null || _closingConnection is not null || _searchingPort)
                 return false;
             _searchingPort = true;
             attempt = _connectionAttempt;
@@ -343,7 +366,14 @@ public sealed class PedalSession : IDisposable
 
         if (!AutoConnectAttemptValid(attempt) || string.IsNullOrEmpty(chosen)) return false;
         PortsChanged?.Invoke(this, EventArgs.Empty);
-        return Connect(chosen);
+        lock (_sync)
+        {
+            // E8 I-5: validate and land atomically; a manual disconnect that
+            // slipped in after the probe must win over this auto-connect.
+            if (attempt != _connectionAttempt || _autoConnectSuppressed)
+                return false;
+            return ConnectLocked(chosen, attempt);
+        }
     }
 
     private string? AutoConnectProbe()
@@ -424,28 +454,39 @@ public sealed class PedalSession : IDisposable
     /// <summary>Manual connect (also used by auto-connect after a successful probe).</summary>
     public bool Connect(string portName)
     {
-        lock (_sync)
-        {
-            if (_disposed || _connection is not null || _closingConnection is not null) return false;
-            IPedalLink link;
-            try { link = _transport.Open(portName); }
-            catch (Exception)
-            {
-                RaiseResult(PedalResultKind.PortUnavailable, portName);
-                RaiseState();
-                return false;
-            }
+        lock (_sync) return ConnectLocked(portName, null);
+    }
 
-            var session = new Connection(link);
-            _connection = session;
-            _autoConnectSuppressed = false;
-            link.LineReceived += (_, line) => OnLinkLine(session, line);
-            link.Closed += (_, _) => OnLinkClosed(session);
-            session.Attempts = 1;
+    /// <summary>Caller must hold _sync. When <paramref name="autoAttempt"/> is
+    /// set (auto-connect landing), the attempt is re-validated after Open so a
+    /// manual disconnect issued during the open cannot be overridden.</summary>
+    private bool ConnectLocked(string portName, int? autoAttempt)
+    {
+        if (_disposed || _connection is not null || _closingConnection is not null) return false;
+        IPedalLink link;
+        try { link = _transport.Open(portName); }
+        catch (Exception)
+        {
+            RaiseResult(PedalResultKind.PortUnavailable, portName);
             RaiseState();
-            SendWithTimeout(session, "GET");
-            return true;
+            return false;
         }
+
+        if (autoAttempt is not null &&
+            (autoAttempt.Value != _connectionAttempt || _autoConnectSuppressed))
+        {
+            try { link.Dispose(); } catch { }
+            return false;
+        }
+
+        var session = new Connection(link);
+        _connection = session;
+        _autoConnectSuppressed = false;
+        link.LineReceived += (_, line) => OnLinkLine(session, line);
+        link.Closed += (_, _) => OnLinkClosed(session);
+        RaiseState();
+        SendWithTimeout(session, "GET");
+        return true;
     }
 
     /// <summary>Manual disconnect: suppresses auto-reconnect until an explicit
@@ -463,48 +504,96 @@ public sealed class PedalSession : IDisposable
 
     private void Disconnect()
     {
-        Connection? previous;
+        IPedalLink? linkToDispose = null;
+        Exception? raiseFault = null;
         lock (_sync)
         {
-            CloseCalibrationDialogsLocked();
+            // E8 O-5: a sent but unconfirmed calibration save keeps its
+            // three-outcome contract at teardown instead of vanishing.
+            bool savePending = _savePending;
+            bool saveGas = _savePendingGas;
+            bool saveZero = _saveKindZero;
+            if (savePending) _savePending = false;
+            // E8 F2: emit the outcome before the close-dialogs event so an
+            // open dialog receives it first (FIFO on its dispatcher queue).
+            if (savePending)
+            {
+                try
+                {
+                    CalibrationSaveCompleted?.Invoke(this,
+                        new PedalCalibrationSaveCompleted(saveGas, saveZero, PedalSaveOutcome.NotConfirmed));
+                }
+                catch (Exception ex) { raiseFault ??= ex; }
+            }
+
+            // E9 N2: guard like the other Disconnect events below — a
+            // subscriber fault must not abort teardown (E8 F1 contract).
+            try { CloseCalibrationDialogsLocked(); } catch (Exception ex) { raiseFault ??= ex; }
+
             _csVal = 0;
-            _savedCalExists = false;
             _szB = _ssB = _szT = _ssT = 0;
             _savedVal = _knownMask = _maxKnownMask = _genVal = _flashVal = 0;
             _revVal = 0;
             _calApiSupported = false;
             _savePending = false;
-            previous = _connection;
+            _firmwareVersion = null;
+            AwaitingCalibrationPreview = false;
+            // E9 U15: a _START baseline belongs to its connection generation;
+            // never carry it into a save on a later connection.
+            _hasStartBaseline = false;
+            _hasCommitExpected = false;
+            var previous = _connection;
             _connection = null;
             if (previous is not null)
             {
                 previous.Closing = true;
                 previous.ApplySince = previous.ResponseSince = null;
-                previous.Followup = null;
                 previous.HasPending = false;
                 previous.HasPendingGet = false;
                 previous.CancelQueued = false;
                 previous.RecoveryActive = false;
                 previous.RecoveryCancelCount = 0;
                 previous.ConfirmedAttempt = 0;
-                _hasCommitExpected = false;
                 _closingConnection = previous;
-                try { previous.Link.Dispose(); } catch { }
+                linkToDispose = previous.Link;
             }
 
             _validB = _validT = false;
             _compatibleTelemetryReceived = false;
             _axisB = _axisT = 0;
             _snapshot = null;
+            // E8 I-6: raise inside the lock so a stale disconnect cannot be
+            // delivered after a newer generation published fresh data.
+            try { SnapshotChanged?.Invoke(this, null); } catch (Exception ex) { raiseFault ??= ex; }
+            try { RaiseState(); } catch (Exception ex) { raiseFault ??= ex; }
         }
 
-        SnapshotChanged?.Invoke(this, null);
-        RaiseState();
+        // E8 I-4: dispose after this lock section; reader-initiated teardown
+        // still holds the caller's outer lock, made safe by the transport's
+        // self-join skip and the bounded join.
+        if (linkToDispose is not null)
+        {
+            try { linkToDispose.Dispose(); } catch { }
+        }
+
+        if (raiseFault is not null) throw raiseFault;
     }
 
     private void OnLinkLine(Connection session, string line)
     {
-        lock (_sync) HandleLine(session, line);
+        lock (_sync)
+        {
+            try { HandleLine(session, line); }
+            catch (Exception ex)
+            {
+                // E8 I-3: a handler/subscriber fault is a session failure, not
+                // a transport read failure. Tear the connection down through
+                // the normal path (state stays consistent) and keep the fault
+                // detail in the result instead of discarding it.
+                try { ConnectionFailed(session, PedalResultKind.LinkClosed, ex.GetType().Name + ": " + ex.Message); }
+                catch { /* secondary fault from teardown subscribers; cleanup already done under the lock */ }
+            }
+        }
     }
 
     private void OnLinkClosed(Connection session)
@@ -514,12 +603,21 @@ public sealed class PedalSession : IDisposable
 
     private void FinishReader(Connection session)
     {
-        if (_connection == session) ConnectionFailed(session, PedalResultKind.LinkClosed, null);
+        if (_connection == session)
+        {
+            // E8 F1: teardown must complete even if a subscriber faults;
+            // the closing-clear and auto-reconnect kick below are unconditional.
+            try { ConnectionFailed(session, PedalResultKind.LinkClosed, null); }
+            catch { }
+        }
+
         if (_closingConnection != session) return;
         _closingConnection = null;
-        RaiseState();
+        try { RaiseState(); }
+        catch { }
+
         bool auto;
-        lock (_sync) auto = !_autoConnectSuppressed;
+        lock (_sync) auto = !_disposed && !_autoConnectSuppressed;
         if (auto) _ = Task.Run(TryAutoConnectOnce);
     }
 
@@ -527,8 +625,15 @@ public sealed class PedalSession : IDisposable
     {
         // Caller holds _sync (or HandleLine path). Mirrors original ConnectionFailed.
         if (_connection != session) return;
+        // E8 I-6: result before teardown events, all under _sync, so a
+        // delayed stale result cannot land after a newer generation.
+        // E8 F1: a subscriber fault must never skip the teardown itself.
+        Exception? fault = null;
+        try { RaiseResult(kind, detail); }
+        catch (Exception ex) { fault = ex; }
+
         Disconnect();
-        RaiseResult(kind, detail);
+        if (fault is not null) throw fault;
     }
 
     // ---------------- sending ----------------
@@ -679,9 +784,8 @@ public sealed class PedalSession : IDisposable
 
     /// <summary>Original SendChange gate (without the WinForms drag flag,
     /// which is an editor-side concern). Caller must hold _sync.</summary>
-    private bool SendChange(string command, string? followup = null)
+    private bool SendChange(string command)
     {
-        if (command == "PING") return SendHeartbeatLocked(_connection);
         bool calibrationCommand = command.StartsWith("CAL", StringComparison.Ordinal);
         var connection = _connection;
         if (connection is null) return false;
@@ -713,7 +817,10 @@ public sealed class PedalSession : IDisposable
             return false;
         }
 
-        if (connection.ApplySince.HasValue)
+        // E10 acceptance re-audit D2: internal calibration cancels must not be
+        // blocked by an armed apply edit (they are recovery operations, and
+        // blocking one can strand the session in Changing until timeout).
+        if (connection.ApplySince.HasValue && !pendingOp.EndsWith("_CANCEL", StringComparison.Ordinal))
         {
             RaiseResult(PedalResultKind.WaitApplyPending);
             return false;
@@ -746,7 +853,6 @@ public sealed class PedalSession : IDisposable
         }
 
         connection.State = PedalLinkState.Changing;
-        connection.Followup = followup;
         RaiseState();
         bool sent = SendWithTimeout(connection, command);
         if (!sent && addressed) connection.HasPending = false;
@@ -772,8 +878,14 @@ public sealed class PedalSession : IDisposable
         lock (_sync)
         {
             _applyDzB = dzB; _applyDzT = dzT; _applyCurveB = curveB; _applyCurveT = curveT;
-            if (!CanEditLocked(_connection)) return false;
-            _connection!.ApplySince = Tick();
+            // E10 acceptance fix (B): a user edit made while a previous write is in
+            // flight (Changing/Refreshing) is accepted into the SAME coalescing
+            // storage above and armed on this connection; the timer sends only the
+            // latest values once Ready. Never armed while disconnected, incompatible
+            // or calibration-busy (cs==2) — those return false and schedule nothing.
+            Connection? connection = _connection;
+            if (connection is null || !DeviceControlsAvailableLocked(connection) || _csVal == 2) return false;
+            connection.ApplySince = Tick();
             RaiseState();
             return true;
         }
@@ -918,8 +1030,8 @@ public sealed class PedalSession : IDisposable
         uint q = NextQ();
         if (q == 0) return null;
         uint attemptA = _connection?.ConfirmedAttempt ?? 0;
-        _savePending = true;
-        _savePendingGas = isGas;
+        // E8 O-3: verification is armed in TrySaveCalibration only after the
+        // send gates pass; building the command must not arm it.
         return "CAL_SAVE " + (isGas ? "T" : "B") + " " + _saveExpectedZ.ToString(CultureInfo.InvariantCulture) +
                " " + _saveExpectedS.ToString(CultureInfo.InvariantCulture) +
                " a=" + attemptA.ToString(CultureInfo.InvariantCulture) + " q=" + q.ToString(CultureInfo.InvariantCulture);
@@ -960,8 +1072,29 @@ public sealed class PedalSession : IDisposable
     {
         lock (_sync)
         {
+            // E8 F4: the builder pre-computes expectation/baseline fields;
+            // snapshot them so a rejected send cannot corrupt a save that
+            // is already pending verification.
+            var savedState = (_saveBaselineGen, _saveBaselineKnown, _saveBaselineMaxKnown,
+                _saveBaselineSavedVal, _saveBaselineSelfZ, _saveBaselineSelfS,
+                _saveBaselineOtherZ, _saveBaselineOtherS,
+                _saveExpectedZ, _saveExpectedS, _saveExpectedGen, _saveKindZero);
             string? cmd = CalibrationSaveCommand(zeroKind, isGas, candidateZero, candidateSpan);
-            return cmd is not null && SendChange(cmd);
+            bool sent = cmd is not null && SendChange(cmd);
+            if (!sent)
+            {
+                (_saveBaselineGen, _saveBaselineKnown, _saveBaselineMaxKnown,
+                    _saveBaselineSavedVal, _saveBaselineSelfZ, _saveBaselineSelfS,
+                    _saveBaselineOtherZ, _saveBaselineOtherS,
+                    _saveExpectedZ, _saveExpectedS, _saveExpectedGen, _saveKindZero) = savedState;
+                return false;
+            }
+
+            // E8 O-3: arm only after every send gate passed. _sync is still
+            // held, so no ACK or DATA can be processed before arming.
+            _savePending = true;
+            _savePendingGas = isGas;
+            return sent;
         }
     }
 
@@ -972,15 +1105,36 @@ public sealed class PedalSession : IDisposable
         if (session != _connection) return;
         if (HasElapsed(now, session.ApplySince, PedalProtocol.ApplyDelayMs))
         {
-            session.ApplySince = null;
-            ApplyLocked();
-            RaiseState();
+            if (CanEditLocked(session))
+            {
+                // Send attempt: ApplySince is cleared first, so a failed/timeout
+                // response is NEVER retried automatically (recovery DATA decides).
+                session.ApplySince = null;
+                ApplyLocked();
+                RaiseState();
+            }
+            else if (DeviceControlsAvailableLocked(session) && _csVal != 2)
+            {
+                // Previous write still in flight: this edit was never sent, so keep
+                // it armed (latest values only) paced by the same delay.
+                session.ApplySince = now;
+            }
+            else
+            {
+                // Disconnected/incompatible/calibration-busy: drop without sending,
+                // so nothing fires unexpectedly after reconnect or calibration.
+                session.ApplySince = null;
+            }
         }
 
         if (session != _connection) return;
         if (HasElapsed(now, session.ResponseSince, PedalProtocol.ResponseTimeoutMs))
         {
             session.ResponseSince = null;
+            // E10 acceptance fix: a response timeout is a failure of the in-flight
+            // operation — drop any armed (never-sent) edit instead of sending it
+            // after recovery. A fresh user edit after this point may arm again.
+            session.ApplySince = null;
             bool recoveryRepeat = session.RecoveryActive &&
                 session.PendingOp is not null && session.PendingOp.EndsWith("_CANCEL", StringComparison.Ordinal) &&
                 session.RecoveryCancelCount < 2;
@@ -997,8 +1151,12 @@ public sealed class PedalSession : IDisposable
                     : session.PendingOp!.StartsWith("CAL0_", StringComparison.Ordinal) ? "CAL0_CANCEL" : "CALMAX_CANCEL";
                 session.HasPending = false;
                 session.State = PedalLinkState.Refreshing;
-                RaiseState();
+                // E8 I-1: restore the original counter reset at recovery entry.
+                // E8 I-3: send before raising so a subscriber fault on this
+                // timer thread cannot strand the session without a pending GET.
+                session.GetAttempts = 0;
                 SendAddressedGetFlex(session);
+                RaiseState();
                 return;
             }
 
@@ -1027,6 +1185,13 @@ public sealed class PedalSession : IDisposable
 
         if (line == "PONG") return;
 
+        // E10 acceptance re-audit D1: ANY explicit device error drops an armed
+        // (never-sent) edit, so nothing is sent after recovery from an error via
+        // the ERR-line paths (timeout/sensor/cal/addressed/generic). A fresh user
+        // edit after the error may arm again. Timer-timeout and HandleChanging
+        // error drops are the complementary paths.
+        if (line.StartsWith("ERR", StringComparison.Ordinal)) session.ApplySince = null;
+
         if (line.StartsWith("CAL0_PROGRESS ", StringComparison.Ordinal) ||
             line.StartsWith("CALMAX_PROGRESS ", StringComparison.Ordinal))
         {
@@ -1040,23 +1205,34 @@ public sealed class PedalSession : IDisposable
                 string phase = "", attempt = "none", rejectReason = "";
                 uint attemptId = 0;
                 bool hasAttemptId = false;
+                // E8 O-9: a numeric field that is present but unparsable makes
+                // the whole line corrupt; ignore it instead of zero-defaulting.
+                bool numbersValid = true;
                 for (int i = 2; i < parts.Length; i++)
                 {
                     if (parts[i].StartsWith("stage="))
                     {
                         string[] st = parts[i][6..].Split('/');
-                        if (st.Length == 2) { int.TryParse(st[0], out stage); int.TryParse(st[1], out total); }
+                        numbersValid &= st.Length == 2 &&
+                            int.TryParse(st[0], out stage) && int.TryParse(st[1], out total);
                     }
                     else if (parts[i].StartsWith("phase=")) phase = parts[i][6..];
-                    else if (parts[i].StartsWith("pct=")) int.TryParse(parts[i][4..], out percent);
-                    else if (parts[i].StartsWith("stable=")) stable = parts[i][7..] == "1";
-                    else if (parts[i].StartsWith("range=")) int.TryParse(parts[i][6..], out range);
-                    else if (parts[i].StartsWith("hold=")) int.TryParse(parts[i][5..], out hold);
+                    else if (parts[i].StartsWith("pct=")) numbersValid &= int.TryParse(parts[i][4..], out percent);
+                    else if (parts[i].StartsWith("stable="))
+                    {
+                        string stableText = parts[i][7..];
+                        numbersValid &= stableText is "0" or "1";
+                        stable = stableText == "1";
+                    }
+                    else if (parts[i].StartsWith("range=")) numbersValid &= int.TryParse(parts[i][6..], out range);
+                    else if (parts[i].StartsWith("hold=")) numbersValid &= int.TryParse(parts[i][5..], out hold);
                     else if (parts[i].StartsWith("attempt=")) attempt = parts[i][8..];
                     else if (parts[i].StartsWith("reason=")) rejectReason = parts[i][7..];
                     else if (parts[i].StartsWith("a="))
                         hasAttemptId = uint.TryParse(parts[i][2..], NumberStyles.None, CultureInfo.InvariantCulture, out attemptId);
                 }
+
+                if (!numbersValid) return;
 
                 bool zeroKind = line.StartsWith("CAL0_PROGRESS ", StringComparison.Ordinal);
                 if (!hasAttemptId || attemptId != session.ConfirmedAttempt) return;
@@ -1080,13 +1256,17 @@ public sealed class PedalSession : IDisposable
                 int candidateZero = 0, candidateSpan = 0;
                 uint attemptId = 0;
                 bool hasAttemptId = false;
+                bool parsedZero = false, parsedSpan = false;
                 for (int i = 2; i < parts.Length; i++)
                 {
-                    if (parts[i].StartsWith("z=")) int.TryParse(parts[i][2..], out candidateZero);
-                    else if (parts[i].StartsWith("s=")) int.TryParse(parts[i][2..], out candidateSpan);
+                    if (parts[i].StartsWith("z=")) parsedZero = int.TryParse(parts[i][2..], out candidateZero);
+                    else if (parts[i].StartsWith("s=")) parsedSpan = int.TryParse(parts[i][2..], out candidateSpan);
                     else if (parts[i].StartsWith("a="))
                         hasAttemptId = uint.TryParse(parts[i][2..], NumberStyles.None, CultureInfo.InvariantCulture, out attemptId);
                 }
+
+                // E8 O-9: a candidate without parsable coordinates is corrupt.
+                if (!parsedZero || !parsedSpan) return;
 
                 bool zeroKind = line.StartsWith("CAL0_CANDIDATE ", StringComparison.Ordinal);
                 if (!hasAttemptId || attemptId != session.ConfirmedAttempt) return;
@@ -1120,6 +1300,7 @@ public sealed class PedalSession : IDisposable
                 abortZeroKind == session.ReadBackOp.StartsWith("CAL0_", StringComparison.Ordinal))
                 abortMatch = true;
             if (!abortMatch) return;
+            session.ApplySince = null;
             session.HasPending = false;
             session.HasPendingGet = false;
             session.ResponseSince = null;
@@ -1215,7 +1396,6 @@ public sealed class PedalSession : IDisposable
 
             session.ResponseSince = null;
             session.State = PedalLinkState.Ready;
-            session.Confirmed = true;
             session.LastTelemetry = Tick();
             RaiseState();
         }
@@ -1227,6 +1407,10 @@ public sealed class PedalSession : IDisposable
         {
             if (session.HasPendingGet || session.HasPending) return;
             session.PendingPreset = null;
+            // E9 N1: mirror the sibling Ready transitions — no request is
+            // outstanding in Ready, so a stale ResponseSince must not fire
+            // the response timer against a live session.
+            session.ResponseSince = null;
             session.State = PedalLinkState.Ready;
             RaiseResult(PedalResultKind.FirmwareError, line);
             RaiseState();
@@ -1259,6 +1443,8 @@ public sealed class PedalSession : IDisposable
             session.HasPendingGet = false;
             session.ResponseSince = null;
             session.State = PedalLinkState.Refreshing;
+            // E8 I-1: original counted GET errors toward the retry budget.
+            session.GetAttempts++;
             RaiseState();
             SendAddressedGet(session, expectedGetA);
             return;
@@ -1301,6 +1487,8 @@ public sealed class PedalSession : IDisposable
         if (session.State != PedalLinkState.Incompatible)
         {
             session.State = PedalLinkState.Refreshing;
+            // E8 I-1: original reset the retry counter on addressed ERR.
+            session.GetAttempts = 0;
             RaiseState();
             SendAddressedGet(session, terminalSave ? 0 : session.ConfirmedAttempt);
         }
@@ -1363,10 +1551,7 @@ public sealed class PedalSession : IDisposable
 
         if (proto != PedalProtocol.ProtocolVersion)
         {
-            session.ResponseSince = null;
-            session.State = PedalLinkState.Incompatible;
-            RaiseResult(PedalResultKind.IncompatibleProtocol, proto);
-            RaiseState();
+            EnterIncompatibleLocked(session, PedalResultKind.IncompatibleProtocol, proto);
             return;
         }
 
@@ -1379,10 +1564,7 @@ public sealed class PedalSession : IDisposable
 
         if (axmax != PedalProtocol.AxisMax)
         {
-            session.ResponseSince = null;
-            session.State = PedalLinkState.Incompatible;
-            RaiseResult(PedalResultKind.IncompatibleAxisRange, axmaxText);
-            RaiseState();
+            EnterIncompatibleLocked(session, PedalResultKind.IncompatibleAxisRange, axmaxText);
             return;
         }
 
@@ -1390,10 +1572,7 @@ public sealed class PedalSession : IDisposable
             int.TryParse(calapiText, NumberStyles.Integer, CultureInfo.InvariantCulture, out int calapiVal) &&
             calapiVal != 1)
         {
-            session.ResponseSince = null;
-            session.State = PedalLinkState.Incompatible;
-            RaiseResult(PedalResultKind.IncompatibleCalApi, calapiText);
-            RaiseState();
+            EnterIncompatibleLocked(session, PedalResultKind.IncompatibleCalApi, calapiText);
             return;
         }
 
@@ -1439,7 +1618,17 @@ public sealed class PedalSession : IDisposable
             if (session.RecoveryCancelCount >= 2)
             {
                 session.RecoveryActive = false;
-                CalibrationErrorLine?.Invoke(this, "ERR cal stale ch=" + session.AttemptCh);
+                // E8 F5: same NotConfirmed contract as the main flex branch.
+                if (session.ReadBackOp == "CAL_SAVE" && _savePending)
+                {
+                    _savePending = false;
+                    CalibrationSaveCompleted?.Invoke(this,
+                        new PedalCalibrationSaveCompleted(_savePendingGas, _saveKindZero, PedalSaveOutcome.NotConfirmed));
+                }
+                else
+                {
+                    CalibrationErrorLine?.Invoke(this, "ERR cal stale ch=" + session.AttemptCh);
+                }
                 session.GetSeqCount = 0;
                 session.State = PedalLinkState.Refreshing;
                 RaiseState();
@@ -1460,7 +1649,21 @@ public sealed class PedalSession : IDisposable
                  session.ReadBackOp == "CAL_SAVE"))
             {
                 _hasCommitExpected = false;
-                CalibrationErrorLine?.Invoke(this, "ERR cal stale ch=" + (session.ReadBackIsGas ? 'T' : 'B'));
+                if (session.ReadBackOp == "CAL_SAVE")
+                {
+                    // E8 O-4: our own recovery cancel (sent above) ends the
+                    // save; that is NotConfirmed, not a firmware refusal.
+                    if (_savePending)
+                    {
+                        _savePending = false;
+                        CalibrationSaveCompleted?.Invoke(this,
+                            new PedalCalibrationSaveCompleted(_savePendingGas, _saveKindZero, PedalSaveOutcome.NotConfirmed));
+                    }
+                }
+                else
+                {
+                    CalibrationErrorLine?.Invoke(this, "ERR cal stale ch=" + (session.ReadBackIsGas ? 'T' : 'B'));
+                }
             }
 
             return;
@@ -1503,6 +1706,7 @@ public sealed class PedalSession : IDisposable
 
     private void DataFormatFailure(Connection session, string detail)
     {
+        session.ApplySince = null;
         session.ResponseSince = null;
         session.FormatAttempts++;
         if (session.FormatAttempts < 3)
@@ -1582,25 +1786,19 @@ public sealed class PedalSession : IDisposable
             }
         }
 
+        // E10 acceptance fix: a failed in-flight write drops any armed (never-sent)
+        // edit — it must not be sent after the recovery read-back. The failed
+        // command itself is likewise never retried automatically.
+        if (error) session.ApplySince = null;
         RaiseResult(error ? PedalResultKind.FirmwareError : PedalResultKind.None, error ? line : null);
         if (error) _connection?.PendingPreset = null;
-        if (ok && session.Followup is not null)
-        {
-            string followup = session.Followup;
-            session.Followup = null;
-            SendWithTimeout(session, followup);
-        }
+        session.State = PedalLinkState.Refreshing;
+        session.GetAttempts = 0;
+        RaiseState();
+        if (matchedOp is not null && IsCalibrationOp(matchedOp))
+            SendAddressedGet(session, terminalAttempt ? 0 : session.ConfirmedAttempt);
         else
-        {
-            session.Followup = null;
-            session.State = PedalLinkState.Refreshing;
-            session.GetAttempts = 0;
-            RaiseState();
-            if (matchedOp is not null && IsCalibrationOp(matchedOp))
-                SendAddressedGet(session, terminalAttempt ? 0 : session.ConfirmedAttempt);
-            else
-                SendGetWithTimeout(session);
-        }
+            SendGetWithTimeout(session);
     }
 
     // ---------------- telemetry apply (original ApplyTelemetry) ----------------
@@ -1661,7 +1859,6 @@ public sealed class PedalSession : IDisposable
             _flashVal = flash;
             _revVal = rev;
             _calApiSupported = true;
-            _savedCalExists = saved == 1;
             _szB = nszB; _ssB = nssB; _szT = nszT; _ssT = nssT;
         }
 
@@ -1754,6 +1951,22 @@ public sealed class PedalSession : IDisposable
     {
         CalibrationClosedByDevice?.Invoke(this, EventArgs.Empty);
         _savePending = false;
+    }
+
+    // E9 U14: single O-6 incompatible transition (proto/axmax/calapi).
+    // Order preserved verbatim: clear pending, close dialogs, result, state.
+    // No fault guard here — a close-event fault falls to the OnLinkLine
+    // I-3 teardown, exactly as at the three former inline sites.
+    private void EnterIncompatibleLocked(Connection session, PedalResultKind kind, string? detail)
+    {
+        session.ApplySince = null;
+        session.ResponseSince = null;
+        session.State = PedalLinkState.Incompatible;
+        session.HasPending = false;
+        session.HasPendingGet = false;
+        CloseCalibrationDialogsLocked();
+        RaiseResult(kind, detail);
+        RaiseState();
     }
 
     public void Dispose()

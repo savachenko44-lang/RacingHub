@@ -146,7 +146,7 @@
         <Setter Property="IsHitTestVisible" Value="False" />
     </Style>
 
-    <!-- RU/EN language switch in header. -->
+    <!-- RU/EN language switch (E15.1: on the Settings page). -->
     <Style x:Key="LanguageButton" TargetType="Button">
         <Setter Property="WindowChrome.IsHitTestVisibleInChrome" Value="True" />
         <Setter Property="Height" Value="44" />
@@ -252,7 +252,7 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border x:Name="Chrome" CornerRadius="4"
+                    <Border x:Name="Chrome" CornerRadius="4" Padding="{TemplateBinding Padding}"
                             Background="{StaticResource ActiveSurfaceBrush}"
                             BorderBrush="{StaticResource BorderBrush}" BorderThickness="1">
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -303,7 +303,7 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border x:Name="Chrome" CornerRadius="4"
+                    <Border x:Name="Chrome" CornerRadius="4" Padding="{TemplateBinding Padding}"
                             Background="{TemplateBinding Background}"
                             BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -556,6 +556,124 @@
                             <Setter Property="Foreground" Value="{StaticResource SecondaryTextBrush}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- E17.2r4/E17.3: shared context-menu style (game rows and preset cards).
+         The default theme template carries Aero decoration (light grey/white
+         vertical strips) that overlapped item text; the explicit template paints
+         a dark surface and uses a scrolling item host with the dark scrollbar.
+         E17.3 adds dark submenu popups with their own bounded scroll host,
+         checkmarks for checkable items and keyboard/focus-friendly states. -->
+    <Style TargetType="ContextMenu">
+        <Setter Property="Background" Value="{StaticResource ActiveSurfaceBrush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+        <Setter Property="Padding" Value="4" />
+        <Setter Property="HasDropShadow" Value="False" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ContextMenu">
+                    <Border x:Name="Bd"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="3">
+                        <ScrollViewer x:Name="Scroll"
+                                      Focusable="False"
+                                      MaxHeight="360"
+                                      HorizontalScrollBarVisibility="Disabled"
+                                      VerticalScrollBarVisibility="Auto"
+                                      Padding="{TemplateBinding Padding}">
+                            <ScrollViewer.Resources>
+                                <Style TargetType="ScrollBar" BasedOn="{StaticResource DarkScrollBar}" />
+                            </ScrollViewer.Resources>
+                            <ItemsPresenter />
+                        </ScrollViewer>
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style TargetType="MenuItem">
+        <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+        <Setter Property="FontFamily" Value="Segoe UI" />
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="Padding" Value="14,7" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="MenuItem">
+                    <Grid>
+                        <Border x:Name="Bd" Background="Transparent" Padding="{TemplateBinding Padding}" CornerRadius="3">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="Check" Grid.Column="0" Text="✓" Width="18" Margin="0,0,4,0"
+                                           Foreground="{StaticResource AccentBrush}" FontFamily="Segoe UI"
+                                           FontWeight="SemiBold" FontSize="14" VerticalAlignment="Center"
+                                           Visibility="Collapsed" />
+                                <ContentPresenter x:Name="Header" ContentSource="Header" VerticalAlignment="Center" Grid.Column="1" />
+                                <Path x:Name="Arrow" Data="M 0,0 L 0,4 L 3.5,2 Z" Fill="{StaticResource TextBrush}"
+                                      Grid.Column="2" HorizontalAlignment="Right" Margin="10,0,3,0" VerticalAlignment="Center" Visibility="Collapsed" />
+                            </Grid>
+                        </Border>
+                        <!-- Submenu host: dark popup with a bounded scrolling item list. -->
+                        <Popup x:Name="PART_Popup"
+                               Placement="Right"
+                               PlacementTarget="{Binding RelativeSource={RelativeSource TemplatedParent}}"
+                               HorizontalOffset="-2"
+                               VerticalOffset="0"
+                               IsOpen="{Binding IsSubmenuOpen, RelativeSource={RelativeSource TemplatedParent}}"
+                               Focusable="False"
+                               AllowsTransparency="False"
+                               PopupAnimation="None">
+                            <Border Background="{StaticResource ActiveSurfaceBrush}"
+                                    BorderBrush="{StaticResource BorderBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="3"
+                                    Padding="4">
+                                <ScrollViewer x:Name="Scroll"
+                                              Focusable="False"
+                                              MaxHeight="220"
+                                              HorizontalScrollBarVisibility="Disabled"
+                                              VerticalScrollBarVisibility="Auto">
+                                    <ScrollViewer.Resources>
+                                        <Style TargetType="ScrollBar" BasedOn="{StaticResource DarkScrollBar}" />
+                                    </ScrollViewer.Resources>
+                                    <ItemsPresenter />
+                                </ScrollViewer>
+                            </Border>
+                        </Popup>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsHighlighted" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{StaticResource ButtonHoverBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.45" />
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Check" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                        <Trigger Property="HasItems" Value="True">
+                            <Setter TargetName="Arrow" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style x:Key="MenuSeparator" TargetType="Separator">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Separator">
+                    <Border Height="1" Background="{StaticResource BorderBrush}" Margin="6,4" />
                 </ControlTemplate>
             </Setter.Value>
         </Setter>

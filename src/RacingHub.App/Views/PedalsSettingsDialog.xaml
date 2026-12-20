@@ -56,7 +56,7 @@
                 <Button HorizontalAlignment="Left" Width="170" Height="32"
                         Style="{StaticResource SecondaryWideButton}"
                         Content="{Binding Loc[Dialog_Pedals_FullReset]}"
-                        IsEnabled="{Binding ControlsAvailable}"
+                        IsEnabled="{Binding CanEditCommands}"
                         Command="{Binding FormatCommand}" />
                 <Button HorizontalAlignment="Right" Width="120" Height="32" Click="Close_Click" IsCancel="True"
                         Style="{StaticResource SecondaryWideButton}"

@@ -326,10 +326,14 @@ public sealed class HidSharpChannelReaderFixTests
         var transport = new HidSharpTransport(new FakeEnumerator(device), DiagOptions(new ProbeDiagnosticLog()));
         var channel = await transport.OpenAsync(transport.EnumerateCandidates().Single(), TestContext.Current.CancellationToken);
 
-        Assert.Throws<ArgumentException>(() => channel.SendOutputReport(GenericReport(subcommand: 0x10)));
-        Assert.Throws<ArgumentException>(() => channel.SendOutputReport(new byte[10]));
+        Assert.Throws<ReportRefusedException>(() => channel.SendOutputReport(GenericReport(subcommand: 0x10)));
+        Assert.Throws<ReportRefusedException>(() => channel.SendOutputReport(new byte[10]));
+        Assert.Throws<ReportRefusedException>(() => channel.SendOutputReport(GenericReport(wireId: 255))); // unknown wire field
+        Assert.Throws<ReportRefusedException>(() => channel.SendSaveReport(new byte[10]));
+        Assert.Throws<ReportRefusedException>(() => channel.SendGenericCommandReport(new byte[10]));
         Assert.Empty(stream.SentReports);
         Assert.False(channel.IsPoisoned);
+        Assert.False(FFBeast.Core.Transport.ProcessWriteLockout.IsLatched);
 
         channel.Dispose();
         await channel.PhysicalCloseCompletion.WaitAsync(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
@@ -623,8 +627,10 @@ public sealed class HidSharpChannelReaderFixTests
 
         byte[] report = GenericReport(); // Static u16 value 3 at bytes 4..5
         report[40] = 0x7F; // nonzero trailing byte (F-5)
-        Assert.Throws<ArgumentException>(() => channel.SendOutputReport(report, TokenFor(channel)));
+        Assert.Throws<ReportRefusedException>(() => channel.SendOutputReport(report, TokenFor(channel)));
         Assert.Empty(stream.SentReports);
+        Assert.False(channel.IsPoisoned);
+        Assert.False(FFBeast.Core.Transport.ProcessWriteLockout.IsLatched);
 
         channel.Dispose();
         await channel.PhysicalCloseCompletion.WaitAsync(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
@@ -729,6 +735,118 @@ public sealed class HidSharpChannelReaderFixTests
 
         channel.Dispose();
         await channel.PhysicalCloseCompletion.WaitAsync(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public async Task SendOutputReport_PostSendArgumentException_StillLatchesLockout()
+    {
+        FFBeast.Core.Transport.ProcessWriteLockout.ResetForTests();
+        try
+        {
+            string path = "path-post-send-argex-" + Guid.NewGuid().ToString("N");
+            var stream = new FakeStreamHandle { WriteException = new ArgumentException("simulated post-send stream fault") };
+            var device = new FakeDeviceHandle(VendorSnapshot(path), stream);
+            var transport = new HidSharpTransport(new FakeEnumerator(device), DiagOptions(new ProbeDiagnosticLog()));
+            var channel = await transport.OpenAsync(transport.EnumerateCandidates().Single(), TestContext.Current.CancellationToken);
+
+            await Assert.ThrowsAsync<ArgumentException>(() =>
+                Task.Run(() => channel.SendOutputReport(GenericReport(), TokenFor(channel)), TestContext.Current.CancellationToken));
+
+            Assert.True(FFBeast.Core.Transport.ProcessWriteLockout.IsLatched);
+            Assert.False(channel.IsConnected);
+            Assert.True(stream.WriteEntered.IsSet);
+
+            channel.Dispose();
+            await channel.PhysicalCloseCompletion.WaitAsync(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
+        }
+        finally
+        {
+            FFBeast.Core.Transport.ProcessWriteLockout.ResetForTests();
+        }
+    }
+
+    [Fact]
+    public async Task DisposeHangs_ReleaseWatchdog_LatchesLockout_LateReleaseDoesNotClear()
+    {
+        FFBeast.Core.Transport.ProcessWriteLockout.ResetForTests();
+        string path = "path-hang-dispose-" + Guid.NewGuid().ToString("N");
+        var stream = new FakeStreamHandle { BlockDispose = true };
+        var enumerator = new FakeEnumerator(new FakeDeviceHandle(VendorSnapshot(path), stream));
+        var options = new HidSharpTransportOptions
+        {
+            FeatureTimeoutMs = 2000,
+            TelemetryReadTimeoutMs = 50,
+            PhysicalReleaseTimeoutMs = 150,
+            DiagnosticSink = new ProbeDiagnosticLog(),
+        };
+        var transport = new HidSharpTransport(enumerator, options);
+        var channel = await transport.OpenAsync(transport.EnumerateCandidates().Single(), TestContext.Current.CancellationToken);
+        try
+        {
+            channel.Dispose();
+            Assert.True(stream.DisposeEntered.Wait(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken));
+
+            await Eventually(() => FFBeast.Core.Transport.ProcessWriteLockout.IsLatched, "release watchdog latches lockout");
+            Assert.Equal(FFBeast.Core.Transport.WriteLockoutReason.PhysicalReleaseUnconfirmed,
+                FFBeast.Core.Transport.ProcessWriteLockout.Reason);
+            Assert.False(channel.PhysicalReleaseFailed);
+            Assert.False(channel.PhysicalCloseCompletion.IsCompleted);
+
+            // Claim retained: reopening the same path is refused while release is unconfirmed.
+            await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                transport.OpenAsync(transport.EnumerateCandidates().Single(), TestContext.Current.CancellationToken));
+
+            stream.ReleaseDispose();
+            await channel.PhysicalCloseCompletion.WaitAsync(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
+            Assert.True(stream.Disposed);
+            Assert.True(FFBeast.Core.Transport.ProcessWriteLockout.IsLatched); // late success never clears automatically
+        }
+        finally
+        {
+            stream.ReleaseDispose();
+            FFBeast.Core.Transport.ProcessWriteLockout.ResetForTests();
+        }
+    }
+
+    [Fact]
+    public async Task DisposeHangsThenThrows_LateFailure_KeepsLockoutAndMarksPhysicalReleaseFailed()
+    {
+        FFBeast.Core.Transport.ProcessWriteLockout.ResetForTests();
+        string path = "path-hang-throw-dispose-" + Guid.NewGuid().ToString("N");
+        var stream = new FakeStreamHandle { BlockDispose = true, DisposeThrows = true };
+        var device = new FakeDeviceHandle(VendorSnapshot(path), stream);
+        var transport = new HidSharpTransport(new FakeEnumerator(device), new HidSharpTransportOptions
+        {
+            FeatureTimeoutMs = 2000,
+            TelemetryReadTimeoutMs = 50,
+            PhysicalReleaseTimeoutMs = 150,
+        });
+        var channel = (HidSharpChannel)await transport.OpenAsync(transport.EnumerateCandidates().Single(), TestContext.Current.CancellationToken);
+        try
+        {
+            channel.Dispose();
+            Assert.True(stream.DisposeEntered.Wait(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken));
+            await Eventually(() => FFBeast.Core.Transport.ProcessWriteLockout.IsLatched, "release watchdog latches lockout");
+
+            stream.ReleaseDispose();
+            // Wait for the failure handler to finish latch/event/dispatcher transition
+            // before the test resets the process-wide lockout.
+            await channel.DispatcherCompletion.WaitAsync(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
+            await Eventually(() => channel.PhysicalReleaseFailed, "late Dispose failure observed");
+
+            Assert.False(channel.PhysicalCloseCompletion.IsCompleted);
+            Assert.True(FFBeast.Core.Transport.ProcessWriteLockout.IsLatched);
+            Assert.Equal(FFBeast.Core.Transport.WriteLockoutReason.PhysicalReleaseFailed,
+                FFBeast.Core.Transport.ProcessWriteLockout.Reason);
+            // Ownership stays retained after a failed physical release.
+            await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                transport.OpenAsync(transport.EnumerateCandidates().Single(), TestContext.Current.CancellationToken));
+        }
+        finally
+        {
+            stream.ReleaseDispose();
+            FFBeast.Core.Transport.ProcessWriteLockout.ResetForTests();
+        }
     }
 
     private static void AssertEvent(ProbeDiagnosticLog log, string name)

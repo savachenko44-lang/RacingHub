@@ -90,10 +90,15 @@ public sealed class SettingsWriteSession
         new AuthorizedWriteTransition(FieldId.PGain, 0, 11, 10, IsRestore: true),
     };
 
+    /// <param name="confirmation">E5: optional confirmation provider forwarded
+    /// to the writer. Default null keeps the writer fail-closed for
+    /// confirmation-required fields (PGain in the E7a profile); explicit bench
+    /// callers that already obtained operator consent pass their own.</param>
     public SettingsWriteSession(
         IFFBeastChannel channel,
         FirmwareCompatibility compatibility,
-        WriteTransitionProfile profile)
+        WriteTransitionProfile profile,
+        ISettingsConfirmation? confirmation = null)
     {
         ArgumentNullException.ThrowIfNull(channel);
         ArgumentNullException.ThrowIfNull(compatibility);
@@ -105,7 +110,7 @@ public sealed class SettingsWriteSession
                 "E7aPGain", new FirmwareVersion(1, 26, 1, 1), true, E7aPGainTransitions),
             _ => throw new ArgumentOutOfRangeException(nameof(profile), profile, "Unknown write transition profile; refusing to construct a write session."),
         };
-        _writer = new SettingsWriter(channel, compatibility, trial);
+        _writer = new SettingsWriter(channel, compatibility, trial, confirmation);
     }
 
     /// <summary>Captures a full settings snapshot (license tuple/flag + four settings groups) via the channel.</summary>

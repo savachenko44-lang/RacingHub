@@ -13,7 +13,7 @@ public sealed class MainPageTests
     {
         var settings = new AppSettings();
         var loc = new LocalizationService("ru");
-        return new MainViewModel(
+        return TestVms.Create(
             loc,
             "main",
             _ => { },
@@ -110,8 +110,9 @@ public sealed class MainPageTests
             PositionRaw = 10000, // +270 degrees at 540 range
             TorqueRaw = 6500,
         };
+        Guid gen = Guid.NewGuid();
 
-        vm.ApplyTelemetry(state, DateTimeOffset.UtcNow);
+        vm.ApplyTelemetry(state, DateTimeOffset.UtcNow, gen);
         vm.RefreshLiveValues();
 
         Assert.Equal("270°", vm.AngleText);
@@ -131,8 +132,9 @@ public sealed class MainPageTests
             PositionRaw = 5000,
             TorqueRaw = 100,
         };
+        Guid gen = Guid.NewGuid();
 
-        vm.ApplyTelemetry(state, DateTimeOffset.UtcNow);
+        vm.ApplyTelemetry(state, DateTimeOffset.UtcNow, gen);
         vm.RefreshLiveValues();
 
         Assert.Equal("—", vm.AngleText);

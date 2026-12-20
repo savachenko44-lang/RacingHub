@@ -11,7 +11,7 @@ namespace FFBeast.Core.Tests;
 /// Save#2, final baseline), missing approvals/attestations, write failure,
 /// disconnect, device swap, wrong diff and wrong-stage restore. No hardware.
 /// </summary>
-[Collection("ProcessLockout")]
+[Collection("ProcessWideState")]
 public sealed class GroupSaveOperationTests
 {
     public GroupSaveOperationTests() => ProcessWriteLockout.ResetForTests();
@@ -26,7 +26,7 @@ public sealed class GroupSaveOperationTests
     private static GroupSaveVerificationAttestation Attest() => new(true);
 
     private static GroupSaveOperation Operation(GroupSaveFakeChannel channel)
-        => new(channel, new FirmwareCompatibility([V2611]));
+        => new(channel, new FirmwareCompatibility());
 
     private static void AssertBaseline(GroupSaveFakeChannel channel)
     {
@@ -726,7 +726,7 @@ public sealed class GroupSaveOperationTests
         var prompts = new FakeGroupSavePrompts();
         var driver = new GroupSaveSessionDriver(
             channel,
-            new FirmwareCompatibility([V2611]),
+            new FirmwareCompatibility(),
             () =>
             {
                 channel.ReconnectAsNewGeneration();
@@ -758,7 +758,7 @@ public sealed class GroupSaveOperationTests
         var prompts = new FakeGroupSavePrompts { RejectStageLabel = "Save#1" };
         var driver = new GroupSaveSessionDriver(
             channel,
-            new FirmwareCompatibility([V2611]),
+            new FirmwareCompatibility(),
             () =>
             {
                 channel.ReconnectAsNewGeneration();
@@ -780,7 +780,7 @@ public sealed class GroupSaveOperationTests
         var prompts = new FakeGroupSavePrompts { Safety = false };
         var driver = new GroupSaveSessionDriver(
             channel,
-            new FirmwareCompatibility([V2611]),
+            new FirmwareCompatibility(),
             () => Task.FromResult<IFFBeastChannel>(channel),
             prompts);
 

@@ -53,24 +53,28 @@ public sealed class GroupTrialSessionDriver
     /// requires confirmed full power-off BEFORE the baseline check, exact
     /// identity and diff=0 against the marker baseline, and separate recovery
     /// confirmation; only then is the marker removed. Journal is preserved.</summary>
-    public Task<int> RunRecoverAsync()
+    public async Task<int> RunRecoverAsync()
     {
         DeferredTrialInterprocessLock? interlock = null;
         if (_interprocessLockPath is not null
             && !DeferredTrialInterprocessLock.TryAcquire(_interprocessLockPath, out interlock))
         {
             _prompts.Show("Group recovery refused: another deferred/group process holds the interprocess lock; nothing sent.");
-            return Task.FromResult(1);
+            return 1;
         }
 
         try
         {
-            return Task.FromResult(RunRecoverCore());
+            return RunRecoverCore();
         }
         finally
         {
-            _current?.Dispose();
+            IFFBeastChannel? current = _current;
             _current = null;
+            if (!await DriverChannelRelease.ReleaseAsync(current))
+            {
+                _prompts.Show(DriverChannelRelease.UnconfirmedMessage);
+            }
             interlock?.Dispose();
         }
     }
@@ -188,8 +192,12 @@ public sealed class GroupTrialSessionDriver
         }
         finally
         {
-            _current?.Dispose();
+            IFFBeastChannel? current = _current;
             _current = null;
+            if (!await DriverChannelRelease.ReleaseAsync(current))
+            {
+                _prompts.Show(DriverChannelRelease.UnconfirmedMessage);
+            }
             interlock?.Dispose();
         }
     }
@@ -468,17 +476,10 @@ public sealed class GroupTrialSessionDriver
     {
         IFFBeastChannel? previous = _current;
         _current = null;
-        previous?.Dispose();
-        if (previous is not null)
+        if (previous is not null && !await DriverChannelRelease.ReleaseAsync(previous))
         {
-            try
-            {
-                await previous.PhysicalCloseCompletion.WaitAsync(TimeSpan.FromSeconds(5));
-            }
-            catch (Exception)
-            {
-                // Reopen will surface any remaining claim problem as a refusal.
-            }
+            _prompts.Show(DriverChannelRelease.UnconfirmedMessage);
+            return false;
         }
 
         IFFBeastChannel next;
@@ -499,7 +500,10 @@ public sealed class GroupTrialSessionDriver
         catch (Exception ex)
         {
             _prompts.Show($"Attach of the reconnected channel refused ({ex.GetType().Name}: {ex.Message}); stopping.");
-            next.Dispose();
+            if (!await DriverChannelRelease.ReleaseAsync(next))
+            {
+                _prompts.Show(DriverChannelRelease.UnconfirmedMessage);
+            }
             return false;
         }
 

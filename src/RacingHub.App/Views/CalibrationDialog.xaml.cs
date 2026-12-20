@@ -34,7 +34,6 @@ public partial class CalibrationDialog : Window
     private bool _saveInFlight;
     private DispatcherTimer? _closeTimer;
 
-    private int _acceptedStages;
     private int _holdTotalMs;
     private int _holdStageKey = -1;
     private string _prevPhase = "";
@@ -224,6 +223,7 @@ public partial class CalibrationDialog : Window
 
     private void EnterReady()
     {
+        if (_vm.Session is not null) _vm.Session.AwaitingCalibrationPreview = false;
         _stage = Stage.Ready;
         ShowScreen(0);
         SetButtons();
@@ -231,6 +231,9 @@ public partial class CalibrationDialog : Window
 
     private void EnterMeasuring()
     {
+        // E8 I-2: the session-global preview flag lives only between a
+        // candidate and its preview confirmation (original lifecycle).
+        if (_vm.Session is not null) _vm.Session.AwaitingCalibrationPreview = false;
         _stage = Stage.Collecting;
         ShowScreen(1);
         SetButtons();
@@ -250,7 +253,6 @@ public partial class CalibrationDialog : Window
         MeasureMark.Visibility = Visibility.Collapsed;
         MeasureBar.Value = 0;
         MeasurePercent.Text = "0%";
-        _acceptedStages = 0;
         _lastPhase = "";
         _lastAttempt = "none";
         _lastReject = "";
@@ -271,6 +273,7 @@ public partial class CalibrationDialog : Window
 
     private void EnterPreview()
     {
+        if (_vm.Session is not null) _vm.Session.AwaitingCalibrationPreview = false;
         _stage = Stage.Preview;
         _saveInFlight = false;
         ShowScreen(2);
@@ -286,6 +289,7 @@ public partial class CalibrationDialog : Window
 
     private void EnterError()
     {
+        if (_vm.Session is not null) _vm.Session.AwaitingCalibrationPreview = false;
         _stage = Stage.Error;
         ShowScreen(1);
         SetButtons();
@@ -404,7 +408,6 @@ public partial class CalibrationDialog : Window
         bool accepted = p.Attempt == "accepted";
         bool rejected = p.Attempt == "rejected";
         int acceptedNow = Math.Clamp(p.Stage + (accepted ? 1 : 0), 0, _total);
-        _acceptedStages = acceptedNow;
         _lastPhase = p.Phase;
         _lastAttempt = p.Attempt;
         _lastReject = p.RejectReason;
@@ -598,7 +601,13 @@ public partial class CalibrationDialog : Window
 
         _vm.Loc.PropertyChanged -= OnLocChanged;
         _closeTimer?.Stop();
-        if (!_suppressCancel && _stage is not (Stage.Ready or Stage.Saved) && _vm.Session?.IsConnected == true)
+        Ring.Reset();
+        if (!_suppressCancel
+            && !_vm.SuppressCalibrationCancelForSessionEnding
+            && _stage is not (Stage.Ready or Stage.Saved)
+            && _vm.Session?.IsConnected == true)
+        {
             _vm.SendCalibrationAttempt(_zeroKind, _isGas, "CANCEL");
+        }
     }
 }

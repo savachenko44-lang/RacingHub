@@ -63,6 +63,116 @@ public sealed class ProcessWriteLockoutTests
         }
     }
 
+    // ---- E6: verified-reconnect clear ----
+
+    [Fact]
+    public void TryClearAfterVerifiedReconnect_NotLatched_ReturnsFalse()
+    {
+        ProcessWriteLockout.ResetForTests();
+        try
+        {
+            Assert.False(ProcessWriteLockout.TryClearAfterVerifiedReconnect());
+            Assert.False(ProcessWriteLockout.IsLatched);
+        }
+        finally
+        {
+            ProcessWriteLockout.ResetForTests();
+        }
+    }
+
+    [Fact]
+    public void TryClearAfterVerifiedReconnect_LatchedUnconfirmed_Clears()
+    {
+        ProcessWriteLockout.ResetForTests();
+        try
+        {
+            ProcessWriteLockout.Latch(WriteLockoutReason.PhysicalReleaseUnconfirmed);
+
+            Assert.True(ProcessWriteLockout.TryClearAfterVerifiedReconnect());
+            Assert.False(ProcessWriteLockout.IsLatched);
+            Assert.Null(ProcessWriteLockout.Reason);
+        }
+        finally
+        {
+            ProcessWriteLockout.ResetForTests();
+        }
+    }
+
+    [Fact]
+    public void TryClearAfterVerifiedReconnect_ActiveScope_BlocksUntilDisposed()
+    {
+        ProcessWriteLockout.ResetForTests();
+        try
+        {
+            IDisposable scope = ProcessWriteLockout.EnterWriteScope();
+            ProcessWriteLockout.Latch(WriteLockoutReason.PhysicalReleaseUnconfirmed);
+
+            Assert.False(ProcessWriteLockout.TryClearAfterVerifiedReconnect());
+            Assert.True(ProcessWriteLockout.IsLatched);
+
+            scope.Dispose();
+            Assert.True(ProcessWriteLockout.TryClearAfterVerifiedReconnect());
+            Assert.False(ProcessWriteLockout.IsLatched);
+        }
+        finally
+        {
+            ProcessWriteLockout.ResetForTests();
+        }
+    }
+
+    [Fact]
+    public void TryClearAfterVerifiedReconnect_FailedReleaseReasons_NeverClear()
+    {
+        foreach (WriteLockoutReason reason in new[]
+        {
+            WriteLockoutReason.PhysicalReleaseFailed,
+            WriteLockoutReason.FailedOpenCleanup,
+        })
+        {
+            ProcessWriteLockout.ResetForTests();
+            try
+            {
+                ProcessWriteLockout.Latch(reason);
+
+                Assert.False(ProcessWriteLockout.TryClearAfterVerifiedReconnect(),
+                    $"reason {reason} must stay latched in-process");
+                Assert.True(ProcessWriteLockout.IsLatched);
+            }
+            finally
+            {
+                ProcessWriteLockout.ResetForTests();
+            }
+        }
+    }
+
+    [Fact]
+    public void Latch_UnconfirmedEscalatesToTerminalFailedReason_ButNeverDowngrades()
+    {
+        ProcessWriteLockout.ResetForTests();
+        try
+        {
+            ProcessWriteLockout.Latch(WriteLockoutReason.PhysicalReleaseUnconfirmed);
+            ProcessWriteLockout.Latch(WriteLockoutReason.FailedOpenCleanup);
+            Assert.Equal(WriteLockoutReason.FailedOpenCleanup, ProcessWriteLockout.Reason);
+            Assert.False(ProcessWriteLockout.TryClearAfterVerifiedReconnect());
+            Assert.True(ProcessWriteLockout.IsLatched);
+
+            ProcessWriteLockout.Latch(WriteLockoutReason.PhysicalReleaseUnconfirmed);
+            Assert.Equal(WriteLockoutReason.FailedOpenCleanup, ProcessWriteLockout.Reason); // no downgrade
+
+            ProcessWriteLockout.ResetForTests();
+            ProcessWriteLockout.Latch(WriteLockoutReason.PhysicalReleaseUnconfirmed);
+            ProcessWriteLockout.Latch(WriteLockoutReason.PhysicalReleaseFailed);
+            Assert.Equal(WriteLockoutReason.PhysicalReleaseFailed, ProcessWriteLockout.Reason);
+            Assert.False(ProcessWriteLockout.TryClearAfterVerifiedReconnect());
+            Assert.True(ProcessWriteLockout.IsLatched);
+        }
+        finally
+        {
+            ProcessWriteLockout.ResetForTests();
+        }
+    }
+
     [Fact]
     public async Task RunnerUnconfirmedRelease_LatchesProcessWriteLockout()
     {

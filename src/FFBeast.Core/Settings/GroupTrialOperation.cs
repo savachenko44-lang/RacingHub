@@ -1171,13 +1171,7 @@ public sealed class GroupTrialOperation
         }
 
         HidDeviceCandidate candidate = channel.Candidate;
-        bool strictCandidate = candidate.VendorId == HidTransportConstants.VendorId
-            && candidate.ProductId == HidTransportConstants.ProductId
-            && candidate.UsagePage == HidTransportConstants.VendorUsagePage
-            && candidate.Usage == HidTransportConstants.VendorUsage
-            && candidate.MaxInputReportLength == HidTransportConstants.ApiBufferLength
-            && candidate.MaxOutputReportLength == HidTransportConstants.ApiBufferLength
-            && candidate.MaxFeatureReportLength == HidTransportConstants.ApiBufferLength;
+        bool strictCandidate = StrictVendorCandidate.Is(candidate);
         if (!strictCandidate)
             throw new ArgumentException("Attached channel is not a strict FFBeast vendor candidate (VID/PID/usage/caps); refused.", nameof(channel));
 

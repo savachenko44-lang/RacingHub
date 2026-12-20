@@ -1,7 +1,8 @@
 ﻿<Application x:Class="RacingHub.App.App"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:local="clr-namespace:RacingHub.App">
+             xmlns:local="clr-namespace:RacingHub.App"
+             ShutdownMode="OnExplicitShutdown">
     <Application.Resources>
         <!-- Dictionaries are merged in code (App.OnStartup) so High Contrast can
              select ColorsHC.xaml before the window loads. -->

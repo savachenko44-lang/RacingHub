@@ -30,7 +30,7 @@ public sealed class PresetsApplyTests
         public string Dir { get; } = dir;
     }
 
-    private static void RunOnSta(bool registered, IReadOnlyList<DevicePreset> seedPresets, Action<Harness> body)
+    private static void RunOnSta(bool registered, IReadOnlyList<DevicePreset> seedPresets, Action<Harness> body, string locTag = "en")
     {
         StaTestHost.Run(() =>
         {
@@ -42,8 +42,8 @@ public sealed class PresetsApplyTests
             Assert.True(store.TrySaveAll(seedPresets, out string? error), error);
             try
             {
-                var loc = new LocalizationService("en");
-                var vm = new MainViewModel(loc, "main", _ => { }, _ => { }, session, 15.0, _ => { }, presetStore: store);
+                var loc = new LocalizationService(locTag);
+                var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session, 15.0, _ => { }, presetStore: store);
                 body(new Harness(channel, session, vm, dir));
             }
             finally
@@ -126,6 +126,7 @@ public sealed class PresetsApplyTests
                 dialogMessage = message;
                 return true;
             };
+            h.Vm.PresetPowerLimitDialogOverride = (_, _) => PresetPowerLimitChoice.Change; // E4
 
             h.Vm.ApplyPresetCommand.Execute(null);
             PumpUntil(() => h.Channel.SentWrites.Count == 2, "two preset writes sent");
@@ -180,6 +181,7 @@ public sealed class PresetsApplyTests
                 dialogMessage = message;
                 return true;
             };
+            h.Vm.PresetPowerLimitDialogOverride = (_, _) => PresetPowerLimitChoice.Change; // E4
 
             h.Vm.ApplyPresetCommand.Execute(null);
             PumpUntil(() => h.Channel.SentWrites.Count == 2, "light preset writes sent");
@@ -214,6 +216,7 @@ public sealed class PresetsApplyTests
                 h.Channel.IgnoreWritesForField = FieldId.StaticDampeningStrength;
                 h.Vm.Presets.SelectedItem = h.Vm.Presets.Items[0];
                 h.Vm.ConfirmationDialogOverride = (_, _, _, _) => true;
+                h.Vm.PresetPowerLimitDialogOverride = (_, _) => PresetPowerLimitChoice.Change; // E4
 
                 h.Vm.ApplyPresetCommand.Execute(null);
                 PumpUntil(() => h.Channel.SentWrites.Count == 2, "partial writes sent");
@@ -224,8 +227,10 @@ public sealed class PresetsApplyTests
                 Assert.Equal(2, h.Channel.Visible[(FieldId.StaticDampeningStrength, 0)]);
                 Assert.Equal(50, h.Channel.Visible[(FieldId.PowerLimit, 0)]);
                 Assert.Equal("error", h.Vm.SaveStatusKind);
-                // Application failure must not read as a flash-save failure.
-                Assert.Equal(h.Vm.Loc["Footer_PresetApplyFailed"], h.Vm.SaveStatusText);
+                // E6: the terminal preset failure latches the write lockout, so
+                // the footer shows the lockout until reconnect+verify (the
+                // partial-application detail stays on the Presets page status).
+                Assert.Equal(h.Vm.Loc["Footer_WriteLockout"], h.Vm.SaveStatusText);
                 Assert.NotEqual(h.Vm.Loc["Footer_SaveFailed"], h.Vm.SaveStatusText);
             }
             finally
@@ -245,6 +250,7 @@ public sealed class PresetsApplyTests
             PumpUntil(() => h.Vm.QuickSelectedPreset?.IsSentinel == true, "neutral custom state initially");
 
             h.Vm.ConfirmationDialogOverride = (_, _, _, _) => true;
+            h.Vm.PresetPowerLimitDialogOverride = (_, _) => PresetPowerLimitChoice.Change; // E4
             h.Vm.HandleQuickPresetSelection(h.Vm.Presets.Items[0]);
             PumpUntil(() => h.Channel.SentWrites.Count == 2, "quick apply writes");
             PumpMs(1000);
@@ -271,6 +277,41 @@ public sealed class PresetsApplyTests
 
             Assert.Empty(h.Channel.SentWrites);
             Assert.True(h.Vm.QuickSelectedPreset?.IsSentinel);
+        });
+    }
+
+    // E9 D1 regression: while the first apply flow is still in its pre-flag
+    // flush window (queued edit write in flight), a second quick selection
+    // must not start a concurrent apply flow (no second consent dialog, no
+    // second preset write).
+    [Fact]
+    public void QuickSelect_SecondSelectionDuringFirstFlush_DoesNotStartSecondApply()
+    {
+        DevicePreset presetA = FullPreset("FirstApply", total: 65, power: 50);
+        DevicePreset presetB = FullPreset("SecondApply", total: 70, power: 50);
+        RunOnSta(registered: true, [presetA, presetB], h =>
+        {
+            Connect(h);
+            PumpUntil(() => h.Vm.QuickSelectedPreset?.IsSentinel == true, "neutral custom state initially");
+            h.Channel.SendDelay = TimeSpan.FromMilliseconds(2000);
+
+            int dialogCount = 0;
+            h.Vm.ConfirmationDialogOverride = (_, _, _, _) => { dialogCount++; return true; };
+            h.Vm.PresetPowerLimitDialogOverride = (_, _) => PresetPowerLimitChoice.Change; // E4 (unused: equal PL)
+            var itemA = h.Vm.Presets.Items.First(i => i.Preset.Id == presetA.Id);
+            var itemB = h.Vm.Presets.Items.First(i => i.Preset.Id == presetB.Id);
+
+            h.Vm.Effects.TotalEffect = 33; // queued edit: flow flush write blocks 2s
+            h.Vm.HandleQuickPresetSelection(itemA);
+            PumpMs(600); // first flow is inside the flush write now
+            h.Vm.HandleQuickPresetSelection(itemB); // must be rejected while flow 1 is in flight
+
+            PumpUntil(() => h.Channel.Visible[(FieldId.TotalEffectStrength, 0)] == 65, "first preset applied", timeoutMs: 20000);
+            PumpMs(5000); // settle window for any rogue second flow to complete
+
+            Assert.Equal(1, dialogCount);
+            Assert.Equal(65, h.Channel.Visible[(FieldId.TotalEffectStrength, 0)]);
+            Assert.DoesNotContain(h.Channel.SentWrites, w => w.Field == FieldId.TotalEffectStrength && w.Value == 70);
         });
     }
 
@@ -314,6 +355,7 @@ public sealed class PresetsApplyTests
                 dialogShown = true;
                 return true;
             };
+            h.Vm.PresetPowerLimitDialogOverride = (_, _) => PresetPowerLimitChoice.Change; // E4
 
             var window = new MainWindow { DataContext = h.Vm, Width = 1280, Height = 720 };
             window.Show();
@@ -388,6 +430,7 @@ public sealed class PresetsApplyTests
                 dialogs++;
                 return confirm;
             };
+            h.Vm.PresetPowerLimitDialogOverride = (_, _) => PresetPowerLimitChoice.Change; // E4
 
             var window = new MainWindow { DataContext = h.Vm, Width = 1280, Height = 720 };
             try
@@ -440,6 +483,7 @@ public sealed class PresetsApplyTests
                 dialogs++;
                 return true;
             };
+            h.Vm.PresetPowerLimitDialogOverride = (_, _) => PresetPowerLimitChoice.Change; // E4
             h.Vm.PresetNameDialogOverride = (_, initial, _, _) => initial.Length > 0 ? initial : "SecondPreset";
 
             var window = new MainWindow { DataContext = h.Vm, Width = 1280, Height = 720 };
@@ -525,6 +569,419 @@ public sealed class PresetsApplyTests
         });
     }
 
+    // ---- E4: PowerLimit decision (RH-11) ----
+
+    private static DevicePreset TotalAndPower(string name, long power)
+        => DevicePreset.Create(Guid.NewGuid(), name,
+        [
+            new(FieldId.TotalEffectStrength, 65),
+            new(FieldId.PowerLimit, power),
+        ]);
+
+    private static byte[] PresetFileBytes(Harness h)
+        => File.ReadAllBytes(Path.Combine(h.Dir, "presets.json"));
+
+    /// <summary>E4: raising the limit (50→80) with "Change" writes the whole
+    /// preset with PowerLimit strictly last; the preset becomes active.</summary>
+    [Fact]
+    public void Apply_PowerLimitRaised_Change_PacketLast_AndPresetActive()
+    {
+        DevicePreset preset = TotalAndPower("RaiseMe", power: 80);
+        long[]? asked = null;
+        int asks = 0;
+        RunOnSta(registered: true, [preset], h =>
+        {
+            Connect(h);
+            h.Vm.Presets.SelectedItem = h.Vm.Presets.Items[0];
+            h.Vm.ConfirmationDialogOverride = (_, _, _, _) => true;
+            h.Vm.PresetPowerLimitDialogOverride = (current, target) =>
+            {
+                asks++;
+                asked = [current, target];
+                return PresetPowerLimitChoice.Change;
+            };
+
+            h.Vm.ApplyPresetCommand.Execute(null);
+            PumpUntil(() => h.Channel.SentWrites.Count == 2, "raise writes sent");
+            PumpMs(1000);
+
+            Assert.Equal(1, asks); // exactly one PowerLimit decision per application
+            Assert.Equal([50L, 80L], asked!);
+            Assert.Equal(
+                [(FieldId.TotalEffectStrength, 65), (FieldId.PowerLimit, 80)],
+                h.Channel.SentWrites.Select(w => (w.Field, w.Value)).ToArray());
+            Assert.Equal(80, h.Channel.Visible[(FieldId.PowerLimit, 0)]);
+            Assert.Equal("ok", h.Vm.Presets.StatusKind);
+            Assert.Contains(h.Vm.Diagnostics.VisibleEntries,
+                e => e.MessageKey == "Diag_MsgPresetApplied" && e.Level == DiagLevel.Info);
+            Assert.True(h.Vm.Presets.Items[0].IsActive);
+            Assert.Equal(preset.Id, h.Vm.QuickSelectedPreset?.Id);
+        });
+    }
+
+    /// <summary>E4: lowering with "Keep current" applies everything else,
+    /// sends no PowerLimit packet, is not an error, leaves the saved preset
+    /// file byte-identical, and does NOT mark the preset active (its stored
+    /// PowerLimit still differs from the device).</summary>
+    [Fact]
+    public void Apply_PowerLimitLowered_KeepCurrent_NoPacket_FileUnchanged_NotActive()
+    {
+        DevicePreset preset = TotalAndPower("KeepMe", power: 40);
+        long[]? asked = null;
+        int asks = 0;
+        RunOnSta(registered: true, [preset], h =>
+        {
+            Connect(h);
+            byte[] before = PresetFileBytes(h);
+            h.Vm.Presets.SelectedItem = h.Vm.Presets.Items[0];
+            h.Vm.ConfirmationDialogOverride = (_, _, _, _) => true;
+            h.Vm.PresetPowerLimitDialogOverride = (current, target) =>
+            {
+                asks++;
+                asked = [current, target];
+                return PresetPowerLimitChoice.KeepCurrent;
+            };
+
+            h.Vm.ApplyPresetCommand.Execute(null);
+            PumpUntil(() => h.Channel.SentWrites.Count == 1, "rest applied");
+            PumpMs(1000);
+
+            Assert.Equal(1, asks);
+            Assert.Equal([50L, 40L], asked!);
+            Assert.Equal([(FieldId.TotalEffectStrength, 65)],
+                h.Channel.SentWrites.Select(w => (w.Field, w.Value)).ToArray());
+            Assert.DoesNotContain(h.Channel.SentWrites, w => w.Field == FieldId.PowerLimit);
+            Assert.Equal(50, h.Channel.Visible[(FieldId.PowerLimit, 0)]);
+            Assert.Equal("ok", h.Vm.Presets.StatusKind); // conscious skip is not an error
+            Assert.Contains("without changing the Power Limit", h.Vm.Presets.StatusText);
+            Assert.Contains(h.Vm.Diagnostics.VisibleEntries,
+                e => e.MessageKey == "Diag_MsgPresetPowerLimitKept" && e.Level == DiagLevel.Info);
+            Assert.Contains(h.Vm.Diagnostics.VisibleEntries,
+                e => e.MessageKey == "Diag_MsgPresetAppliedWithoutPowerLimit");
+            Assert.Equal(before, PresetFileBytes(h)); // saved preset untouched
+            Assert.False(h.Vm.Presets.Items[0].IsActive); // stored PL still differs
+            Assert.True(h.Vm.QuickSelectedPreset?.IsSentinel);
+            Assert.Equal("Differing parameters: 1", h.Vm.Presets.DifferingText);
+        });
+    }
+
+    /// <summary>E4: PowerLimit already equal to the preset — no PowerLimit
+    /// dialog at all, and no PowerLimit packet.</summary>
+    [Fact]
+    public void Apply_PowerLimitEqual_NoDialogNoPacket()
+    {
+        DevicePreset preset = TotalAndPower("EqualMe", power: 50); // seed PL is 50
+        int asks = 0;
+        RunOnSta(registered: true, [preset], h =>
+        {
+            Connect(h);
+            h.Vm.Presets.SelectedItem = h.Vm.Presets.Items[0];
+            h.Vm.ConfirmationDialogOverride = (_, _, _, _) => true;
+            h.Vm.PresetPowerLimitDialogOverride = (_, _) =>
+            {
+                asks++;
+                return PresetPowerLimitChoice.Change;
+            };
+
+            h.Vm.ApplyPresetCommand.Execute(null);
+            PumpUntil(() => h.Channel.SentWrites.Count == 1, "total applied");
+            PumpMs(800);
+
+            Assert.Equal(0, asks);
+            Assert.Equal([(FieldId.TotalEffectStrength, 65)],
+                h.Channel.SentWrites.Select(w => (w.Field, w.Value)).ToArray());
+            Assert.Equal("ok", h.Vm.Presets.StatusKind);
+        });
+    }
+
+    /// <summary>E4: the Cancel outcome (Esc/close on the real dialog) aborts
+    /// the whole application — zero packets, preset file unchanged, no
+    /// error status.</summary>
+    [Fact]
+    public void Apply_PowerLimitCancelChoice_CancelsEverything()
+    {
+        RunOnSta(registered: true, [TotalAndPower("CancelPl", power: 40)], h =>
+        {
+            Connect(h);
+            byte[] before = PresetFileBytes(h);
+            h.Vm.Presets.SelectedItem = h.Vm.Presets.Items[0];
+            h.Vm.ConfirmationDialogOverride = (_, _, _, _) => true;
+            h.Vm.PresetPowerLimitDialogOverride = (_, _) => PresetPowerLimitChoice.Cancel;
+
+            h.Vm.ApplyPresetCommand.Execute(null);
+            PumpMs(1500);
+
+            Assert.Empty(h.Channel.SentWrites);
+            Assert.Equal(before, PresetFileBytes(h));
+            Assert.Equal(string.Empty, h.Vm.Presets.StatusText); // silent cancel, like D04 cancel
+            Assert.Equal("neutral", h.Vm.Presets.StatusKind);
+        });
+    }
+
+    /// <summary>E4 critical guard: PowerLimit equal at the first evaluation
+    /// (no dialog), but the session snapshot moves while D04 is open (an
+    /// immediate PowerLimit edit completes and recaptures it: 50→60). The
+    /// re-validation must surface the PowerLimit dialog before any preset
+    /// write — the limit must never be written unconfirmed. Choosing
+    /// "Keep" here means the only PowerLimit packet ever sent is the user's
+    /// own drift edit itself.</summary>
+    [Fact]
+    public void Apply_PowerLimitEqualThenSnapshotDrift_DialogAtRecheck_KeepSendsNoPresetLimit()
+    {
+        DevicePreset preset = TotalAndPower("DriftMe", power: 50); // equal to seed
+        long[]? asked = null;
+        RunOnSta(registered: true, [preset], h =>
+        {
+            Connect(h);
+            h.Vm.Presets.SelectedItem = h.Vm.Presets.Items[0];
+            h.Vm.ConfirmationDialogOverride = (_, _, _, _) =>
+            {
+                // Snapshot drift while the general dialog is open.
+                SettingsWriteResult drift = h.Session.TryWriteField(FieldId.PowerLimit, 0, 60);
+                Assert.Equal(SettingsWriteOutcome.AppliedVerified, drift.Outcome);
+                return true;
+            };
+            h.Vm.PresetPowerLimitDialogOverride = (current, target) =>
+            {
+                asked = [current, target];
+                return PresetPowerLimitChoice.KeepCurrent;
+            };
+
+            h.Vm.ApplyPresetCommand.Execute(null);
+            PumpUntil(() => h.Channel.SentWrites.Count == 2, "drift write + total applied");
+            PumpMs(1000);
+
+            Assert.Equal([60L, 50L], asked!); // dialog shown at recheck with the NEW current
+            Assert.Equal(
+                [(FieldId.PowerLimit, 60), (FieldId.TotalEffectStrength, 65)],
+                h.Channel.SentWrites.Select(w => (w.Field, w.Value)).ToArray()); // no preset PowerLimit packet
+            Assert.Equal(60, h.Channel.Visible[(FieldId.PowerLimit, 0)]);
+            Assert.Equal("ok", h.Vm.Presets.StatusKind);
+            Assert.Contains(h.Vm.Diagnostics.VisibleEntries,
+                e => e.MessageKey == "Diag_MsgPresetAppliedWithoutPowerLimit");
+        });
+    }
+
+    /// <summary>E4: the device PowerLimit diverged externally between the
+    /// dialog and the write. Even with "Change", the writer stale guard
+    /// refuses before send — zero packets, honest failure, no wrong limit.</summary>
+    [Fact]
+    public void Apply_PowerLimitExternalStale_ChangeRefusedHonestly()
+    {
+        RunOnSta(registered: true, [TotalAndPower("StaleMe", power: 40)], h =>
+        {
+            Connect(h);
+            h.Vm.Presets.SelectedItem = h.Vm.Presets.Items[0];
+            h.Vm.ConfirmationDialogOverride = (_, _, _, _) => true;
+            h.Vm.PresetPowerLimitDialogOverride = (_, _) =>
+            {
+                h.Channel.Visible[(FieldId.PowerLimit, 0)] = 60; // external change after the dialog
+                return PresetPowerLimitChoice.Change;
+            };
+
+            h.Vm.ApplyPresetCommand.Execute(null);
+            PumpUntil(() => h.Vm.Presets.StatusKind == "error" && h.Vm.Presets.StatusText.Contains("Could not apply"),
+                "honest failure status");
+            PumpMs(500);
+
+            Assert.Empty(h.Channel.SentWrites); // stale guard stopped op #1 before send
+            Assert.Equal(100, h.Channel.Visible[(FieldId.TotalEffectStrength, 0)]); // untouched
+            Assert.Equal(60, h.Channel.Visible[(FieldId.PowerLimit, 0)]); // external value untouched
+            Assert.Equal(h.Vm.Loc["Footer_PresetApplyFailed"], h.Vm.SaveStatusText);
+            Assert.False(h.Vm.Presets.Items[0].IsActive);
+        });
+    }
+
+    /// <summary>E4: disconnect in the middle of the group (after the second
+    /// sent packet, before its read-back — so only the first write verifies)
+    /// stops honestly — PowerLimit is never sent.</summary>
+    [Fact]
+    public void Apply_DisconnectMidGroup_PartialHonest_PowerLimitNotSent()
+    {
+        DevicePreset preset = DevicePreset.Create(Guid.NewGuid(), "DropMe",
+        [
+            new(FieldId.TotalEffectStrength, 65),
+            new(FieldId.StaticDampeningStrength, 5),
+            new(FieldId.PowerLimit, 40),
+        ]);
+        RunOnSta(registered: true, [preset], h =>
+        {
+            try
+            {
+                Connect(h);
+                h.Channel.DisconnectAfterSentWrites = 2;
+                h.Vm.Presets.SelectedItem = h.Vm.Presets.Items[0];
+                h.Vm.ConfirmationDialogOverride = (_, _, _, _) => true;
+                h.Vm.PresetPowerLimitDialogOverride = (_, _) => PresetPowerLimitChoice.Change;
+
+                h.Vm.ApplyPresetCommand.Execute(null);
+                PumpUntil(() => h.Channel.SentWrites.Count == 2, "two writes sent before drop");
+                PumpUntil(() => h.Vm.Presets.StatusText.Contains("Partially applied: 1 of 3"), "partial status");
+                PumpMs(500);
+
+                Assert.Equal(
+                    [(FieldId.TotalEffectStrength, 65), (FieldId.StaticDampeningStrength, 5)],
+                    h.Channel.SentWrites.Select(w => (w.Field, w.Value)).ToArray());
+                Assert.DoesNotContain(h.Channel.SentWrites, w => w.Field == FieldId.PowerLimit);
+                Assert.Equal(50, h.Channel.Visible[(FieldId.PowerLimit, 0)]);
+                // E6: latched terminal failure shows the lockout footer.
+                Assert.Equal(h.Vm.Loc["Footer_WriteLockout"], h.Vm.SaveStatusText);
+                Assert.False(h.Vm.Presets.Items[0].IsActive);
+            }
+            finally
+            {
+                ProcessWriteLockout.ResetForTests();
+            }
+        });
+    }
+
+    /// <summary>E4: the PowerLimit packet itself is not applied (read-back
+    /// mismatch on the last write) — honest partial, limit unchanged.</summary>
+    [Fact]
+    public void Apply_PowerLimitPacketIgnored_PartialHonest()
+    {
+        RunOnSta(registered: true, [TotalAndPower("PlFail", power: 40)], h =>
+        {
+            try
+            {
+                Connect(h);
+                h.Channel.IgnoreWritesForField = FieldId.PowerLimit;
+                h.Vm.Presets.SelectedItem = h.Vm.Presets.Items[0];
+                h.Vm.ConfirmationDialogOverride = (_, _, _, _) => true;
+                h.Vm.PresetPowerLimitDialogOverride = (_, _) => PresetPowerLimitChoice.Change;
+
+                h.Vm.ApplyPresetCommand.Execute(null);
+                PumpUntil(() => h.Channel.SentWrites.Count == 2, "both packets sent");
+                PumpUntil(() => h.Vm.Presets.StatusText.Contains("Partially applied: 1 of 2"), "partial status");
+                PumpMs(500);
+
+                Assert.Equal(65, h.Channel.Visible[(FieldId.TotalEffectStrength, 0)]);
+                Assert.Equal(50, h.Channel.Visible[(FieldId.PowerLimit, 0)]);
+                Assert.Contains(h.Vm.Diagnostics.VisibleEntries, e => e.MessageKey == "Diag_MsgPresetPartial");
+                // E6: latched terminal failure shows the lockout footer.
+                Assert.Equal(h.Vm.Loc["Footer_WriteLockout"], h.Vm.SaveStatusText);
+                Assert.False(h.Vm.Presets.Items[0].IsActive);
+            }
+            finally
+            {
+                ProcessWriteLockout.ResetForTests();
+            }
+        });
+    }
+
+    /// <summary>E4 review Minor-1: a partial failure under "keep current"
+    /// reports the denominator of the EXECUTED writes (PowerLimit excluded),
+    /// not of the pre-dialog evaluation.</summary>
+    [Fact]
+    public void Apply_PowerLimitKeep_Partial_DenominatorExcludesPowerLimit()
+    {
+        DevicePreset preset = DevicePreset.Create(Guid.NewGuid(), "KeepPartial",
+        [
+            new(FieldId.TotalEffectStrength, 65),
+            new(FieldId.StaticDampeningStrength, 5),
+            new(FieldId.PowerLimit, 40),
+        ]);
+        RunOnSta(registered: true, [preset], h =>
+        {
+            try
+            {
+                Connect(h);
+                h.Channel.IgnoreWritesForField = FieldId.StaticDampeningStrength;
+                h.Vm.Presets.SelectedItem = h.Vm.Presets.Items[0];
+                h.Vm.ConfirmationDialogOverride = (_, _, _, _) => true;
+                h.Vm.PresetPowerLimitDialogOverride = (_, _) => PresetPowerLimitChoice.KeepCurrent;
+
+                h.Vm.ApplyPresetCommand.Execute(null);
+                PumpUntil(() => h.Channel.SentWrites.Count == 2, "total+static sent");
+                PumpUntil(() => h.Vm.Presets.StatusText.Contains("Partially applied: 1 of 2"), "partial status excludes PL");
+                PumpMs(500);
+
+                Assert.Equal(
+                    [(FieldId.TotalEffectStrength, 65), (FieldId.StaticDampeningStrength, 5)],
+                    h.Channel.SentWrites.Select(w => (w.Field, w.Value)).ToArray());
+                Assert.Equal(50, h.Channel.Visible[(FieldId.PowerLimit, 0)]);
+                Assert.False(h.Vm.Presets.Items[0].IsActive);
+            }
+            finally
+            {
+                ProcessWriteLockout.ResetForTests();
+            }
+        });
+    }
+
+    /// <summary>E4 edge: only PowerLimit differs and the user keeps it —
+    /// nothing is written, the kept-only status shows (ok, not an error),
+    /// and the saved preset file is unchanged.</summary>
+    [Fact]
+    public void Apply_OnlyPowerLimitDiffers_KeepCurrent_KeptOnlyStatus()
+    {
+        DevicePreset preset = DevicePreset.Create(Guid.NewGuid(), "OnlyPl",
+        [
+            new(FieldId.PowerLimit, 40),
+        ]);
+        long[]? asked = null;
+        int asks = 0;
+        RunOnSta(registered: true, [preset], h =>
+        {
+            Connect(h);
+            byte[] before = PresetFileBytes(h);
+            h.Vm.Presets.SelectedItem = h.Vm.Presets.Items[0];
+            h.Vm.ConfirmationDialogOverride = (_, _, _, _) => true;
+            h.Vm.PresetPowerLimitDialogOverride = (current, target) =>
+            {
+                asks++;
+                asked = [current, target];
+                return PresetPowerLimitChoice.KeepCurrent;
+            };
+
+            h.Vm.ApplyPresetCommand.Execute(null);
+            PumpUntil(() => h.Vm.Presets.StatusText == h.Vm.Loc["Page_Presets_PowerLimitKeptOnly"], "kept-only status");
+            PumpMs(500);
+
+            Assert.Equal(1, asks);
+            Assert.Equal([50L, 40L], asked!);
+            Assert.Empty(h.Channel.SentWrites);
+            Assert.Equal(before, PresetFileBytes(h));
+            Assert.Equal("ok", h.Vm.Presets.StatusKind);
+            Assert.NotEqual(h.Vm.Loc["Footer_PresetApplyFailed"], h.Vm.SaveStatusText);
+            Assert.Contains(h.Vm.Diagnostics.VisibleEntries,
+                e => e.MessageKey == "Diag_MsgPresetPowerLimitKeptOnly");
+            Assert.False(h.Vm.Presets.Items[0].IsActive);
+        });
+    }
+
+    /// <summary>E4: RU localization of the decision — the dialog seam receives
+    /// the same values and the RU strings are the production ones.</summary>
+    [Fact]
+    public void Apply_PowerLimitDecision_RuStrings()
+    {
+        long[]? asked = null;
+        RunOnSta(registered: true, [TotalAndPower("RuMe", power: 40)], h =>
+        {
+            Connect(h);
+            h.Vm.Presets.SelectedItem = h.Vm.Presets.Items[0];
+            h.Vm.ConfirmationDialogOverride = (_, _, _, _) => true;
+            h.Vm.PresetPowerLimitDialogOverride = (current, target) =>
+            {
+                asked = [current, target];
+                return PresetPowerLimitChoice.Change;
+            };
+
+            Assert.Equal("Ограничение мощности", h.Vm.Loc["Dialog_PresetPowerLimit_Title"]);
+            Assert.Contains("Изменить ограничение мощности", h.Vm.Loc["Dialog_PresetPowerLimit_Question"]);
+            Assert.Equal("Оставить текущий", h.Vm.Loc["Dialog_PresetPowerLimit_KeepCurrent"]);
+            Assert.Equal("Изменить", h.Vm.Loc["Dialog_PresetPowerLimit_Change"]);
+            Assert.Equal("Текущее значение: {0}%", h.Vm.Loc["Dialog_PresetPowerLimit_Current"]);
+
+            h.Vm.ApplyPresetCommand.Execute(null);
+            PumpUntil(() => h.Channel.SentWrites.Count == 2, "ru apply writes");
+            PumpMs(800);
+
+            Assert.Equal([50L, 40L], asked!);
+            Assert.Contains("применён", h.Vm.Presets.StatusText);
+        }, locTag: "ru");
+    }
+
     [Fact]
     public void RenderPresetApplyDialog_Compact_SavePngs()
     {
@@ -584,7 +1041,7 @@ public sealed class PresetsApplyTests
                     {
                         Assert.True(session.Connect());
                         var loc = new LocalizationService(language);
-                        var vm = new MainViewModel(loc, "main", _ => { }, _ => { }, session, 15.0, _ => { }, presetStore: store);
+                        var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session, 15.0, _ => { }, presetStore: store);
                         vm.ShowSnapshot(session.Snapshot);
                         vm.Presets.SelectedItem = vm.Presets.Items[0];
                         var window = new MainWindow { DataContext = vm, Width = width, Height = height };

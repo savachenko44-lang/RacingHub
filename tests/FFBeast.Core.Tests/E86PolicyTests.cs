@@ -10,7 +10,7 @@ namespace FFBeast.Core.Tests;
 /// NotAppliedByController outcome), and apply-mode classification. Fake transport
 /// only; no hardware.
 /// </summary>
-[Collection("ProcessLockout")]
+[Collection("ProcessWideState")]
 public sealed class E86PolicyTests
 {
     private static readonly FirmwareVersion V2611 = new(1, 26, 1, 1);
@@ -18,7 +18,7 @@ public sealed class E86PolicyTests
 
     public E86PolicyTests() => ProcessWriteLockout.ResetForTests();
 
-    private static FirmwareCompatibility Matrix() => new([V2611, V2415]);
+    private static FirmwareCompatibility Matrix() => new();
 
     [Fact]
     public void CalibrationSpeed_Light2611_IsUnprovenAttempt_ProIsAdmitted()
@@ -29,10 +29,11 @@ public sealed class E86PolicyTests
         Assert.True(light.IsAttemptable);
         Assert.False(light.IsAdmitted);
 
-        // Out of catalog percent range and other tuples/licenses: no attempt.
+        // Out of catalog percent range: no attempt on the proven tuple.
         Assert.Equal(WriteDecisionKind.Denied,
             matrix.Evaluate(FieldId.CalibrationSpeed, V2611, isRegistered: false, index: 0, proposedValue: 101).Kind);
-        Assert.Equal(WriteDecisionKind.Denied,
+        // E12.3: the Light attempt is no longer pinned to the proven tuple.
+        Assert.Equal(WriteDecisionKind.UnprovenAttempt,
             matrix.Evaluate(FieldId.CalibrationSpeed, V2415, isRegistered: false, index: 0, proposedValue: 50).Kind);
 
         // PRO: mechanism + catalog range admission.
@@ -59,6 +60,112 @@ public sealed class E86PolicyTests
         // TrialTerminated/LockedOut and classifies the same way.
         SettingsSnapshot expected2 = SettingsSnapshot.CaptureFromChannel(channel);
         SettingsWriteResult second = writer.WriteFieldAndVerify(expected2, FieldId.CalibrationSpeed, 0, 60);
+        Assert.Equal(SettingsWriteOutcome.NotAppliedByController, second.Outcome);
+    }
+
+    [Fact]
+    public void Directions_RangeAdmittedBothLicenses_EveryTuple()
+    {
+        // E12.3 R5: EncoderDirection/ForceDirection carry Values admissions on
+        // both licenses, so the UI editability gate (range admission +
+        // Immediate) opens on every firmware version.
+        var matrix = Matrix();
+        foreach (FirmwareVersion tuple in new[] { V2611, V2415, new FirmwareVersion(2, 30, 0, 0) })
+        {
+            foreach (bool pro in new[] { true, false })
+            {
+                Assert.True(matrix.HasRangeAdmission(FieldId.EncoderDirection, tuple, pro));
+                Assert.True(matrix.HasRangeAdmission(FieldId.ForceDirection, tuple, pro));
+                Assert.Equal(FieldApplyMode.Immediate, matrix.GetApplyMode(FieldId.EncoderDirection, tuple, pro));
+                Assert.Equal(FieldApplyMode.Immediate, matrix.GetApplyMode(FieldId.ForceDirection, tuple, pro));
+            }
+        }
+    }
+
+    [Fact]
+    public void Directions_WritesApplyOnProvenAndArbitraryTuple()
+    {
+        // Proven tuple: admitted writes apply and verify by read-back.
+        var proven = new DeferredApplyOperationTests.DeferredFakeChannel
+        {
+            Behavior = DeferredApplyOperationTests.DeferredFakeChannel.WriteBehavior.Immediate,
+        };
+        SettingsSnapshot expected = SettingsSnapshot.CaptureFromChannel(proven);
+        var provenWriter = new SettingsWriter(proven, Matrix());
+        Assert.Equal(SettingsWriteOutcome.AppliedVerified,
+            provenWriter.WriteFieldAndVerify(expected, FieldId.EncoderDirection, 0, -1).Outcome);
+        SettingsSnapshot expected2 = SettingsSnapshot.CaptureFromChannel(proven);
+        Assert.Equal(SettingsWriteOutcome.AppliedVerified,
+            provenWriter.WriteFieldAndVerify(expected2, FieldId.ForceDirection, 0, -1).Outcome);
+        Assert.Equal(2, proven.SentReports.Count);
+
+        // Arbitrary future tuple: attempt applies and verifies the same way.
+        var future = new DeferredApplyOperationTests.DeferredFakeChannel
+        {
+            Behavior = DeferredApplyOperationTests.DeferredFakeChannel.WriteBehavior.Immediate,
+            FirmwareTuple = new FirmwareVersion(2, 30, 0, 0),
+        };
+        SettingsSnapshot futureExpected = SettingsSnapshot.CaptureFromChannel(future);
+        var futureWriter = new SettingsWriter(future, Matrix());
+        SettingsWriteResult applied = futureWriter.WriteFieldAndVerify(futureExpected, FieldId.EncoderDirection, 0, -1);
+        Assert.Equal(SettingsWriteOutcome.AppliedVerified, applied.Outcome);
+        Assert.Equal(-1, applied.ReadbackValue);
+    }
+
+    [Fact]
+    public void Directions_IgnoredOnArbitraryTuple_NotAppliedNonTerminal_ValueZeroDenied()
+    {
+        // R6: same value/transition rules on every version. Value 0 is outside
+        // the allowed set and is denied before send; an ignored -1 attempt on
+        // an arbitrary tuple is NotAppliedByController (actual value shown by
+        // the result) without terminating the writer session.
+        var deniedChannel = new DeferredApplyOperationTests.DeferredFakeChannel
+        {
+            Behavior = DeferredApplyOperationTests.DeferredFakeChannel.WriteBehavior.Immediate,
+            FirmwareTuple = new FirmwareVersion(2, 30, 0, 0),
+        };
+        SettingsSnapshot deniedExpected = SettingsSnapshot.CaptureFromChannel(deniedChannel);
+        var deniedWriter = new SettingsWriter(deniedChannel, Matrix());
+        Assert.Equal(SettingsWriteOutcome.Denied,
+            deniedWriter.WriteFieldAndVerify(deniedExpected, FieldId.EncoderDirection, 0, 0).Outcome);
+        Assert.Empty(deniedChannel.SentReports);
+
+        var ignored = new DeferredApplyOperationTests.DeferredFakeChannel
+        {
+            FirmwareTuple = new FirmwareVersion(1, 24, 1, 4),
+        };
+        SettingsSnapshot ignoredExpected = SettingsSnapshot.CaptureFromChannel(ignored);
+        var ignoredWriter = new SettingsWriter(ignored, Matrix());
+        SettingsWriteResult first = ignoredWriter.WriteFieldAndVerify(ignoredExpected, FieldId.ForceDirection, 0, -1);
+        Assert.Equal(SettingsWriteOutcome.NotAppliedByController, first.Outcome);
+        Assert.Equal(1, first.ReadbackValue);
+        SettingsSnapshot ignoredExpected2 = SettingsSnapshot.CaptureFromChannel(ignored);
+        Assert.Equal(SettingsWriteOutcome.NotAppliedByController,
+            ignoredWriter.WriteFieldAndVerify(ignoredExpected2, FieldId.EncoderDirection, 0, -1).Outcome);
+    }
+
+    [Fact]
+    public void ArbitraryTuple_IgnoredWrite_NotAppliedNonTerminal()
+    {
+        // E12.3/R6 generalized attempt: a catalog-valid PRO write on an old
+        // tuple (RC.24.1.4) that the controller ignores is reported as
+        // NotAppliedByController with the actual value, no lockout latch, and
+        // the writer session stays usable.
+        var channel = new DeferredApplyOperationTests.DeferredFakeChannel
+        {
+            FirmwareTuple = new FirmwareVersion(1, 24, 1, 4),
+        };
+        SettingsSnapshot expected = SettingsSnapshot.CaptureFromChannel(channel);
+        Assert.Equal(80, expected.GetValue(FieldId.TotalEffectStrength));
+        var writer = new SettingsWriter(channel, Matrix());
+
+        SettingsWriteResult first = writer.WriteFieldAndVerify(expected, FieldId.TotalEffectStrength, 0, 50);
+        Assert.Equal(SettingsWriteOutcome.NotAppliedByController, first.Outcome);
+        Assert.Equal(80, first.ReadbackValue);
+        Assert.Single(channel.SentReports);
+
+        SettingsSnapshot expected2 = SettingsSnapshot.CaptureFromChannel(channel);
+        SettingsWriteResult second = writer.WriteFieldAndVerify(expected2, FieldId.TotalEffectStrength, 0, 60);
         Assert.Equal(SettingsWriteOutcome.NotAppliedByController, second.Outcome);
     }
 
@@ -149,7 +256,7 @@ public sealed class E86PolicyTests
     }
 
     [Fact]
-    public void RangeAdmission_ScopesByLicenseAndTuple()
+    public void RangeAdmission_ScopesByLicense_NotTuple()
     {
         var matrix = Matrix();
         // StaticDampening: range-admitted on both licenses (mechanism confirmed both).
@@ -162,8 +269,8 @@ public sealed class E86PolicyTests
             matrix.Evaluate(FieldId.DirectXSpringStrength, V2611, true, 0, 42).Kind);
         Assert.Equal(WriteDecisionKind.Denied,
             matrix.Evaluate(FieldId.DirectXSpringStrength, V2611, false, 0, 42).Kind);
-        // Other tuple: no proofs at all (catalog range alone only reaches candidacy).
-        Assert.Equal(WriteDecisionKind.ResearchCandidate,
+        // E12.3: other tuples follow the same license rules as attempts.
+        Assert.Equal(WriteDecisionKind.UnprovenAttempt,
             matrix.Evaluate(FieldId.StaticDampeningStrength, V2415, true, 0, 42).Kind);
     }
 

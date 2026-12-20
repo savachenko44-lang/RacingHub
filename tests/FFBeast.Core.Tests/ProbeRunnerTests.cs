@@ -145,9 +145,9 @@ public sealed class ProbeRunnerTests
     }
 
     [Fact]
-    public async Task Run_UnknownFirmwareTuple_KeepsDynamicDampeningUnknown()
+    public async Task Run_OtherFirmwareTuple_ReadsDynamicDampeningFromLayout()
     {
-        // Firmware 24.1.5 is not the hardware-confirmed read tuple: padding bytes stay uninterpreted.
+        // E12.3 (R2): firmware 24.1.5 decodes field 10 from the fixed layout too.
         var channel = new ProbeFakeChannel(ProbeBuffers.Candidate());
         channel.EnqueueFeature(FeatureReportParser.FirmwareLicenseReportId, ProbeBuffers.License(new FirmwareVersion(1, 24, 1, 5)));
         channel.EnqueueFeature(FeatureReportParser.HardwareSettingsReportId, ProbeBuffers.Hardware());
@@ -160,18 +160,16 @@ public sealed class ProbeRunnerTests
         ProbeReport report = await runner.RunAsync(transport, live: null, TestContext.Current.CancellationToken);
 
         Assert.NotNull(report.Effect);
-        Assert.Null(report.Effect.DynamicDampeningStrength);
+        Assert.Equal(0xBEEF, report.Effect.DynamicDampeningStrength);
         string text = ProbeTextReport.Format(report);
-        Assert.Contains("DynamicDampeningStrength=unknown", text);
-        Assert.DoesNotContain("48879", text); // 0xBEEF resides in padding on an unconfirmed tuple
+        Assert.Contains("DynamicDampeningStrength=48879", text);
     }
 
     [Fact]
     public async Task Run_ConfirmedFirmwareTuple_InterpretsDynamicDampening()
     {
         ProbeFakeTransport transport = TransportWithSnapshot(new ProbeFakeChannel(ProbeBuffers.Candidate()));
-        var compatibility = new FirmwareCompatibility([new FirmwareVersion(1, 26, 1, 1)]);
-        var runner = new ProbeRunner(Options(telemetryMs: 50, silenceMs: 20), compatibility);
+        var runner = new ProbeRunner(Options(telemetryMs: 50, silenceMs: 20));
 
         ProbeReport report = await runner.RunAsync(transport, live: null, TestContext.Current.CancellationToken);
 
@@ -625,25 +623,35 @@ public sealed class ProbeRunnerTests
     [Fact]
     public async Task Run_OpenTimeout_LateCleanupFailureIsReported()
     {
-        using var gate = new ManualResetEventSlim(false);
-        var channel = new ProbeFakeChannel(ProbeBuffers.Candidate(), FakePhysicalCloseMode.ThrowOnDispose);
-        var transport = new ProbeFakeTransport(channel, ProbeBuffers.Candidate())
+        ProcessWriteLockout.ResetForTests();
+        try
         {
-            OpenGate = gate,
-            IgnoreOpenCancellation = true,
-        };
-        var runner = new ProbeRunner(Options(openMs: 60, closeMs: 2000, telemetryMs: 50, silenceMs: 20));
+            using var gate = new ManualResetEventSlim(false);
+            var channel = new ProbeFakeChannel(ProbeBuffers.Candidate(), FakePhysicalCloseMode.ThrowOnDispose);
+            var transport = new ProbeFakeTransport(channel, ProbeBuffers.Candidate())
+            {
+                OpenGate = gate,
+                IgnoreOpenCancellation = true,
+            };
+            var runner = new ProbeRunner(Options(openMs: 60, closeMs: 2000, telemetryMs: 50, silenceMs: 20));
 
-        var run = runner.RunAsync(transport, live: null, TestContext.Current.CancellationToken);
-        await Task.Delay(120, TestContext.Current.CancellationToken);
-        gate.Set(); // the late open now returns a channel whose Dispose fails
-        ProbeReport report = await run.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+            var run = runner.RunAsync(transport, live: null, TestContext.Current.CancellationToken);
+            await Task.Delay(120, TestContext.Current.CancellationToken);
+            gate.Set(); // the late open now returns a channel whose Dispose fails
+            ProbeReport report = await run.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
-        Assert.Equal(ProbeOutcome.TimedOut, report.Outcome);
-        Assert.Equal(ProbeOpenState.NotOpened, report.OpenState);
-        Assert.Equal(ProbeReleaseState.Failed, report.ReleaseState);
-        Assert.Contains(report.Notes, note => note.Contains("Dispose failed", StringComparison.Ordinal));
-        Assert.Contains("Release: error", ProbeTextReport.Format(report));
+            Assert.Equal(ProbeOutcome.TimedOut, report.Outcome);
+            Assert.Equal(ProbeOpenState.NotOpened, report.OpenState);
+            Assert.Equal(ProbeReleaseState.Failed, report.ReleaseState);
+            Assert.Contains(report.Notes, note => note.Contains("Dispose failed", StringComparison.Ordinal));
+            Assert.Contains("Release: error", ProbeTextReport.Format(report));
+            Assert.True(ProcessWriteLockout.IsLatched);
+            Assert.Equal(WriteLockoutReason.PhysicalReleaseFailed, ProcessWriteLockout.Reason);
+        }
+        finally
+        {
+            ProcessWriteLockout.ResetForTests();
+        }
     }
 
     [Fact]

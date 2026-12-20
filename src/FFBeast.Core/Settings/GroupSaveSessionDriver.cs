@@ -85,8 +85,12 @@ public sealed class GroupSaveSessionDriver
         }
         finally
         {
-            _current?.Dispose();
+            IFFBeastChannel? current = _current;
             _current = null;
+            if (!await DriverChannelRelease.ReleaseAsync(current))
+            {
+                _prompts.Show(DriverChannelRelease.UnconfirmedMessage);
+            }
         }
     }
 
@@ -215,8 +219,14 @@ public sealed class GroupSaveSessionDriver
 
     private async Task<bool> ReopenAndAttachAsync(GroupSaveOperation operation)
     {
-        _current?.Dispose();
+        IFFBeastChannel? previous = _current;
         _current = null;
+        if (previous is not null && !await DriverChannelRelease.ReleaseAsync(previous))
+        {
+            _prompts.Show(DriverChannelRelease.UnconfirmedMessage);
+            return false;
+        }
+
         IFFBeastChannel next;
         try
         {
@@ -235,7 +245,10 @@ public sealed class GroupSaveSessionDriver
         catch (Exception ex)
         {
             _prompts.Show($"Attach of the reconnected channel refused ({ex.GetType().Name}: {ex.Message}); stopping.");
-            next.Dispose();
+            if (!await DriverChannelRelease.ReleaseAsync(next))
+            {
+                _prompts.Show(DriverChannelRelease.UnconfirmedMessage);
+            }
             return false;
         }
 

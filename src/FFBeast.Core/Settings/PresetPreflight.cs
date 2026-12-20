@@ -18,6 +18,11 @@ public enum PresetFieldKind
     /// value of an applicable field, candidate-only proof, unknown tuple, …).
     /// Blocks the whole application before any packet is sent.</summary>
     Blocked,
+    /// <summary>E4: PowerLimit only — present and differing, but deliberately
+    /// excluded from this application by the user's explicit choice ("keep
+    /// current") before any write. Never written, never blocks the rest, and
+    /// (while differing) the preset does not count as matching.</summary>
+    ExcludedByUser,
 }
 
 /// <summary>Preflight verdict for one preset-universe field. <see cref="Detail"/> is a
@@ -57,13 +62,15 @@ public sealed class PresetPreflightResult
     /// <summary>Current device state already matches the preset's applicable values:
     /// at least one applicable field, no pending writes, nothing blocked. Absent and
     /// license-unavailable fields do not affect the verdict; MotionRange compares by
-    /// its clamped effective value.</summary>
-    public bool IsMatch => ApplicableCount > 0 && WriteCount == 0 && BlockedCount == 0;
+    /// its clamped effective value. E4: a user-excluded differing PowerLimit also
+    /// keeps the verdict false — the preset as stored is not fully matched.</summary>
+    public bool IsMatch => ApplicableCount > 0 && WriteCount == 0 && BlockedCount == 0 && ExcludedByUserCount == 0;
 
     public int ApplicableCount => Fields.Count(f => f.Kind is PresetFieldKind.Write or PresetFieldKind.NoChange);
     public int WriteCount => Fields.Count(f => f.Kind == PresetFieldKind.Write);
     public int NoChangeCount => Fields.Count(f => f.Kind == PresetFieldKind.NoChange);
     public int BlockedCount => Fields.Count(f => f.Kind == PresetFieldKind.Blocked);
+    public int ExcludedByUserCount => Fields.Count(f => f.Kind == PresetFieldKind.ExcludedByUser);
     public int SkippedCount => Fields.Count(f => f.Kind == PresetFieldKind.SkipUnavailable);
     public int AbsentCount => Fields.Count(f => f.Kind == PresetFieldKind.Absent);
 
@@ -118,10 +125,17 @@ public static class PresetPreflight
     public static long EffectiveMotionRange(long storedTarget, bool isRegistered)
         => Math.Min(storedTarget, isRegistered ? 2700 : 1080);
 
+    /// <param name="includePowerLimit">E4: false excludes PowerLimit from this
+    /// evaluation's writes (user chose "keep current" before any write; the
+    /// stored preset is never mutated). Exclusion applies regardless of
+    /// admission or unknown-current classification — an excluded differing
+    /// PowerLimit never blocks the rest. Defaults to true so every existing
+    /// caller keeps its previous behavior.</param>
     public static PresetPreflightResult Evaluate(
         SettingsSnapshot snapshot,
         DevicePreset preset,
-        FirmwareCompatibility compatibility)
+        FirmwareCompatibility compatibility,
+        bool includePowerLimit = true)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
         ArgumentNullException.ThrowIfNull(preset);
@@ -143,10 +157,24 @@ public static class PresetPreflight
                 : stored.Value;
             bool clamped = effective != stored.Value;
 
+            // E4: an explicitly kept PowerLimit is excluded wholesale — it is
+            // never written, never blocks the rest, and (current null counts
+            // as differing) reports ExcludedByUser so reporting stays honest.
+            // An equal PowerLimit falls through to the normal NoChange path.
+            if (!includePowerLimit && field == FieldId.PowerLimit && current != effective)
+            {
+                decisions.Add(new PresetFieldDecision(field, stored, effective, current,
+                    PresetFieldKind.ExcludedByUser, null, "excluded-by-user"));
+                continue;
+            }
+
             if (current is null)
             {
                 WriteDecision verdict = compatibility.Evaluate(field, snapshot.Firmware, snapshot.IsRegistered, 0, effective);
-                decisions.Add(verdict.IsAdmitted
+                // E12.3: an attemptable field with unknown current value blocks the
+                // same way an admitted one does (no from-value to verify against);
+                // license-denied fields stay expected skips.
+                decisions.Add(verdict.IsAdmitted || verdict.IsAttemptable
                     ? new PresetFieldDecision(field, stored, effective, null, PresetFieldKind.Blocked, null, "unknown-current")
                     : new PresetFieldDecision(field, stored, effective, null, PresetFieldKind.SkipUnavailable, verdict.Reason, "license-unavailable"));
                 continue;
@@ -160,7 +188,10 @@ public static class PresetPreflight
 
             WriteDecision decision = compatibility.Evaluate(field, snapshot.Firmware, snapshot.IsRegistered, 0, effective);
             FieldApplyMode mode = compatibility.GetApplyMode(field, snapshot.Firmware, snapshot.IsRegistered);
-            if (decision.IsAdmitted && mode == FieldApplyMode.Immediate)
+            // E12.3: an attemptable Immediate field is written like an admitted
+            // one; the group stops at the first not-applied result and the
+            // snapshot afterwards shows the controller's actual values.
+            if ((decision.IsAdmitted || decision.IsAttemptable) && mode == FieldApplyMode.Immediate)
             {
                 decisions.Add(new PresetFieldDecision(field, stored, effective, current, PresetFieldKind.Write, null, clamped ? "clamped" : ""));
             }

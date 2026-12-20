@@ -90,6 +90,7 @@
                         <RowDefinition Height="*" />
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
                     <TextBlock Grid.Row="0" FontFamily="Segoe UI" Foreground="{StaticResource TextBrush}"
                                FontSize="{Binding BlockFontSize}" Text="{Binding Loc[Page_Main_Wheel]}"
@@ -107,6 +108,20 @@
                             Width="{Binding CenterButtonWidth}" Height="{Binding CenterButtonHeight}"
                             FontSize="{Binding BlockFontSize}" Command="{Binding ResetCenterCommand}"
                             HorizontalAlignment="Center" Style="{StaticResource FooterSaveButton}" />
+                    <!-- E10: horizontal angle indicator (fill from centre toward the turn;
+                         range = configured motion range, no extra controller queries). -->
+                    <Grid Grid.Row="3" HorizontalAlignment="Center" Margin="0,6,0,0"
+                          Width="{Binding WheelIndicatorWidth}" Height="12" ClipToBounds="True">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Border Grid.ColumnSpan="2" Background="{StaticResource BorderBrush}" CornerRadius="6" />
+                        <Border Grid.Column="0" Background="{StaticResource AccentBrush}" CornerRadius="6,0,0,6"
+                                HorizontalAlignment="Right" Width="{Binding AngleIndicatorLeftWidth}" />
+                        <Border Grid.Column="1" Background="{StaticResource AccentBrush}" CornerRadius="0,6,6,0"
+                                HorizontalAlignment="Left" Width="{Binding AngleIndicatorRightWidth}" />
+                    </Grid>
                 </Grid>
             </Border>
 
@@ -146,10 +161,20 @@
                                 <TextBlock Style="{StaticResource BodyText}" FontSize="{Binding BlockFontSize}"
                                            Foreground="{StaticResource SecondaryTextBrush}"
                                            Text="{Binding EstimateText}" VerticalAlignment="Center" Margin="0,0,10,0" />
-                                <Button x:Name="TorqueSettingsButton" Content="⚙" Width="36" Height="36"
+                                <!-- E10: gear icon geometry only (button size/hit area/tooltip unchanged). -->
+                                <Button x:Name="TorqueSettingsButton" Width="36" Height="36"
                                         Click="TorqueSettings_Click" Background="Transparent" BorderThickness="0"
-                                        Foreground="{StaticResource SecondaryTextBrush}" FontSize="22"
-                                        ToolTip="{Binding Loc[Dialog_Torque_Title]}" />
+                                        Foreground="{StaticResource SecondaryTextBrush}"
+                                        ToolTip="{Binding Loc[Dialog_Torque_Title]}">
+                                    <Canvas Width="24" Height="24">
+                                        <Ellipse Canvas.Left="3" Canvas.Top="3" Width="18" Height="18" Fill="Transparent"
+                                                 Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.7" />
+                                        <Ellipse Canvas.Left="8" Canvas.Top="8" Width="8" Height="8" Fill="Transparent"
+                                                 Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.7" />
+                                        <Path Data="M12 1.5 L12 6 M12 18 L12 22.5 M1.5 12 L6 12 M18 12 L22.5 12 M4.6 4.6 L7.8 7.8 M16.2 16.2 L19.4 19.4 M19.4 4.6 L16.2 7.8 M7.8 16.2 L4.6 19.4"
+                                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.7" />
+                                    </Canvas>
+                                </Button>
                             </StackPanel>
                         </Grid>
                         <controls:SliderField Grid.Row="1" ShowLabel="False"

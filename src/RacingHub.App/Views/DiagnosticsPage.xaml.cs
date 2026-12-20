@@ -2,6 +2,7 @@ using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using System.Windows.Threading;
 using RacingHub.App.ViewModels;
 
@@ -59,9 +60,47 @@ public partial class DiagnosticsPage : UserControl
         }
     }
 
+    private ScrollViewer? _logScrollViewer;
+
+    /// <summary>E22.2 D22-11: the virtualized ListBox owns the ScrollViewer;
+    /// resolve it lazily from the control template and keep the existing
+    /// pixel-offset scroll preservation logic on it.</summary>
+    private ScrollViewer? GetLogScrollViewer()
+    {
+        if (_logScrollViewer is not null)
+        {
+            return _logScrollViewer;
+        }
+
+        LogList.ApplyTemplate();
+        _logScrollViewer = FindDescendant<ScrollViewer>(LogList);
+        return _logScrollViewer;
+    }
+
+    private static T? FindDescendant<T>(DependencyObject root) where T : DependencyObject
+    {
+        int count = VisualTreeHelper.GetChildrenCount(root);
+        for (int i = 0; i < count; i++)
+        {
+            DependencyObject child = VisualTreeHelper.GetChild(root, i);
+            if (child is T match)
+            {
+                return match;
+            }
+
+            if (FindDescendant<T>(child) is { } nested)
+            {
+                return nested;
+            }
+        }
+
+        return null;
+    }
+
     private void OnVisibleEntriesChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
-        if (LogViewer is null)
+        ScrollViewer? viewer = GetLogScrollViewer();
+        if (viewer is null)
         {
             return;
         }
@@ -78,8 +117,8 @@ public partial class DiagnosticsPage : UserControl
             return;
         }
 
-        _pendingOffset = LogViewer.VerticalOffset;
-        _pendingExtent = LogViewer.ExtentHeight;
+        _pendingOffset = viewer.VerticalOffset;
+        _pendingExtent = viewer.ExtentHeight;
         _adjustScheduled = true;
         ScheduleScroll(resetToTop: false);
     }
@@ -93,20 +132,21 @@ public partial class DiagnosticsPage : UserControl
         Dispatcher.BeginInvoke(() =>
         {
             _adjustScheduled = false;
-            if (LogViewer is null)
+            ScrollViewer? viewer = GetLogScrollViewer();
+            if (viewer is null)
             {
                 return;
             }
 
             if (wasAtTop)
             {
-                LogViewer.ScrollToTop();
+                viewer.ScrollToTop();
                 return;
             }
 
-            double delta = LogViewer.ExtentHeight - oldExtent;
+            double delta = viewer.ExtentHeight - oldExtent;
             double target = Math.Max(0, targetOffset + delta);
-            LogViewer.ScrollToVerticalOffset(target);
+            viewer.ScrollToVerticalOffset(target);
         }, DispatcherPriority.Background);
     }
 }

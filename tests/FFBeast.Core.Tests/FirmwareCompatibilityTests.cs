@@ -9,24 +9,30 @@ public sealed class FirmwareCompatibilityTests
     private static readonly FirmwareVersion V2611 = new(1, 26, 1, 1);
     private static readonly FirmwareVersion UnknownReleaseType = new(9, 26, 1, 1);
 
-    private static FirmwareCompatibility Matrix(params FirmwareVersion[] known) => new(known);
+    // E12.3 (D6): tuple arguments to Matrix are retained for call-site readability
+    // only; admission no longer consults any known-tuple registry.
+    private static FirmwareCompatibility Matrix(params FirmwareVersion[] ignored) => new();
 
     [Fact]
-    public void NoKnownTuples_EverythingDenied()
+    public void NoKnownTuples_AttemptOnArbitraryTuple_AdmittedOnProvenTuple()
     {
         var matrix = Matrix();
-        var decision = matrix.Evaluate(FieldId.TotalEffectStrength, V2611, isRegistered: true, proposedValue: 50);
-        Assert.Equal(WriteDecisionKind.Denied, decision.Kind);
-        Assert.Equal(WriteDenyReason.UnknownFirmwareTuple, decision.Reason);
+        // Proven bench tuple: exact proof still admits.
+        Assert.Equal(WriteDecisionKind.WriteAdmitted,
+            matrix.Evaluate(FieldId.TotalEffectStrength, V2611, isRegistered: true, index: 0, proposedValue: 50).Kind);
+        // Any other version: same license/value rules, attempt graded by read-back.
+        var attempt = matrix.Evaluate(FieldId.TotalEffectStrength, UnknownReleaseType, isRegistered: true, index: 0, proposedValue: 50);
+        Assert.Equal(WriteDecisionKind.UnprovenAttempt, attempt.Kind);
+        Assert.True(attempt.IsAttemptable);
     }
 
     [Fact]
-    public void UnknownReleaseType_DeniedEvenWithKnownTriplet()
+    public void UnknownReleaseType_IsAttemptNotDenied()
     {
         var matrix = Matrix(V2611);
-        var decision = matrix.Evaluate(FieldId.TotalEffectStrength, UnknownReleaseType, isRegistered: true, proposedValue: 50);
-        Assert.Equal(WriteDecisionKind.Denied, decision.Kind);
-        Assert.Equal(WriteDenyReason.UnknownFirmwareTuple, decision.Reason);
+        var decision = matrix.Evaluate(FieldId.TotalEffectStrength, UnknownReleaseType, isRegistered: true, index: 0, proposedValue: 50);
+        Assert.Equal(WriteDecisionKind.UnprovenAttempt, decision.Kind);
+        Assert.Equal(WriteDenyReason.None, decision.Reason);
     }
 
     [Fact]
@@ -52,12 +58,13 @@ public sealed class FirmwareCompatibilityTests
     public void ExactTuplePerFieldProof_AdmitsOnlyThatFieldAndTuple()
     {
         var proof = new WriteProof(FieldId.DirectXSpringStrength, V2611, wasRegistered: true, "E6 bench protocol #1");
-        var matrix = new FirmwareCompatibility([V2611, V2415], [proof]);
+        var matrix = new FirmwareCompatibility([proof]);
 
         Assert.Equal(WriteDecisionKind.WriteAdmitted,
             matrix.Evaluate(FieldId.DirectXSpringStrength, V2611, isRegistered: true, index: 0, proposedValue: 50).Kind);
-        // Same field, different exact tuple: proof does not transfer.
-        Assert.Equal(WriteDecisionKind.ResearchCandidate,
+        // Same field, different exact tuple: proof does not transfer as admission;
+        // the value is license/catalog valid, so it is an attempt (E12.3/R6).
+        Assert.Equal(WriteDecisionKind.UnprovenAttempt,
             matrix.Evaluate(FieldId.DirectXSpringStrength, V2415, isRegistered: true, index: 0, proposedValue: 50).Kind);
         // Different field, same tuple: proof does not transfer.
         Assert.Equal(WriteDecisionKind.ResearchCandidate,
@@ -71,7 +78,7 @@ public sealed class FirmwareCompatibilityTests
     public void ProofWithBlankEvidenceSource_NeverAdmits()
     {
         var proof = new WriteProof(FieldId.DirectXSpringStrength, V2611, wasRegistered: true, " ");
-        var matrix = new FirmwareCompatibility([V2611], [proof]);
+        var matrix = new FirmwareCompatibility([proof]);
         Assert.Equal(WriteDecisionKind.ResearchCandidate,
             matrix.Evaluate(FieldId.DirectXSpringStrength, V2611, isRegistered: true, proposedValue: 50).Kind);
     }
@@ -118,7 +125,7 @@ public sealed class FirmwareCompatibilityTests
         // IGain is admitted by its exact transition (110) and 0-500 range
         // admission; an injected legacy proof is still honoured as a
         // range entry over the catalog semantic range (mechanism check).
-        var baseline = new FirmwareCompatibility([V2611]);
+        var baseline = new FirmwareCompatibility();
         Assert.Equal(WriteDecisionKind.WriteAdmitted,
             baseline.Evaluate(FieldId.PGain, V2611, isRegistered: true, index: 0, proposedValue: 11).Kind);
         var pgain50 = baseline.Evaluate(FieldId.PGain, V2611, isRegistered: true, index: 0, proposedValue: 50);
@@ -128,32 +135,36 @@ public sealed class FirmwareCompatibilityTests
         Assert.Equal(WriteDecisionKind.WriteAdmitted, igain101.Kind);
 
         var iProof = new WriteProof(FieldId.IGain, V2611, wasRegistered: true, "W5 bench protocol");
-        var withProof = new FirmwareCompatibility([V2611], [iProof]);
+        var withProof = new FirmwareCompatibility([iProof]);
         Assert.Equal(WriteDecisionKind.WriteAdmitted,
             withProof.Evaluate(FieldId.IGain, V2611, isRegistered: true, index: 0, proposedValue: 101).Kind);
     }
 
     [Fact]
-    public void DynamicDampening_DeniedWithoutProofOnAllTuples()
+    public void DynamicDampening_LicenseGated_NotVersionGated()
     {
-        // E6 admission P3: conflicting sources even for 26.1.1 — write-denied for every
-        // tuple until a per-tuple bench proof exists. Other fields are unaffected.
+        // E12.3 (R2): DynamicDampening is a PRO field. In Light it is denied on
+        // every tuple (license rule); in PRO it follows normal admission/attempt
+        // rules — admitted on the bench tuple, attempted elsewhere.
         var matrix = Matrix(V2414, V2415, V2611);
 
-        Assert.Equal(WriteDecisionKind.Denied,
+        // Without a concrete index: candidate at most, on every tuple.
+        Assert.Equal(WriteDecisionKind.ResearchCandidate,
             matrix.Evaluate(FieldId.DynamicDampeningStrength, V2414, isRegistered: true, proposedValue: 50).Kind);
-        Assert.Equal(WriteDecisionKind.Denied,
+        Assert.Equal(WriteDecisionKind.ResearchCandidate,
             matrix.Evaluate(FieldId.DynamicDampeningStrength, V2415, isRegistered: true, proposedValue: 50).Kind);
-        // E8.6: the RC.26.1.1 PRO tuple now carries exact DynamicDampening proof
-        // entries (12<->50, E8.5.3 group). Without a concrete index there is no
-        // value proof, so it reaches ResearchCandidate; with index+exact value it
-        // is admitted. Other tuples and Light stay denied (no proof entries).
         Assert.Equal(WriteDecisionKind.ResearchCandidate,
             matrix.Evaluate(FieldId.DynamicDampeningStrength, V2611, isRegistered: true, proposedValue: 50).Kind);
+        // With a concrete pair: admitted on the proven tuple, attempted elsewhere.
+        Assert.Equal(WriteDecisionKind.UnprovenAttempt,
+            matrix.Evaluate(FieldId.DynamicDampeningStrength, V2415, isRegistered: true, index: 0, proposedValue: 50).Kind);
         Assert.Equal(WriteDecisionKind.WriteAdmitted,
             matrix.Evaluate(FieldId.DynamicDampeningStrength, V2611, isRegistered: true, index: 0, proposedValue: 50).Kind);
+        // Light: denied by license on every tuple.
         Assert.Equal(WriteDecisionKind.Denied,
             matrix.Evaluate(FieldId.DynamicDampeningStrength, V2611, isRegistered: false, proposedValue: 50).Kind);
+        Assert.Equal(WriteDecisionKind.Denied,
+            matrix.Evaluate(FieldId.DynamicDampeningStrength, V2415, isRegistered: false, index: 0, proposedValue: 50).Kind);
     }
 
     [Theory]
@@ -170,11 +181,13 @@ public sealed class FirmwareCompatibilityTests
     public void DynamicDampening_WithPerTupleProof_PassesToNormalAdmissionRules()
     {
         var proof = new WriteProof(FieldId.DynamicDampeningStrength, V2611, wasRegistered: true, "E6 bench protocol (future)");
-        var matrix = new FirmwareCompatibility([V2611, V2415], [proof]);
+        var matrix = new FirmwareCompatibility([proof]);
 
         Assert.Equal(WriteDecisionKind.WriteAdmitted,
             matrix.Evaluate(FieldId.DynamicDampeningStrength, V2611, isRegistered: true, index: 0, proposedValue: 50).Kind);
-        Assert.Equal(WriteDecisionKind.Denied,
+        // E12.3: the other tuple is an attempt under identical license/value
+        // rules, not a version denial.
+        Assert.Equal(WriteDecisionKind.UnprovenAttempt,
             matrix.Evaluate(FieldId.DynamicDampeningStrength, V2415, isRegistered: true, index: 0, proposedValue: 50).Kind);
     }
 
@@ -221,20 +234,57 @@ public sealed class FirmwareCompatibilityTests
     }
 
     [Fact]
-    public void IntegratedSpring_NotYetInFirmwareBefore2414()
+    public void IntegratedSpring_OlderTuple_IsAttemptNotBlockedByIntroducedIn()
     {
+        // E12.3 (R1): the IntroducedIn version gate is gone. Availability is
+        // decided by catalog/license/allowed values and the read-back verdict.
         var older = new FirmwareVersion(1, 24, 1, 3);
         var matrix = Matrix(older);
-        var decision = matrix.Evaluate(FieldId.IntegratedSpringStrength, older, isRegistered: true, proposedValue: 50);
-        Assert.Equal(WriteDecisionKind.Denied, decision.Kind);
-        Assert.Equal(WriteDenyReason.FieldNotYetInFirmware, decision.Reason);
+        var decision = matrix.Evaluate(FieldId.IntegratedSpringStrength, older, isRegistered: true, index: 0, proposedValue: 50);
+        Assert.Equal(WriteDecisionKind.UnprovenAttempt, decision.Kind);
+    }
+
+    [Theory]
+    [InlineData(1, 24, 1, 4)]
+    [InlineData(1, 24, 1, 5)]
+    [InlineData(1, 26, 1, 1)]
+    [InlineData(2, 30, 0, 0)]
+    [InlineData(9, 26, 1, 1)]
+    public void ArbitraryVersions_SameLicenseAndValueRules(byte releaseType, byte major, byte minor, byte patch)
+    {
+        // E12.3 scenario matrix on simulators: RC.24.1.4, RC.24.1.5, RC.26.1.1,
+        // a hypothetical future version and another ReleaseType all follow the
+        // same license/value rules; only the proven tuple upgrades to admitted.
+        var matrix = Matrix();
+        var version = new FirmwareVersion(releaseType, major, minor, patch);
+        bool proven = version.Equals(V2611);
+
+        Assert.Equal(proven ? WriteDecisionKind.WriteAdmitted : WriteDecisionKind.UnprovenAttempt,
+            matrix.Evaluate(FieldId.TotalEffectStrength, version, isRegistered: true, index: 0, proposedValue: 50).Kind);
+        Assert.Equal(proven ? WriteDecisionKind.WriteAdmitted : WriteDecisionKind.UnprovenAttempt,
+            matrix.Evaluate(FieldId.TotalEffectStrength, version, isRegistered: false, index: 0, proposedValue: 50).Kind);
+        // Light-unavailable field stays denied on every version.
+        var lightDenied = matrix.Evaluate(FieldId.DirectXSpringStrength, version, isRegistered: false, index: 0, proposedValue: 50);
+        Assert.Equal(WriteDecisionKind.Denied, lightDenied.Kind);
+        Assert.Equal(WriteDenyReason.NotRegisteredLightPolicy, lightDenied.Reason);
+        // DenyAlways stays denied on every version.
+        Assert.Equal(WriteDenyReason.DenyAlwaysField,
+            matrix.Evaluate(FieldId.AmplifierGain, version, isRegistered: true, index: 0, proposedValue: 1).Reason);
+        // Invalid value is denied identically on every version (R6).
+        var invalid = matrix.Evaluate(FieldId.TotalEffectStrength, version, isRegistered: true, index: 0, proposedValue: 101);
+        Assert.Equal(WriteDecisionKind.Denied, invalid.Kind);
+        Assert.Equal(WriteDenyReason.InvalidProposedValue, invalid.Reason);
+        // Direction value 0 is outside the allowed set on every version (R5/R6).
+        var badDirection = matrix.Evaluate(FieldId.EncoderDirection, version, isRegistered: true, index: 0, proposedValue: 0);
+        Assert.Equal(WriteDecisionKind.Denied, badDirection.Kind);
+        Assert.Equal(WriteDenyReason.InvalidProposedValue, badDirection.Reason);
     }
 
     [Fact]
     public void AdmissionRequiresConcreteValidIndexAndValue()
     {
         var proof = new WriteProof(FieldId.TotalEffectStrength, V2611, wasRegistered: true, "E6 bench protocol #42");
-        var matrix = new FirmwareCompatibility([V2611], [proof]);
+        var matrix = new FirmwareCompatibility([proof]);
         FieldId field = FieldId.TotalEffectStrength;
 
         // Missing concrete value/index: candidate at most, never admitted.
@@ -267,7 +317,7 @@ public sealed class FirmwareCompatibilityTests
     public void Admission_UnknownFieldId_IsDenied()
     {
         var proof = new WriteProof((FieldId)14, V2611, wasRegistered: true, "E6 bench protocol #43");
-        var matrix = new FirmwareCompatibility([V2611], [proof]);
+        var matrix = new FirmwareCompatibility([proof]);
         var decision = matrix.Evaluate((FieldId)14, V2611, isRegistered: true, index: 0, proposedValue: 1);
         Assert.Equal(WriteDecisionKind.Denied, decision.Kind);
         Assert.Equal(WriteDenyReason.UnknownField, decision.Reason);
@@ -282,7 +332,7 @@ public sealed class FirmwareCompatibilityTests
         // proof admits; outside it there is no value proof and the
         // unconfirmed-range gate still denies.
         var proof = new WriteProof(FieldId.MotionRange, V2611, wasRegistered: true, "E6 bench protocol #44");
-        var matrix = new FirmwareCompatibility([V2611], [proof]);
+        var matrix = new FirmwareCompatibility([proof]);
         var inside = matrix.Evaluate(FieldId.MotionRange, V2611, isRegistered: true, index: 0, proposedValue: 900);
         Assert.Equal(WriteDecisionKind.WriteAdmitted, inside.Kind);
         var outside = matrix.Evaluate(FieldId.MotionRange, V2611, isRegistered: true, index: 0, proposedValue: 2701);

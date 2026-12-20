@@ -124,6 +124,9 @@ internal sealed class ProbeFakeChannel : IFFBeastChannel
     /// <summary>When set, SendSaveReport throws this exception and applies nothing.</summary>
     public Exception? SaveException { get; set; }
 
+    /// <summary>When set, SendGenericCommandReport throws this exception and records nothing.</summary>
+    public Exception? GenericException { get; set; }
+
     /// <summary>When true, the emulator disconnects right after a successful Save send (device reboot after save).</summary>
     public bool DisconnectAfterSaveSend { get; set; }
 
@@ -302,6 +305,8 @@ internal sealed class ProbeFakeChannel : IFFBeastChannel
         }
         if (authorization is null || !authorization.TryConsumeForCommand(this, apiBuffer[1]))
             throw new InvalidOperationException("Fake channel: valid one-time generic command authorization required.");
+        if (GenericException is not null)
+            throw GenericException;
         SentReports.Add(apiBuffer.ToArray());
         if (DisconnectAfterGenericSend)
             Disconnect();

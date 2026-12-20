@@ -32,7 +32,7 @@ public sealed class SettingsSaveSessionTests
 
     private static SettingsWriteSession WriteSession(ProbeFakeChannel channel)
         => new(channel,
-            new FirmwareCompatibility([Fw2611]),
+            new FirmwareCompatibility(),
             WriteTransitionProfile.E6Static);
 
     [Fact]
@@ -45,7 +45,7 @@ public sealed class SettingsSaveSessionTests
             EnqueueSnapshot(channel, staticValue: 2);
         var writeSession = new SettingsWriteSession(
             channel,
-            new FirmwareCompatibility([Fw2611], [new WriteProof(FieldId.StaticDampeningStrength, Fw2611, wasRegistered: true, "E6-0 emulator protocol")]),
+            new FirmwareCompatibility([new WriteProof(FieldId.StaticDampeningStrength, Fw2611, wasRegistered: true, "E6-0 emulator protocol")]),
             WriteTransitionProfile.E6Static);
         SettingsSnapshot original = writeSession.CaptureSnapshot();
         SettingsWriteResult write = writeSession.WriteFieldAndVerify(original, FieldId.StaticDampeningStrength, index: 0, targetValue: 3);
@@ -186,6 +186,25 @@ public sealed class SettingsSaveSessionTests
 
         Assert.Equal(SaveOutcome.Unconfirmed, result.Outcome);
         Assert.Empty(channel.SentSaveReports);
+    }
+
+    [Fact]
+    public void SendSave_PreSendReportRefused_DeniedWithoutLockout()
+    {
+        var channel = new ProbeFakeChannel(ProbeBuffers.Candidate())
+        {
+            SaveException = new ReportRefusedException("simulated pre-send Save refusal"),
+        };
+        EnqueueSnapshot(channel, staticValue: 2); // original
+        EnqueueSnapshot(channel, staticValue: 3); // fresh pre-Save
+        var saveSession = new SettingsSaveSession(channel);
+        SettingsSnapshot original = saveSession.CaptureSnapshot();
+
+        SaveResult result = saveSession.SendSaveAfterVerify(original, expectedStatic: 3);
+
+        Assert.Equal(SaveOutcome.Denied, result.Outcome);
+        Assert.Empty(channel.SentSaveReports);
+        Assert.False(ProcessWriteLockout.IsLatched);
     }
 
     [Fact]

@@ -37,10 +37,6 @@ internal static class VendorRules
             s.MaxInputReportLength, s.MaxOutputReportLength, s.MaxFeatureReportLength, s.ProductName);
     }
 
-    public static bool IsVendorCandidate(HidDeviceCandidate c)
-        => c.VendorId == VendorId && c.ProductId == ProductId
-           && c.UsagePage == VendorUsagePage && c.Usage == VendorUsage;
-
     /// <summary>Throws with a precise diagnostic unless the candidate is the one strict vendor interface with 65-byte buffers.</summary>
     public static void ValidateOpenable(HidDeviceCandidate c)
     {

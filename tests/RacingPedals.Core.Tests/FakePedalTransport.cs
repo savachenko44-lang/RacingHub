@@ -67,6 +67,12 @@ public sealed class FakePedalsTransport : IPedalsTransport
 
     public string? AutoDataReply { get; set; }
 
+    /// <summary>Invoked with the 1-based open index before a link is returned
+    /// (landing-race tests, E8 I-5).</summary>
+    public Action<int>? OpenInterceptor { get; set; }
+
+    private int _openCount;
+
     public IReadOnlyList<string> GetPortNames() => AllPorts;
 
     public IReadOnlyList<string> FindCandidatePorts() => Candidates;
@@ -83,6 +89,7 @@ public sealed class FakePedalsTransport : IPedalsTransport
             };
         }
 
+        OpenInterceptor?.Invoke(++_openCount);
         LastLink = new FakePedalLink(portName) { AutoDataReply = AutoDataReply };
         return LastLink;
     }
