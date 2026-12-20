@@ -1,5 +1,7 @@
 # Racing Hub
 
+[![CI](https://github.com/savachenko44-lang/RacingHub/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/savachenko44-lang/RacingHub/actions/workflows/ci.yml)
+
 **English** | [Русский](README_RU.md)
 
 Racing Hub is a free application with open source code for configuring
@@ -204,6 +206,8 @@ kept). To start with a completely clean slate, delete
    the autostart entry is updated to the current executable path. After
    updating the portable version or switching to the installer, the old
    portable folder can be deleted.
+
+**Important:** after upgrading to Racing Hub 0.4.0, do not run older versions without backing up your application settings. Older versions may overwrite the settings file and remove parameters introduced in 0.4.0.
 
 ## Updates
 

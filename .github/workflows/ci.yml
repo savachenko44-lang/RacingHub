@@ -1,5 +1,6 @@
-# Racing Hub CI — build, full test suite and (on version tags) a release
-# package artifact (Inno Setup installer + portable ZIP, each with SHA-256).
+# Racing Hub CI — build, full test suite and (on version tags or manual
+# workflow_dispatch with package=true) a release package artifact
+# (Inno Setup installer + portable ZIP, each with SHA-256).
 #
 # This workflow NEVER creates or publishes a GitHub Release. Publishing is
 # manual: download the artifact of a tag run, verify the SHA-256, then

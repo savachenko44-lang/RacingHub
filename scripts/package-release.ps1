@@ -59,6 +59,177 @@ function Invoke-DotnetStep {
     }
 }
 
+# --- Smoke helpers: first-run WelcomeDialog and window state ----------------
+function Initialize-SmokeNative {
+    if ('RacingHub.SmokeNative' -as [type]) { return }
+    Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+
+namespace RacingHub
+{
+    public static class SmokeNative
+    {
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        public static extern bool IsWindow(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        public static extern bool IsWindowEnabled(IntPtr hWnd);
+    }
+}
+'@
+}
+
+function Initialize-SmokeAutomation {
+    if ('System.Windows.Automation.AutomationElement' -as [type]) { return }
+
+    try {
+        Add-Type -AssemblyName UIAutomationTypes -ErrorAction Stop
+        Add-Type -AssemblyName UIAutomationClient -ErrorAction Stop
+        if ('System.Windows.Automation.AutomationElement' -as [type]) { return }
+    } catch {
+        # Fall through to the WindowsDesktop shared framework below.
+    }
+
+    $dotnetRoot = Split-Path -Parent $script:DotnetExe
+    $sharedRoot = Join-Path $dotnetRoot 'shared\Microsoft.WindowsDesktop.App'
+    if (-not (Test-Path -LiteralPath $sharedRoot)) {
+        throw 'UI Automation assemblies were not found (UIAutomationClient/UIAutomationTypes).'
+    }
+    $runtimeMajor = [Environment]::Version.Major
+    $dirs = @(Get-ChildItem -LiteralPath $sharedRoot -Directory |
+        Sort-Object { [version]$_.Name } -Descending)
+    $preferred = @($dirs | Where-Object { $_.Name.Split('.')[0] -eq "$runtimeMajor" })
+    $others = @($dirs | Where-Object { $_.Name.Split('.')[0] -ne "$runtimeMajor" })
+    foreach ($dir in @($preferred + $others)) {
+        $typesPath = Join-Path $dir.FullName 'UIAutomationTypes.dll'
+        $clientPath = Join-Path $dir.FullName 'UIAutomationClient.dll'
+        if (-not (Test-Path -LiteralPath $typesPath) -or -not (Test-Path -LiteralPath $clientPath)) {
+            continue
+        }
+        try {
+            [void][System.Reflection.Assembly]::LoadFrom($typesPath)
+            [void][System.Reflection.Assembly]::LoadFrom($clientPath)
+            if ('System.Windows.Automation.AutomationElement' -as [type]) { return }
+        } catch {
+            # Try another installed WindowsDesktop runtime.
+        }
+    }
+    throw 'Failed to load UI Automation assemblies.'
+}
+
+function Find-SmokeWelcomeStartButton {
+    param([int]$ProcessId, [IntPtr]$MainWindowHandle)
+
+    $root = [System.Windows.Automation.AutomationElement]::RootElement
+    $pidCondition = [System.Windows.Automation.PropertyCondition]::new(
+        [System.Windows.Automation.AutomationElement]::ProcessIdProperty, $ProcessId)
+    $windows = $root.FindAll([System.Windows.Automation.TreeScope]::Children, $pidCondition)
+    $windowCondition = [System.Windows.Automation.PropertyCondition]::new(
+        [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+        [System.Windows.Automation.ControlType]::Window)
+    $candidates = @()
+    foreach ($rootWindow in $windows) {
+        if ([IntPtr]$rootWindow.Current.NativeWindowHandle -ne $MainWindowHandle) {
+            $candidates += $rootWindow
+        }
+        # Owned modal windows can appear nested under the owner in the UIA tree.
+        $nestedWindows = $rootWindow.FindAll(
+            [System.Windows.Automation.TreeScope]::Descendants, $windowCondition)
+        foreach ($nestedWindow in $nestedWindows) {
+            if ([IntPtr]$nestedWindow.Current.NativeWindowHandle -ne $MainWindowHandle) {
+                $candidates += $nestedWindow
+            }
+        }
+    }
+
+    foreach ($window in $candidates) {
+        $startCondition = [System.Windows.Automation.PropertyCondition]::new(
+            [System.Windows.Automation.AutomationElement]::AutomationIdProperty, 'StartButton')
+        $start = $window.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $startCondition)
+        if ($null -eq $start) {
+            # Welcome_Start from Strings.resx / Strings.en.resx (ASCII-safe source).
+            $startNames = @(
+                [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('0J3QsNGH0LDRgtGMINGA0LDQsdC+0YLRgw==')),
+                'Get started'
+            )
+            foreach ($name in $startNames) {
+                $nameCondition = [System.Windows.Automation.PropertyCondition]::new(
+                    [System.Windows.Automation.AutomationElement]::NameProperty, $name)
+                $named = $window.FindAll([System.Windows.Automation.TreeScope]::Descendants, $nameCondition)
+                foreach ($candidate in $named) {
+                    if ($candidate.Current.ControlType -eq [System.Windows.Automation.ControlType]::Button) {
+                        $start = $candidate
+                        break
+                    }
+                }
+                if ($null -ne $start) { break }
+            }
+        }
+        if ($null -ne $start -and $start.Current.IsEnabled) {
+            return @{
+                WindowHandle = [IntPtr]$window.Current.NativeWindowHandle
+                StartButton = $start
+            }
+        }
+    }
+    return $null
+}
+
+function Complete-SmokeFirstRunWelcome {
+    param([System.Diagnostics.Process]$Process)
+
+    Initialize-SmokeNative
+    $Process.Refresh()
+    $mainHandle = [IntPtr]$Process.MainWindowHandle
+    if ($mainHandle -eq [IntPtr]::Zero) {
+        throw 'RacingHub main window handle is unavailable during smoke.'
+    }
+    if ([RacingHub.SmokeNative]::IsWindowEnabled($mainHandle)) {
+        return $false
+    }
+
+    Initialize-SmokeAutomation
+    Write-Host '==> Smoke: first run detected, completing WelcomeDialog via UI Automation (Start button).'
+    $deadline = (Get-Date).AddSeconds(30)
+    $welcome = $null
+    while ((Get-Date) -lt $deadline) {
+        $Process.Refresh()
+        if ($Process.HasExited) {
+            throw "RacingHub.exe exited while waiting for the WelcomeDialog (code $($Process.ExitCode))."
+        }
+        $welcome = Find-SmokeWelcomeStartButton -ProcessId $Process.Id -MainWindowHandle $mainHandle
+        if ($null -ne $welcome) { break }
+        Start-Sleep -Milliseconds 200
+    }
+    if ($null -eq $welcome) {
+        throw 'RacingHub main window is disabled but the WelcomeDialog Start button did not appear within 30 seconds.'
+    }
+
+    $invoke = $welcome.StartButton.GetCurrentPattern(
+        [System.Windows.Automation.InvokePattern]::Pattern)
+    $invoke.Invoke()
+
+    $deadline = (Get-Date).AddSeconds(30)
+    while ((Get-Date) -lt $deadline) {
+        $Process.Refresh()
+        if ($Process.HasExited) {
+            throw "RacingHub.exe exited after completing the WelcomeDialog (code $($Process.ExitCode))."
+        }
+        $currentMain = [IntPtr]$Process.MainWindowHandle
+        $dialogClosed = -not [RacingHub.SmokeNative]::IsWindow($welcome.WindowHandle)
+        $mainEnabled = $currentMain -ne [IntPtr]::Zero -and
+            [RacingHub.SmokeNative]::IsWindowEnabled($currentMain)
+        if ($dialogClosed -and $mainEnabled) {
+            return $true
+        }
+        Start-Sleep -Milliseconds 200
+    }
+    throw 'RacingHub main window did not become available after completing the WelcomeDialog within 30 seconds.'
+}
+
 # --- Resolve source directory and pinned SDK version -------------------------
 if ([string]::IsNullOrWhiteSpace($SourceDir)) {
     $SourceDir = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
@@ -321,7 +492,10 @@ try {
             if (-not $windowSeen) {
                 throw 'RacingHub main window did not appear within 30 seconds.'
             }
-            [void]$proc.CloseMainWindow()
+            [void](Complete-SmokeFirstRunWelcome -Process $proc)
+            if (-not $proc.CloseMainWindow()) {
+                throw 'RacingHub.exe CloseMainWindow returned false (main window is unavailable or disabled).'
+            }
             if (-not $proc.WaitForExit(15000)) {
                 throw 'RacingHub.exe did not exit within 15 seconds after CloseMainWindow.'
             }
