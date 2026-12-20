@@ -110,16 +110,9 @@ application and is not affiliated with FFBeast.
 
 ## Supported hardware
 
-- **FFBeast wheel bases (Light and PRO licenses)** with firmware
-  **RC.26.1.1**. Support for both licenses was verified on real hardware.
-- Available settings depend on your license. On other firmware versions the
-  settings are editable too: every write is verified by reading the value
-  back, and the controller's actual value is always shown to you. Settings
-  your license does not support are shown disabled or locked — Racing Hub
-  never bypasses the controller's own restrictions. Editing, presets and Save
-  depend on protocol, license and safety checks; there is no separate list of
-  allowed firmware versions, and this does not extend compatibility to
-  unverified firmware.
+- **FFBeast wheel bases (Light and PRO licenses).** Support for both licenses has been verified on real hardware.
+- Available settings depend on the controller's capabilities and license. Racing Hub does not restrict parameter editing based on the firmware version number. Compatibility with all firmware versions is not guaranteed.
+- Every write is verified by reading the value back, and the controller's actual value is always shown to you. Settings your license does not support are shown disabled or locked — Racing Hub never bypasses the controller's own restrictions. Editing, presets and Save depend on protocol, license and safety checks.
 - **Windows 11 (64-bit)** is the tested operating system. Windows 10 has not
   been tested. The minimum window client area is 1280×720 and is calculated
   for the current display scaling; resizing is smooth, and the main window
