@@ -110,32 +110,7 @@ public sealed class E3MainPageTests
     /// when another window covers the target, the test is skipped explicitly
     /// instead of moving the cursor to an unrelated desktop point.</summary>
     private static void RequireInteractiveWindow(Window window)
-    {
-        if (!Environment.UserInteractive)
-        {
-            Assert.Skip("Real-cursor test skipped: non-interactive desktop session.");
-        }
-
-        if (PresentationSource.FromVisual(window)?.CompositionTarget is null)
-        {
-            Assert.Fail("Real-cursor test requires a composed visible window.");
-        }
-
-        double left = window.Left;
-        double top = window.Top;
-        double width = window.ActualWidth;
-        double height = window.ActualHeight;
-        double screenLeft = SystemParameters.VirtualScreenLeft;
-        double screenTop = SystemParameters.VirtualScreenTop;
-        double screenRight = screenLeft + SystemParameters.VirtualScreenWidth;
-        double screenBottom = screenTop + SystemParameters.VirtualScreenHeight;
-        if (left < screenLeft || top < screenTop || left + width > screenRight || top + height > screenBottom)
-        {
-            Assert.Skip("Real-cursor test skipped: window does not fit the virtual screen bounds.");
-        }
-
-        UiTestSupport.EnsureRealInputForeground(window);
-    }
+        => UiTestSupport.EnsureInteractiveWindowReady(window, "E3 real-cursor test");
 
     private static void TypeText(UIElement target, string text)
     {
@@ -501,6 +476,7 @@ public sealed class E3MainPageTests
     }
 
     [Fact]
+    [Trait("Category", "RealInput")]
     public void MainPage_MotionRangeBox_RealMouseHitAndKeyboardEntry_UpdatesSliderAndDevice()
     {
         StaTestHost.Run(() =>
@@ -615,7 +591,13 @@ public sealed class E3MainPageTests
                     };
                     timer.Start();
                     Dispatcher.PushFrame(frame);
-                    Assert.True(condition(), "timed out waiting for condition");
+                    if (!condition())
+                    {
+                        string diagnostics = UiTestSupport.RecentInputDiagnostics();
+                        Assert.Fail("timed out waiting for condition" +
+                            (diagnostics.Length == 0 ? string.Empty
+                                : Environment.NewLine + "Real-input diagnostics:" + Environment.NewLine + diagnostics));
+                    }
                 }
 
                 PumpUntilCondition(() => channel.SentWrites.Any(w =>
@@ -658,6 +640,7 @@ public sealed class E3MainPageTests
     }
 
     [Fact]
+    [Trait("Category", "RealInput")]
     public void MainPage_MotionRangeBox_FreeCardClick_CommitsOnce_AndClearsFocus()
     {
         StaTestHost.Run(() =>

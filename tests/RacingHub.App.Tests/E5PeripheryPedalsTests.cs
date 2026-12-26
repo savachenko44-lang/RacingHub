@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using FFBeast.Core.Protocol;
+using RacingHub.App.Localization;
 using RacingHub.App.Tests.VisualVerification;
 using RacingHub.App.ViewModels;
 using RacingHub.App.Views;
@@ -189,6 +190,35 @@ public sealed class E5PeripheryPedalsTests
         });
     }
 
+    [Fact]
+    public void AdaptiveTokens_DropdownFontSize_UsesViewModelWidthIndependentOfScreen()
+    {
+        StaTestHost.Run(() =>
+        {
+            MainViewModel vm = TestVms.Create(new LocalizationService("en"), "main", _ => { }, _ => { });
+            try
+            {
+                vm.WindowWidth = 1280;
+                vm.WindowHeight = 720;
+                Assert.Equal(16.0, vm.DropdownFontSize, 2);
+
+                vm.WindowWidth = 1600;
+                vm.WindowHeight = 900;
+                Assert.True(vm.DropdownFontSize > 16.0,
+                    $"expected enlarged dropdown token at VM width 1600, got {vm.DropdownFontSize}");
+                Assert.Equal(17.0, vm.DropdownFontSize, 2);
+
+                vm.WindowWidth = 1920;
+                vm.WindowHeight = 1032;
+                Assert.Equal(18.0, vm.DropdownFontSize, 2);
+            }
+            finally
+            {
+                vm.Dispose();
+            }
+        });
+    }
+
     [Theory]
     [InlineData("ru", "gpio")]
     [InlineData("ru", "buttons")]
@@ -201,7 +231,15 @@ public sealed class E5PeripheryPedalsTests
             RenderPeriphery(VisualLicense.Pro, lang, tab, (ctx, page) =>
             {
                 MainViewModel vm = ctx.Vm;
+                // Drive the adaptive token from the view-model contract instead
+                // of relying on the physical test desktop size; this keeps the
+                // visual binding integration check valid on any CI resolution.
+                vm.WindowWidth = 1600;
+                vm.WindowHeight = 900;
+                ctx.Window.UpdateLayout();
+
                 Assert.True(vm.DropdownFontSize > 16.0, $"expected enlarged dropdown token, got {vm.DropdownFontSize}");
+                Assert.Equal(17.0, vm.DropdownFontSize, 2);
                 ComboBox[] combos = Descendants<ComboBox>(page)
                     .Where(c => c.IsVisible && c.ActualWidth > 0 && c.ActualHeight > 0)
                     .ToArray();

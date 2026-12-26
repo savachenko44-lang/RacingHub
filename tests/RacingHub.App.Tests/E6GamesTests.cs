@@ -121,6 +121,7 @@ public sealed class E6GamesTests
     {
         _ = page;
         Window window = Assert.IsAssignableFrom<Window>(Window.GetWindow(checkBox));
+        UiTestSupport.EnsureInteractiveWindowGeometry(window, "E6 Power Limit toggle");
         UiTestSupport.RealLeftClick(
             window,
             checkBox.PointToScreen(new Point(checkBox.ActualWidth / 2, checkBox.ActualHeight / 2)),
@@ -131,6 +132,7 @@ public sealed class E6GamesTests
     private static void RealClick(FrameworkElement element)
     {
         Window window = Assert.IsAssignableFrom<Window>(Window.GetWindow(element));
+        UiTestSupport.EnsureInteractiveWindowGeometry(window, "E6 real click");
         UiTestSupport.RealLeftClick(
             window,
             element.PointToScreen(new Point(element.ActualWidth / 2, element.ActualHeight / 2)),
@@ -140,6 +142,7 @@ public sealed class E6GamesTests
     private static void SelectComboItemByUser(ComboBox combo, Guid presetId)
     {
         Window window = Assert.IsAssignableFrom<Window>(Window.GetWindow(combo));
+        UiTestSupport.EnsureInteractiveWindowGeometry(window, "E6 combo selection");
         UiTestSupport.EnsureRealInputForeground(window);
         combo.Focus();
         UiTestSupport.PumpUntil(() => combo.IsKeyboardFocused, "preset combo keyboard focus", 2000);
@@ -223,6 +226,7 @@ public sealed class E6GamesTests
     }
 
     [Fact]
+    [Trait("Category", "RealInput")]
     public void RealComboBox_MouseDownHold_SelectionCommitsToBinding()
     {
         StaTestHost.Run(() =>
@@ -245,6 +249,7 @@ public sealed class E6GamesTests
             {
                 window.Show();
                 PumpMs(300);
+                UiTestSupport.EnsureInteractiveWindowGeometry(window, "E6 RealComboBox_MouseDownHold");
                 Grid row = FindGameRow(window, "G1");
                 ComboBox combo = FindCombo(row);
                 UiTestSupport.RealClickWithHold(
@@ -289,6 +294,7 @@ public sealed class E6GamesTests
     }
 
     [Fact]
+    [Trait("Category", "RealInput")]
     public void UnboundGame_ComboPlaceholder_HidesDuringDialog_AndRestoresOnCancel_ReassignReplaceUnlink()
     {
         StaTestHost.Run(() =>
@@ -329,6 +335,7 @@ public sealed class E6GamesTests
             {
                 window.Show();
                 PumpMs(300);
+                UiTestSupport.EnsureInteractiveWindowGeometry(window, "E6 UnboundGame");
                 Grid row = FindGameRow(window, "G1");
                 ComboBox combo = FindCombo(row);
                 TextBlock placeholder = FindPlaceholder(row);
@@ -407,6 +414,7 @@ public sealed class E6GamesTests
     }
 
     [Fact]
+    [Trait("Category", "RealInput")]
     public void RealComboBoxUserSelection_AssignsReplacesAndReassignsAfterUnlink()
     {
         StaTestHost.Run(() =>
@@ -480,6 +488,7 @@ public sealed class E6GamesTests
                 vm.NavigateCommand.Execute("profiles");
                 vm.SelectProfilesTabCommand.Execute("games");
                 PumpMs(350);
+                UiTestSupport.EnsureInteractiveWindowGeometry(mainWindow, "E6 RealComboBoxUserSelection");
                 Grid row = FindGameRow(mainWindow, "G1");
                 ComboBox combo = FindCombo(row);
 
@@ -555,7 +564,14 @@ public sealed class E6GamesTests
                 Button unlink = FindUnlink(row);
                 RealClick(unlink);
                 PumpMs(150);
-                Assert.Equal(3, saved.Count);
+                if (saved.Count != 3)
+                {
+                    string diagnostics = UiTestSupport.RecentInputDiagnostics();
+                    Assert.Fail(
+                        $"unlink must save cleared binding: saved.Count={saved.Count}, expected=3" +
+                        (diagnostics.Length == 0 ? string.Empty
+                            : Environment.NewLine + "Real-input diagnostics:" + Environment.NewLine + diagnostics));
+                }
                 Assert.Null(vm.Games.Items.Single(i => i.Name == "G1").PresetId);
                 Assert.Equal(p1.Id, vm.Games.Items.Single(i => i.Name == "G2").PresetId);
                 Assert.DoesNotContain("G1", vm.Presets.Items.Single(p => p.Id == p1.Id).BoundGamesText, StringComparison.Ordinal);
@@ -602,6 +618,7 @@ public sealed class E6GamesTests
     }
 
     [Fact]
+    [Trait("Category", "RealInput")]
     public void RealComboBox_Assignment_PersistsToAppSettingsStore_AndRestoresAfterRestart()
     {
         StaTestHost.Run(() =>
@@ -645,6 +662,7 @@ public sealed class E6GamesTests
                 {
                     window1.Show();
                     PumpMs(300);
+                    UiTestSupport.EnsureInteractiveWindowGeometry(window1, "E6 RealComboBox_Assignment");
                     Grid row = FindGameRow(window1, "G1");
                     ComboBox combo = FindCombo(row);
                     Assert.Null(combo.SelectedItem);
@@ -811,6 +829,7 @@ public sealed class E6GamesTests
     }
 
     [Fact]
+    [Trait("Category", "RealInput")]
     public void PowerLimitCheckBox_RealMouseAndKeyboard_GrantRevoke_NoStuckCaptureOrPressedState()
     {
         StaTestHost.Run(() =>
@@ -842,6 +861,7 @@ public sealed class E6GamesTests
             {
                 window.Show();
                 PumpMs(300);
+                UiTestSupport.EnsureInteractiveWindowGeometry(window, "E6 PowerLimitCheckBox");
                 Grid row = FindGameRow(window, "G1");
                 CheckBox checkBox = FindPowerLimitCheckBox(row);
                 Assert.True(checkBox.IsEnabled);
@@ -1163,6 +1183,7 @@ public sealed class E6GamesTests
     }
 
     [Fact]
+    [Trait("Category", "RealInput")]
     public void InlineControls_BindToggleRevokeReplaceAndUnlink_UseExistingGuardedFlows()
     {
         StaTestHost.Run(() =>
@@ -1198,6 +1219,7 @@ public sealed class E6GamesTests
             {
                 window.Show();
                 PumpMs(300);
+                UiTestSupport.EnsureInteractiveWindowGeometry(window, "E6 InlineControls");
                 Grid row = FindGameRow(window, "G1");
                 ComboBox combo = FindCombo(row);
                 Assert.Null(combo.SelectedItem);

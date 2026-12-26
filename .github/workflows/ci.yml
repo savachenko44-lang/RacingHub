@@ -66,11 +66,44 @@ jobs:
         shell: pwsh
         run: dotnet build RacingHub.slnx -c Release --no-restore
 
-      - name: Test (full suite, Release)
+      # GitHub-hosted Windows runners have no owner interactive desktop and a
+      # small virtual screen. Mandatory real-input tests are tagged
+      # Category=RealInput and remain in the local full regression; CI excludes
+      # them explicitly and publishes the exact excluded test list below.
+      - name: List interactive real-input tests excluded from GitHub-hosted CI
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path artifacts/test-results | Out-Null
-          dotnet test RacingHub.slnx -c Release --no-build --no-restore 2>&1 |
+          $report = 'artifacts/test-results/excluded-real-input-tests.txt'
+          $output = & dotnet test tests/RacingHub.App.Tests/RacingHub.App.Tests.csproj `
+            -c Release --no-build --no-restore --list-tests `
+            --filter-trait 'Category=RealInput' 2>&1
+          $listExit = $LASTEXITCODE
+          $output | Tee-Object -FilePath $report
+          if ($listExit -ne 0) {
+            throw "Listing Category=RealInput tests failed with exit code $listExit."
+          }
+          $excluded = @($output | ForEach-Object { [string]$_ } |
+            Where-Object { $_ -match '^\s*RacingHub\.App\.Tests\.[A-Za-z0-9_]+\.[A-Za-z0-9_]+' })
+          if ($excluded.Count -eq 0) {
+            throw 'No Category=RealInput tests were discovered; the interactive-test split is not effective.'
+          }
+          Write-Host "Excluded interactive real-input tests ($($excluded.Count)):"
+          $excluded | ForEach-Object { Write-Host "  $_" }
+          Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value '### Interactive real-input tests excluded from GitHub-hosted CI'
+          Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value ''
+          Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "- Excluded tests: **$($excluded.Count)** (Category=RealInput). They remain mandatory in local interactive desktop runs (trait ``Category=RealInput``); full local regression runs them too."
+          Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value ''
+          Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value '```text'
+          $excluded | ForEach-Object { Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value $_ }
+          Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value '```'
+
+      - name: Test (full suite minus interactive real-input, Release)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path artifacts/test-results | Out-Null
+          dotnet test RacingHub.slnx -c Release --no-build --no-restore `
+            --filter-not-trait 'Category=RealInput' 2>&1 |
             Tee-Object -FilePath artifacts/test-results/test-output.txt
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
@@ -82,6 +115,15 @@ jobs:
           path: artifacts/test-results
           retention-days: 14
           if-no-files-found: warn
+
+      - name: Upload excluded interactive-test report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: excluded-real-input-tests-${{ github.sha }}
+          path: artifacts/test-results/excluded-real-input-tests.txt
+          retention-days: 14
+          if-no-files-found: error
 
   release-package:
     name: Release package (artifact only, no publication)

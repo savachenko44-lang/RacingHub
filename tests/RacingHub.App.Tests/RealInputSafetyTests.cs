@@ -21,6 +21,8 @@ public sealed class RealInputSafetyTests
         public bool ActivationChangesForeground { get; set; } = true;
         public int CursorX { get; set; } = 123;
         public int CursorY { get; set; } = 456;
+        public int CursorLimitX { get; set; } = int.MaxValue;
+        public int CursorLimitY { get; set; } = int.MaxValue;
         public List<uint> MouseEvents { get; } = [];
         public List<(byte Key, bool Up)> KeyEvents { get; } = [];
 
@@ -47,8 +49,8 @@ public sealed class RealInputSafetyTests
 
         public bool SetCursorPos(int x, int y)
         {
-            CursorX = x;
-            CursorY = y;
+            CursorX = Math.Min(x, CursorLimitX);
+            CursorY = Math.Min(y, CursorLimitY);
             return true;
         }
 
@@ -101,6 +103,52 @@ public sealed class RealInputSafetyTests
     }
 
     [Fact]
+    public void StaTestHost_PropagatesOriginalFailureExceptionType()
+    {
+        var ex = Assert.Throws<InvalidOperationException>(() =>
+            StaTestHost.Run(() => throw new InvalidOperationException("original failure")));
+        Assert.Contains("original failure", ex.Message);
+    }
+
+    [Fact]
+    public void InteractiveWindowGeometry_WindowOutsideVirtualScreen_ReportsBlockingReason()
+    {
+        StaTestHost.Run(() => RunWithFake((_, window) =>
+        {
+            string? reason = UiTestSupport.GetWindowBoundsFitFailure(window);
+            Assert.NotNull(reason);
+            Assert.Contains("bounds=(-2000.0,-2000.0", reason);
+        }));
+    }
+
+    [Fact]
+    public void RealInput_CursorDidNotReachTarget_FailsBeforeAnyInput()
+    {
+        StaTestHost.Run(() => RunWithFake((fake, window) =>
+        {
+            fake.CursorX = 11;
+            fake.CursorY = 22;
+            fake.CursorLimitX = 55;
+            fake.CursorLimitY = 66;
+
+            var ex = Assert.Throws<Xunit.Sdk.FailException>(() =>
+                UiTestSupport.RealLeftClick(
+                    window,
+                    new Point(100, 80),
+                    settleBeforeDownMs: 0,
+                    holdMs: 0,
+                    settleAfterUpMs: 0));
+
+            Assert.Contains("cursor did not reach target", ex.Message);
+            Assert.Empty(fake.MouseEvents);
+            Assert.Empty(fake.KeyEvents);
+            Assert.False(UiTestSupport.HasTrackedPressedInput);
+            Assert.Equal(11, fake.CursorX);
+            Assert.Equal(22, fake.CursorY);
+        }));
+    }
+
+    [Fact]
     public void RealInput_ForegroundLost_FailsBeforeAnyInput()
     {
         StaTestHost.Run(() => RunWithFake((fake, window) =>
@@ -128,7 +176,7 @@ public sealed class RealInputSafetyTests
             fake.CursorX = 10;
             fake.CursorY = 20;
 
-            Assert.Throws<Xunit.Sdk.TrueException>(() =>
+            Assert.Throws<Xunit.Sdk.FailException>(() =>
                 UiTestSupport.RealLeftClick(
                     window,
                     new Point(50, 60),

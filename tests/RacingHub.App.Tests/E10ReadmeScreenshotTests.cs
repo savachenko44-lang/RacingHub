@@ -1,5 +1,6 @@
 using System.IO;
 using System.Windows;
+using System.Windows.Media;
 using System.Windows.Threading;
 using FFBeast.Core.Models;
 using FFBeast.Core.Protocol;
@@ -64,20 +65,82 @@ public sealed class E10ReadmeScreenshotTests
         var hypercar = Preset(Guid.NewGuid(), "Hypercar", 720, 90, 20, 80);
         var mx5 = Preset(Guid.NewGuid(), "MX-5 Cup", 900, 65, 8, 40);
 
-        string windows = Environment.GetFolderPath(Environment.SpecialFolder.System);
-        string notepad = Path.Combine(windows, "notepad.exe");
-        string mspaint = Path.Combine(windows, "mspaint.exe");
-        string powershell = Path.Combine(windows, "WindowsPowerShell", "v1.0", "powershell.exe");
-        if (!File.Exists(notepad)) throw new InvalidOperationException("notepad.exe not found for demo icon: " + notepad);
-
+        // One deterministic, pre-verified icon-bearing fixture is copied to all
+        // demo EXE paths. Do not depend on optional system apps (mspaint/Paint,
+        // Windows Store aliases, etc.) whose icon resources differ by image.
+        string fixture = CreateVerifiedIconFixture(tempDir);
         string enExe = Path.Combine(tempDir, "LeMansUltimate.exe");
         string am2Exe = Path.Combine(tempDir, "AMS2.exe");
         string irExe = Path.Combine(tempDir, "iRacingUI.exe");
-        File.Copy(notepad, enExe, overwrite: true);
-        File.Copy(File.Exists(mspaint) ? mspaint : notepad, am2Exe, overwrite: true);
-        File.Copy(File.Exists(powershell) ? powershell : notepad, irExe, overwrite: true);
+        File.Copy(fixture, enExe, overwrite: true);
+        File.Copy(fixture, am2Exe, overwrite: true);
+        File.Copy(fixture, irExe, overwrite: true);
 
         return new DemoData(lmgt3, hypercar, mx5, enExe, am2Exe, irExe);
+    }
+
+    private static string CreateVerifiedIconFixture(string tempDir)
+    {
+        string windows = Environment.GetFolderPath(Environment.SpecialFolder.System);
+        string notepad = Path.Combine(windows, "notepad.exe");
+        if (!File.Exists(notepad))
+        {
+            throw new InvalidOperationException("notepad.exe not found for deterministic icon fixture: " + notepad);
+        }
+
+        string fixture = Path.Combine(tempDir, "icon-fixture.exe");
+        File.Copy(notepad, fixture, overwrite: true);
+
+        using var service = new GameIconService(action => action());
+        using var completed = new ManualResetEventSlim(false);
+        ImageSource? extracted = null;
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+        service.RequestIcon(fixture, icon =>
+        {
+            extracted = icon;
+            completed.Set();
+        });
+
+        const int fixtureTimeoutMs = 10000;
+        bool finished = completed.Wait(fixtureTimeoutMs);
+        stopwatch.Stop();
+        Assert.True(finished,
+            $"Deterministic icon fixture extraction timed out after {stopwatch.ElapsedMilliseconds} ms " +
+            $"(limit {fixtureTimeoutMs} ms): {fixture}");
+        Assert.NotNull(extracted);
+        Console.WriteLine(
+            $"[E10] Deterministic icon fixture verified: {fixture} " +
+            $"({new FileInfo(fixture).Length} bytes, extraction {stopwatch.ElapsedMilliseconds} ms)");
+        return fixture;
+    }
+
+    private static string DescribeGameIcons(IEnumerable<GameListItemViewModel> items)
+    {
+        var lines = new List<string> { "Game icon diagnostics:" };
+        foreach (GameListItemViewModel item in items)
+        {
+            bool exists = false;
+            long length = 0;
+            try
+            {
+                var info = new FileInfo(item.ExecutablePath);
+                exists = info.Exists;
+                if (exists)
+                {
+                    length = info.Length;
+                }
+            }
+            catch (Exception ex)
+            {
+                lines.Add($"  {item.Name}: file probe failed ({ex.GetType().Name}: {ex.Message})");
+            }
+
+            lines.Add(
+                $"  {item.Name}: HasIcon={item.HasIcon}, Icon={(item.Icon is null ? "null" : item.Icon.GetType().Name)}, " +
+                $"Exists={exists}, Length={length}, Path={item.ExecutablePath}");
+        }
+
+        return string.Join(Environment.NewLine, lines);
     }
 
     private static AppSettings CreateGamesSettings(DemoData data) => new()
@@ -140,20 +203,41 @@ public sealed class E10ReadmeScreenshotTests
         Dispatcher.PushFrame(frame);
     }
 
-    private static void PumpUntil(Func<bool> condition, string what, int timeoutMs = 5000)
+    private static void PumpUntil(
+        Func<bool> condition,
+        string what,
+        Func<string>? diagnostics = null,
+        int timeoutMs = 5000)
     {
         var sw = System.Diagnostics.Stopwatch.StartNew();
         while (!condition())
         {
             if (sw.ElapsedMilliseconds > timeoutMs)
             {
-                throw new TimeoutException(what);
+                throw new TimeoutException(ComposeTimeoutMessage(what, diagnostics));
             }
             PumpMs(25);
             if (sw.ElapsedMilliseconds > timeoutMs)
             {
-                throw new TimeoutException(what);
+                throw new TimeoutException(ComposeTimeoutMessage(what, diagnostics));
             }
+        }
+    }
+
+    private static string ComposeTimeoutMessage(string what, Func<string>? diagnostics)
+    {
+        if (diagnostics is null)
+        {
+            return what;
+        }
+
+        try
+        {
+            return what + Environment.NewLine + diagnostics();
+        }
+        catch (Exception ex)
+        {
+            return what + Environment.NewLine + $"Diagnostics failed: {ex.GetType().Name}: {ex.Message}";
         }
     }
 
@@ -317,8 +401,10 @@ public sealed class E10ReadmeScreenshotTests
                     },
                     inspect: ctx =>
                     {
-                        PumpUntil(() => ctx.Vm.Games.Items.Count == 3 && ctx.Vm.Games.Items.All(i => i.HasIcon),
-                            "all demo game icons should be extracted from temporary dummy EXE files");
+                        PumpUntil(
+                            () => ctx.Vm.Games.Items.Count == 3 && ctx.Vm.Games.Items.All(i => i.HasIcon),
+                            "all demo game icons should be extracted from temporary dummy EXE files",
+                            () => DescribeGameIcons(ctx.Vm.Games.Items));
                         PumpMs(150);
                         ctx.Window.UpdateLayout();
                     });

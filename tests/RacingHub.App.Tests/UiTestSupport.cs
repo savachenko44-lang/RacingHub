@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls.Primitives;
@@ -135,13 +136,112 @@ internal sealed class Win32RealInputPlatform : IRealInputPlatform
 internal static class UiTestSupport
 {
     private const uint GaRoot = 2;
+    private const int MaxInputDiagnosticEntries = 200;
     private static readonly object InputGate = new();
+    private static readonly object InputDiagnosticsGate = new();
     private static readonly HashSet<RealMouseButton> PressedMouseButtons = [];
     private static readonly HashSet<byte> PressedKeys = [];
+    private static readonly List<string> InputDiagnostics = [];
 
     internal static IRealInputPlatform Platform { get; set; } = new Win32RealInputPlatform();
 
     internal static void ResetPlatformForTests() => Platform = new Win32RealInputPlatform();
+
+    internal static string RecentInputDiagnostics()
+    {
+        lock (InputDiagnosticsGate)
+        {
+            return InputDiagnostics.Count == 0
+                ? string.Empty
+                : string.Join(Environment.NewLine, InputDiagnostics);
+        }
+    }
+
+    internal static void ClearInputDiagnostics()
+    {
+        lock (InputDiagnosticsGate)
+        {
+            InputDiagnostics.Clear();
+        }
+    }
+
+    private static string D(double value) => value.ToString("0.0", CultureInfo.InvariantCulture);
+
+    private static void LogInput(string message)
+    {
+        string line = $"[{DateTime.UtcNow:HH:mm:ss.fff}] {message}";
+        lock (InputDiagnosticsGate)
+        {
+            if (InputDiagnostics.Count >= MaxInputDiagnosticEntries)
+            {
+                InputDiagnostics.RemoveAt(0);
+            }
+
+            InputDiagnostics.Add(line);
+        }
+
+        try { Console.WriteLine("[RealInput] " + line); } catch { }
+    }
+
+    internal static string DescribeEnvironment(Window? window, Point? screenPoint = null, Popup? popup = null)
+    {
+        var parts = new List<string>();
+        IntPtr hwnd = IntPtr.Zero;
+        if (window is not null)
+        {
+            try { hwnd = GetWindowHandle(window); } catch { }
+            parts.Add($"window=0x{hwnd.ToInt64():X}");
+            parts.Add($"visible={window.IsVisible}");
+            parts.Add($"active={window.IsActive}");
+            parts.Add($"bounds=({D(window.Left)},{D(window.Top)},{D(window.ActualWidth)}x{D(window.ActualHeight)})");
+        }
+
+        parts.Add(
+            $"virtual=({D(SystemParameters.VirtualScreenLeft)},{D(SystemParameters.VirtualScreenTop)}," +
+            $"{D(SystemParameters.VirtualScreenWidth)}x{D(SystemParameters.VirtualScreenHeight)})");
+
+        if (screenPoint is { } point)
+        {
+            parts.Add($"point=({D(point.X)},{D(point.Y)})");
+        }
+
+        bool hasCursor = Platform.GetCursorPos(out int cursorX, out int cursorY);
+        parts.Add(hasCursor ? $"cursor=({cursorX},{cursorY})" : "cursor=unavailable");
+        IntPtr foreground = Platform.GetForegroundWindow();
+        parts.Add($"foreground=0x{foreground.ToInt64():X}");
+        if (window is not null)
+        {
+            parts.Add($"targetForeground={foreground == hwnd}");
+        }
+
+        if (screenPoint is { } hitPoint)
+        {
+            int x = (int)Math.Round(hitPoint.X);
+            int y = (int)Math.Round(hitPoint.Y);
+            IntPtr raw = Platform.WindowFromPoint(x, y);
+            IntPtr root = raw == IntPtr.Zero ? IntPtr.Zero : Platform.GetAncestor(raw, GaRoot);
+            parts.Add($"hitRaw=0x{raw.ToInt64():X}");
+            parts.Add($"hitRoot=0x{root.ToInt64():X}");
+        }
+
+        if (popup is not null)
+        {
+            IntPtr popupHwnd = GetPopupWindowHandle(popup);
+            parts.Add($"popup=0x{popupHwnd.ToInt64():X}");
+        }
+
+        string buttons;
+        string keys;
+        lock (InputGate)
+        {
+            buttons = string.Join(",", PressedMouseButtons);
+            keys = string.Join(",", PressedKeys);
+        }
+
+        parts.Add($"pressedButtons=[{buttons}]");
+        parts.Add($"pressedKeys=[{keys}]");
+        return string.Join(" ", parts);
+    }
 
     internal static void PumpMs(int ms)
     {
@@ -185,7 +285,14 @@ internal static class UiTestSupport
         bool ok = condition();
         if (!ok)
         {
-            Assert.Fail($"timed out waiting for: {what}");
+            string diagnostics = RecentInputDiagnostics();
+            string message = $"timed out waiting for: {what}";
+            if (diagnostics.Length > 0)
+            {
+                message += Environment.NewLine + "Real-input diagnostics:" + Environment.NewLine + diagnostics;
+            }
+
+            Assert.Fail(message);
         }
 
         return ok;
@@ -223,6 +330,58 @@ internal static class UiTestSupport
             : IntPtr.Zero;
     }
 
+    /// <summary>Common pre-flight for mandatory real-OS UI tests: interactive
+    /// desktop, composed window, and full window bounds inside the virtual
+    /// screen. A window that cannot fit is skipped explicitly (and the skip is
+    /// propagated from StaTestHost as a real xUnit dynamic skip).</summary>
+    internal static void EnsureInteractiveWindowGeometry(Window window, string context = "Real-input UI test")
+    {
+        if (!Environment.UserInteractive)
+        {
+            Assert.Skip($"{context} skipped: non-interactive desktop session.");
+        }
+
+        Assert.True(window.IsVisible, $"{context}: target window must be visible.");
+        if (PresentationSource.FromVisual(window)?.CompositionTarget is null)
+        {
+            Assert.Fail($"{context}: requires a composed visible window. {DescribeEnvironment(window)}");
+        }
+
+        string? boundsFailure = GetWindowBoundsFitFailure(window);
+        if (boundsFailure is not null)
+        {
+            LogInput($"preflight blocked ({context}): {boundsFailure}");
+            Assert.Skip($"{context} skipped: window does not fit the virtual screen bounds. {boundsFailure}");
+        }
+
+        LogInput($"preflight ok ({context}): {DescribeEnvironment(window)}");
+    }
+
+    internal static string? GetWindowBoundsFitFailure(Window window)
+    {
+        double left = window.Left;
+        double top = window.Top;
+        double width = window.ActualWidth;
+        double height = window.ActualHeight;
+        double screenLeft = SystemParameters.VirtualScreenLeft;
+        double screenTop = SystemParameters.VirtualScreenTop;
+        double screenRight = screenLeft + SystemParameters.VirtualScreenWidth;
+        double screenBottom = screenTop + SystemParameters.VirtualScreenHeight;
+        if (double.IsNaN(left) || double.IsNaN(top) || double.IsNaN(width) || double.IsNaN(height)
+            || left < screenLeft || top < screenTop || left + width > screenRight || top + height > screenBottom)
+        {
+            return DescribeEnvironment(window);
+        }
+
+        return null;
+    }
+
+    internal static void EnsureInteractiveWindowReady(Window window, string context = "Real-input UI test")
+    {
+        EnsureInteractiveWindowGeometry(window, context);
+        EnsureRealInputForeground(window);
+    }
+
     /// <summary>Real input is permitted only on an interactive desktop with a
     /// visible test window that owns the foreground window.</summary>
     internal static void EnsureRealInputForeground(Window window, int timeoutMs = 4000)
@@ -249,35 +408,77 @@ internal static class UiTestSupport
         Assert.True(
             PumpUntil(
                 () => Platform.GetForegroundWindow() == hwnd,
-                $"window hwnd=0x{hwnd.ToInt64():X} to become foreground (foreground=0x{Platform.GetForegroundWindow().ToInt64():X})",
+                $"window hwnd=0x{hwnd.ToInt64():X} to become foreground (foreground=0x{Platform.GetForegroundWindow().ToInt64():X}; " +
+                DescribeEnvironment(window) + ")",
                 timeoutMs),
             $"window did not become foreground (window hwnd=0x{hwnd.ToInt64():X}, " +
-            $"foreground=0x{Platform.GetForegroundWindow().ToInt64():X})");
+            $"foreground=0x{Platform.GetForegroundWindow().ToInt64():X}; {DescribeEnvironment(window)})");
     }
 
     /// <summary>Checks immediately before real input that the target point is
-    /// not covered by another window/dialog. The root window under the point
-    /// must be the test window itself or its explicitly allowed open Popup.</summary>
+    /// inside the virtual screen and not covered by another window/dialog. The
+    /// root window under the point must be the test window itself or its
+    /// explicitly allowed open Popup.</summary>
     internal static void EnsureClickTarget(Window window, Point screenPoint, Popup? popup = null)
     {
         IntPtr hwnd = GetWindowHandle(window);
         Assert.NotEqual(IntPtr.Zero, hwnd);
 
-        IntPtr foreground = Platform.GetForegroundWindow();
-        Assert.True(foreground == hwnd,
-            $"Real-input blocked: foreground hwnd=0x{foreground.ToInt64():X} is not target hwnd=0x{hwnd.ToInt64():X}.");
-
         int x = (int)Math.Round(screenPoint.X);
         int y = (int)Math.Round(screenPoint.Y);
+        double screenLeft = SystemParameters.VirtualScreenLeft;
+        double screenTop = SystemParameters.VirtualScreenTop;
+        double screenRight = screenLeft + SystemParameters.VirtualScreenWidth;
+        double screenBottom = screenTop + SystemParameters.VirtualScreenHeight;
+        bool inside = x >= screenLeft && y >= screenTop && x < screenRight && y < screenBottom;
+        if (!inside)
+        {
+            string details = DescribeEnvironment(window, screenPoint, popup);
+            LogInput($"click target blocked (outside virtual screen): {details}");
+            Assert.Fail(
+                $"Real-input blocked: target point ({x},{y}) is outside virtual screen bounds " +
+                $"({D(screenLeft)},{D(screenTop)},{D(SystemParameters.VirtualScreenWidth)}x{D(SystemParameters.VirtualScreenHeight)}). " +
+                details);
+        }
+
+        IntPtr foreground = Platform.GetForegroundWindow();
+        if (foreground != hwnd)
+        {
+            string details = DescribeEnvironment(window, screenPoint, popup);
+            LogInput($"click target blocked (foreground mismatch): {details}");
+            Assert.Fail(
+                $"Real-input blocked: foreground hwnd=0x{foreground.ToInt64():X} is not target hwnd=0x{hwnd.ToInt64():X}. " +
+                details);
+        }
+
         IntPtr raw = Platform.WindowFromPoint(x, y);
         IntPtr root = raw == IntPtr.Zero ? IntPtr.Zero : Platform.GetAncestor(raw, GaRoot);
         IntPtr popupHwnd = GetPopupWindowHandle(popup);
         bool allowed = root != IntPtr.Zero
             && (root == hwnd || (popupHwnd != IntPtr.Zero && root == popupHwnd));
-        Assert.True(allowed,
-            $"Real-input blocked: screen point ({x},{y}) belongs to hwnd=0x{root.ToInt64():X} " +
-            $"(raw=0x{raw.ToInt64():X}), expected window hwnd=0x{hwnd.ToInt64():X}" +
-            (popupHwnd != IntPtr.Zero ? $" or popup hwnd=0x{popupHwnd.ToInt64():X}." : "."));
+        if (!allowed)
+        {
+            string details = DescribeEnvironment(window, screenPoint, popup);
+            LogInput($"click target blocked (hit test): {details}");
+            Assert.Fail(
+                $"Real-input blocked: screen point ({x},{y}) belongs to hwnd=0x{root.ToInt64():X} " +
+                $"(raw=0x{raw.ToInt64():X}), expected window hwnd=0x{hwnd.ToInt64():X}" +
+                (popupHwnd != IntPtr.Zero ? $" or popup hwnd=0x{popupHwnd.ToInt64():X}." : ". ") +
+                details);
+        }
+    }
+
+    private static void EnsureCursorReached(Window window, int x, int y, string operation, Popup? popup = null)
+    {
+        bool hasCursor = Platform.GetCursorPos(out int actualX, out int actualY);
+        if (!hasCursor || Math.Abs(actualX - x) > 1 || Math.Abs(actualY - y) > 1)
+        {
+            string details = DescribeEnvironment(window, new Point(x, y), popup);
+            LogInput($"{operation} blocked (cursor did not reach target): cursor=({actualX},{actualY}) expected=({x},{y}) reachable={hasCursor}: {details}");
+            Assert.Fail(
+                $"Real-input blocked: cursor did not reach target point ({x},{y}); " +
+                $"cursor=({actualX},{actualY}), reachable={hasCursor}. {details}");
+        }
     }
 
     internal static void MouseDown(Window window, Point screenPoint, Popup? popup, RealMouseButton button)
@@ -295,6 +496,8 @@ internal static class UiTestSupport
         {
             PressedMouseButtons.Add(button);
         }
+
+        LogInput($"mouse-down button={button}: {DescribeEnvironment(window, screenPoint, popup)}");
     }
 
     internal static void MouseUp(RealMouseButton button)
@@ -308,6 +511,7 @@ internal static class UiTestSupport
         if (wasPressed)
         {
             Platform.MouseEvent(Win32RealInputPlatform.UpFlag(button));
+            LogInput($"mouse-up button={button}");
         }
     }
 
@@ -325,6 +529,8 @@ internal static class UiTestSupport
         {
             PressedKeys.Add(virtualKey);
         }
+
+        LogInput($"key-down vk=0x{virtualKey:X2}: {DescribeEnvironment(window)}");
     }
 
     internal static void KeyUp(byte virtualKey)
@@ -338,6 +544,7 @@ internal static class UiTestSupport
         if (wasPressed)
         {
             Platform.KeybdEvent(virtualKey, keyUp: true);
+            LogInput($"key-up vk=0x{virtualKey:X2}");
         }
     }
 
@@ -351,14 +558,24 @@ internal static class UiTestSupport
         Action? whileHeld = null)
     {
         EnsureRealInputForeground(window);
+        EnsureClickTarget(window, screenPoint, popup);
+        LogInput($"real-click begin: {DescribeEnvironment(window, screenPoint, popup)}");
         bool hasPreviousCursor = Platform.GetCursorPos(out int previousX, out int previousY);
         bool cursorMoved = false;
         try
         {
             int x = (int)Math.Round(screenPoint.X);
             int y = (int)Math.Round(screenPoint.Y);
-            Assert.True(Platform.SetCursorPos(x, y), "SetCursorPos failed.");
+            bool moved = Platform.SetCursorPos(x, y);
+            if (!moved)
+            {
+                string details = DescribeEnvironment(window, screenPoint, popup);
+                LogInput($"real-click blocked (SetCursorPos failed): {details}");
+                Assert.Fail($"Real-input blocked: SetCursorPos({x},{y}) failed. {details}");
+            }
+
             cursorMoved = true;
+            EnsureCursorReached(window, x, y, "RealLeftClick", popup);
             if (settleBeforeDownMs > 0)
             {
                 PumpMs(settleBeforeDownMs);
@@ -411,21 +628,37 @@ internal static class UiTestSupport
     internal static void RealDrag(Window window, Point fromScreen, Point toScreen, Popup? popup = null)
     {
         EnsureRealInputForeground(window);
+        EnsureClickTarget(window, fromScreen, popup);
+        LogInput($"real-drag begin: {DescribeEnvironment(window, fromScreen, popup)}");
         bool hasPreviousCursor = Platform.GetCursorPos(out int previousX, out int previousY);
         bool cursorMoved = false;
         try
         {
             int fromX = (int)Math.Round(fromScreen.X);
             int fromY = (int)Math.Round(fromScreen.Y);
-            Assert.True(Platform.SetCursorPos(fromX, fromY), "SetCursorPos failed.");
+            if (!Platform.SetCursorPos(fromX, fromY))
+            {
+                string details = DescribeEnvironment(window, fromScreen, popup);
+                LogInput($"real-drag blocked (SetCursorPos from failed): {details}");
+                Assert.Fail($"Real-input blocked: SetCursorPos({fromX},{fromY}) failed. {details}");
+            }
+
             cursorMoved = true;
+            EnsureCursorReached(window, fromX, fromY, "RealDrag from", popup);
             PumpMs(60);
             MouseDown(window, new Point(fromX, fromY), popup, RealMouseButton.Left);
             PumpMs(60);
 
             int toX = (int)Math.Round(toScreen.X);
             int toY = (int)Math.Round(toScreen.Y);
-            Assert.True(Platform.SetCursorPos(toX, toY), "SetCursorPos failed.");
+            if (!Platform.SetCursorPos(toX, toY))
+            {
+                string details = DescribeEnvironment(window, toScreen, popup);
+                LogInput($"real-drag blocked (SetCursorPos to failed): {details}");
+                Assert.Fail($"Real-input blocked: SetCursorPos({toX},{toY}) failed. {details}");
+            }
+
+            EnsureCursorReached(window, toX, toY, "RealDrag to", popup);
             PumpMs(100);
             EnsureRealInputForeground(window);
             EnsureClickTarget(window, new Point(toX, toY), popup);
@@ -445,6 +678,7 @@ internal static class UiTestSupport
     internal static void RealKey(Window window, byte virtualKey, int holdMs = 50, int settleAfterUpMs = 150)
     {
         bool pressedByThisCall = false;
+        LogInput($"real-key begin vk=0x{virtualKey:X2}: {DescribeEnvironment(window)}");
         try
         {
             EnsureRealInputForeground(window);

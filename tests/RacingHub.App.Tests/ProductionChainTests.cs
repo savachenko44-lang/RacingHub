@@ -1,4 +1,5 @@
 using System.IO;
+using System.Runtime.ExceptionServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
@@ -1745,6 +1746,7 @@ internal static class StaTestHost
     public static void Run(Action body)
     {
         _ = StaThread;
+        UiTestSupport.ClearInputDiagnostics();
         Exception? failure = null;
         using var done = new ManualResetEventSlim();
         Queue.Add(() =>
@@ -1754,6 +1756,12 @@ internal static class StaTestHost
             finally { done.Set(); }
         });
         Assert.True(done.Wait(TimeSpan.FromSeconds(120)), "STA test host job timed out");
-        Assert.True(failure is null, failure?.ToString());
+        if (failure is not null)
+        {
+            // Propagate the original exception on the xUnit test thread so
+            // Assert.Skip is recognized as a dynamic skip (not a failure) and
+            // real failures keep their original type/stack.
+            ExceptionDispatchInfo.Capture(failure).Throw();
+        }
     }
 }
