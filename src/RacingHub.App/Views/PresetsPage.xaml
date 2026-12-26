@@ -1,40 +1,50 @@
 <UserControl x:Class="RacingHub.App.Views.PresetsPage"
+             x:Name="Root"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <UserControl.Resources>
-        <!-- Preset list card (mock 08): active surface, lime border when selected. -->
+        <!-- E6 preset row: active = approved blue surface + white 24 DIP check;
+             selected-for-comparison = neutral graphite surface/border; the two
+             states stay visually distinct and selection never applies a preset. -->
         <Style x:Key="PresetListItem" TargetType="ListBoxItem">
             <Setter Property="Focusable" Value="True" />
-            <!-- Shared card menu on the focused item too, so Shift+F10 / Menu
-                 key opens it with keyboard focus. -->
+            <Setter Property="Margin" Value="2,0,2,4" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="Transparent" />
             <Setter Property="ContextMenu" Value="{Binding ContextMenu, RelativeSource={RelativeSource AncestorType=ListBox}}" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ListBoxItem">
-                        <Border x:Name="Card" CornerRadius="4" Margin="0,0,0,12"
-                                Background="{StaticResource ActiveSurfaceBrush}"
-                                BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
-                                MinHeight="{Binding DataContext.PresetCardHeight, RelativeSource={RelativeSource AncestorType=UserControl}}">
-                            <Grid>
-                                <ContentPresenter Margin="14,8" VerticalAlignment="Center" />
-                                <!-- E9-fix4 active badge: check + label in the top-right
-                                     corner; overlays the card, no extra height. -->
-                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,9,12,0"
-                                            Visibility="{Binding IsActive, Converter={StaticResource BoolToVisibilityConverter}}">
-                                    <TextBlock Text="✓" Foreground="{StaticResource AccentBrush}" FontWeight="SemiBold" Margin="0,0,4,0" />
-                                    <TextBlock Foreground="{StaticResource AccentBrush}"
-                                               FontSize="{Binding DataContext.GraphLabelFontSize, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                               Text="{Binding DataContext.Loc[Page_Presets_Active], RelativeSource={RelativeSource AncestorType=UserControl}}" />
-                                </StackPanel>
-                            </Grid>
-                        </Border>
+                        <Grid>
+                            <Border x:Name="Chrome" CornerRadius="6"
+                                    Background="{TemplateBinding Background}"
+                                    BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1"
+                                    Padding="10,6" SnapsToDevicePixels="True"
+                                    MinHeight="{Binding DataContext.PresetCardHeight, RelativeSource={RelativeSource AncestorType=UserControl}}">
+                                <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Center" />
+                            </Border>
+                            <Border x:Name="FocusRing" CornerRadius="6" Margin="0"
+                                    BorderBrush="{StaticResource FocusBrush}" BorderThickness="2"
+                                    Visibility="Collapsed" IsHitTestVisible="False" />
+                        </Grid>
                         <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Chrome" Property="Background" Value="{StaticResource SurfaceHoverBrush}" />
+                            </Trigger>
                             <Trigger Property="IsSelected" Value="True">
-                                <Setter TargetName="Card" Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+                                <Setter TargetName="Chrome" Property="Background" Value="{StaticResource SurfaceRaisedBrush}" />
+                                <Setter TargetName="Chrome" Property="BorderBrush" Value="{StaticResource BorderStrongBrush}" />
                             </Trigger>
                             <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="Card" Property="BorderThickness" Value="2" />
+                                <Setter TargetName="FocusRing" Property="Visibility" Value="Visible" />
                             </Trigger>
+                            <DataTrigger Binding="{Binding IsActive}" Value="True">
+                                <Setter TargetName="Chrome" Property="Background" Value="{StaticResource ActiveSurfaceBrush}" />
+                                <Setter TargetName="Chrome" Property="BorderBrush" Value="{StaticResource ActiveSurfaceBrush}" />
+                                <Setter TargetName="FocusRing" Property="BorderBrush" Value="{StaticResource OnAccentBrush}" />
+                            </DataTrigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
@@ -43,15 +53,16 @@
         <Style x:Key="PresetCardName" TargetType="TextBlock">
             <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
             <Style.Triggers>
-                <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
-                    <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
+                <DataTrigger Binding="{Binding IsActive}" Value="True">
+                    <Setter Property="Foreground" Value="{StaticResource OnAccentBrush}" />
                 </DataTrigger>
             </Style.Triggers>
         </Style>
-        <Style x:Key="PresetCardNameActive" TargetType="TextBlock" BasedOn="{StaticResource PresetCardName}">
+        <Style x:Key="PresetCardSecondary" TargetType="TextBlock" BasedOn="{StaticResource SecondaryText}">
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsActive}" Value="True">
-                    <Setter Property="Margin" Value="0,0,92,0" />
+                    <Setter Property="Foreground" Value="{StaticResource OnAccentBrush}" />
+                    <Setter Property="Opacity" Value="0.85" />
                 </DataTrigger>
             </Style.Triggers>
         </Style>
@@ -65,48 +76,70 @@
         </Style>
     </UserControl.Resources>
 
-    <Grid Margin="{Binding ContentPadding}">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="16" />
-            <RowDefinition Height="*" />
-        </Grid.RowDefinitions>
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="31*" />
+            <ColumnDefinition Width="{Binding PanelGapWidth, Converter={StaticResource DoubleToGridLengthConverter}}" />
+            <ColumnDefinition Width="69*" />
+        </Grid.ColumnDefinitions>
 
-        <TextBlock Grid.Row="0" FontFamily="Segoe UI" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}"
-                   FontSize="{Binding PageTitleFontSize}" Text="{Binding Loc[Nav_Presets]}" />
+        <!-- Left: my presets -->
+        <ContentControl Style="{StaticResource PanelCard}" Grid.Column="0" Padding="{Binding PresetPanelPadding}">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
 
-        <Grid Grid.Row="2">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="31*" />
-                <ColumnDefinition Width="{Binding PanelGapWidth, Converter={StaticResource DoubleToGridLengthConverter}}" />
-                <ColumnDefinition Width="69*" />
-            </Grid.ColumnDefinitions>
+                <StackPanel Grid.Row="0">
+                    <TextBlock Style="{StaticResource BodyText}" FontSize="{Binding BlockFontSize}"
+                               Text="{Binding Loc[Page_Presets_My]}" Margin="0,0,0,10" />
 
-            <!-- Left: my presets -->
-            <Border Grid.Column="0" Background="{StaticResource PanelBrush}" CornerRadius="4" Padding="{Binding PresetPanelPadding}">
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="*" />
-                        <RowDefinition Height="Auto" />
-                    </Grid.RowDefinitions>
+                    <!-- Local filter of the already loaded library; never applies a preset. -->
+                    <Grid Margin="0,0,0,10">
+                        <TextBox x:Name="PresetSearchBox" Style="{StaticResource HubTextBox}" Height="34"
+                                 Padding="34,0,10,0" VerticalContentAlignment="Center"
+                                 FontSize="{Binding DropdownFontSize}"
+                                 Text="{Binding Presets.SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                 AutomationProperties.Name="{Binding Loc[Page_Presets_Search]}" />
+                        <Path Data="{StaticResource SearchGeometry}" Style="{StaticResource IconPathMuted}"
+                              Width="14" Height="14" HorizontalAlignment="Left" VerticalAlignment="Center"
+                              Margin="11,0,0,0" IsHitTestVisible="False" />
+                        <TextBlock IsHitTestVisible="False" Foreground="{StaticResource SecondaryTextBrush}"
+                                   FontSize="{Binding DropdownFontSize}" Margin="35,0,10,0"
+                                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                   Text="{Binding Loc[Page_Presets_SearchPlaceholder]}">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Visibility" Value="Visible" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Presets.HasSearchText}" Value="True">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </Grid>
 
-                    <StackPanel Grid.Row="0">
-                        <TextBlock Style="{StaticResource BodyText}" FontSize="{Binding BlockFontSize}"
-                                   Text="{Binding Loc[Page_Presets_My]}" Margin="0,0,0,12" />
-                        <Button Style="{StaticResource SecondaryWideButton}" Height="{Binding PresetButtonHeight}"
-                                Content="{Binding Loc[Page_Presets_Create]}" Command="{Binding CreatePresetCommand}" Margin="0,0,0,12"
-                                AutomationProperties.Name="{Binding Loc[Page_Presets_Create]}" />
-                        <TextBlock Style="{StaticResource BodyText}" Foreground="{StaticResource DangerBrush}" TextWrapping="Wrap"
-                                   Text="{Binding Loc[Page_Presets_StoreLoadFailed]}" Margin="0,0,0,12"
-                                   Visibility="{Binding Presets.StoreLoadFailed, Converter={StaticResource BoolToVisibilityConverter}}" />
-                    </StackPanel>
+                    <Button Style="{StaticResource SecondaryWideButton}" Height="{Binding PresetButtonHeight}"
+                            Content="{Binding Loc[Page_Presets_Create]}" Command="{Binding CreatePresetCommand}" Margin="0,0,0,10"
+                            AutomationProperties.Name="{Binding Loc[Page_Presets_Create]}" />
+                    <TextBlock Style="{StaticResource BodyText}" Foreground="{StaticResource DangerBrush}" TextWrapping="Wrap"
+                               Text="{Binding Loc[Page_Presets_StoreLoadFailed]}" Margin="0,0,0,10"
+                               Visibility="{Binding Presets.StoreLoadFailed, Converter={StaticResource BoolToVisibilityConverter}}" />
+                </StackPanel>
 
-                    <ListBox x:Name="PresetList" Grid.Row="1" ItemsSource="{Binding Presets.Items}"
-                             SelectedItem="{Binding Presets.SelectedItem, Mode=TwoWay}"
+                <Grid Grid.Row="1">
+                    <ListBox x:Name="PresetList" ItemsSource="{Binding Presets.FilteredItems}"
+                             SelectedItem="{Binding Presets.FilteredSelectedItem, Mode=TwoWay}"
                              Background="Transparent" BorderThickness="0"
                              ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                              ScrollViewer.VerticalScrollBarVisibility="Auto"
+                             ScrollViewer.CanContentScroll="True"
+                             VirtualizingPanel.IsVirtualizing="True"
+                             VirtualizingPanel.VirtualizationMode="Recycling"
                              ItemContainerStyle="{StaticResource PresetListItem}"
                              ContextMenuOpening="PresetList_ContextMenuOpening"
                              PreviewMouseRightButtonDown="PresetList_PreviewMouseRightButtonDown">
@@ -115,9 +148,6 @@
                         </ListBox.Resources>
                         <ListBox.ContextMenu>
                             <ContextMenu>
-                                <MenuItem Tag="bindToGame" SubmenuOpened="MenuHeader_SubmenuOpened" />
-                                <MenuItem Tag="unbindAll" />
-                                <Separator Style="{StaticResource MenuSeparator}" />
                                 <MenuItem Tag="rename" />
                                 <MenuItem Tag="duplicate" />
                                 <MenuItem Tag="delete" />
@@ -125,149 +155,197 @@
                         </ListBox.ContextMenu>
                         <ListBox.ItemTemplate>
                             <DataTemplate>
-                                <StackPanel HorizontalAlignment="Stretch">
-                                    <!-- Line 1: preset name. -->
-                                    <TextBlock Style="{StaticResource PresetCardNameActive}" FontSize="{Binding DataContext.PresetCardTitleFontSize, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                               Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}" />
-                                    <!-- Line 2: existing parameters. -->
-                                    <TextBlock Style="{StaticResource SecondaryText}" FontSize="{Binding DataContext.FooterFontSize, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                               Text="{Binding SummaryText}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis" />
-                                    <!-- Line 3: bound games, secondary text + compact link icon,
-                                         only when the preset has bindings (E17.3r2). -->
-                                    <Grid Margin="0,4,0,0"
-                                          Visibility="{Binding HasBoundGames, Converter={StaticResource BoolToVisibilityConverter}}">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="*" />
-                                        </Grid.ColumnDefinitions>
-                                        <Path Grid.Column="0" Data="{StaticResource LinkGeometry}"
-                                              Style="{StaticResource CaptionGlyph}" Width="12" Height="12"
-                                              HorizontalAlignment="Left" VerticalAlignment="Center" Margin="0,0,5,0" />
-                                        <TextBlock Grid.Column="1" Style="{StaticResource SecondaryText}"
-                                                   FontSize="{Binding DataContext.FooterFontSize, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                   Text="{Binding BoundGamesText}" TextTrimming="CharacterEllipsis"
-                                                   ToolTip="{Binding BoundGamesToolTip}"
-                                                   VerticalAlignment="Center" />
-                                    </Grid>
-                                </StackPanel>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <!-- Reserved active-check gutter (same 24 DIP check as Main). -->
+                                        <ColumnDefinition Width="34" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock Style="{StaticResource PresetCardName}" FontSize="{Binding DataContext.PresetCardTitleFontSize, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                   Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}" />
+                                        <TextBlock Style="{StaticResource PresetCardSecondary}" FontSize="{Binding DataContext.FooterFontSize, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                   Text="{Binding SummaryText}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"
+                                                   ToolTip="{Binding SummaryText}" />
+                                        <Grid Margin="0,4,0,0"
+                                              Visibility="{Binding HasBoundGames, Converter={StaticResource BoolToVisibilityConverter}}">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <Path Grid.Column="0" Data="{StaticResource LinkGeometry}"
+                                                  Width="12" Height="12" Stretch="Uniform" Fill="Transparent"
+                                                  StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                                  HorizontalAlignment="Left" VerticalAlignment="Center" Margin="0,0,5,0">
+                                                <Path.Style>
+                                                    <Style TargetType="Path">
+                                                        <Setter Property="Stroke" Value="{StaticResource SecondaryTextBrush}" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsActive}" Value="True">
+                                                                <Setter Property="Stroke" Value="{StaticResource OnAccentBrush}" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Path.Style>
+                                            </Path>
+                                            <TextBlock Grid.Column="1" Style="{StaticResource PresetCardSecondary}"
+                                                       FontSize="{Binding DataContext.FooterFontSize, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                       Text="{Binding BoundGamesText}" TextTrimming="CharacterEllipsis"
+                                                       ToolTip="{Binding BoundGamesToolTip}"
+                                                       VerticalAlignment="Center" />
+                                        </Grid>
+                                    </StackPanel>
+                                    <Path Grid.Column="1" Data="{StaticResource CheckGeometry}"
+                                          Width="24" Height="24" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                          Stretch="Uniform" Fill="Transparent" StrokeThickness="1.6"
+                                          StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                          Stroke="{StaticResource OnAccentBrush}" IsHitTestVisible="False"
+                                          Visibility="{Binding IsActive, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                </Grid>
                             </DataTemplate>
                         </ListBox.ItemTemplate>
                     </ListBox>
 
-                    <Grid Grid.Row="2" Margin="0,12,0,0">
+                    <TextBlock FontSize="{Binding FooterFontSize}" TextWrapping="Wrap"
+                               HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center"
+                               Text="{Binding Loc[Page_Presets_Empty]}">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock" BasedOn="{StaticResource SecondaryText}">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <MultiDataTrigger>
+                                        <MultiDataTrigger.Conditions>
+                                            <Condition Binding="{Binding Presets.IsLibraryEmpty}" Value="True" />
+                                            <Condition Binding="{Binding Presets.StoreLoadFailed}" Value="False" />
+                                        </MultiDataTrigger.Conditions>
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </MultiDataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                    <TextBlock FontSize="{Binding FooterFontSize}" TextWrapping="Wrap"
+                               HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center"
+                               Text="{Binding Loc[Page_Presets_NoSearchResults]}"
+                               Visibility="{Binding Presets.HasNoSearchResults, Converter={StaticResource BoolToVisibilityConverter}}">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock" BasedOn="{StaticResource SecondaryText}" />
+                        </TextBlock.Style>
+                    </TextBlock>
+                </Grid>
+
+                <Grid Grid.Row="2" Margin="0,10,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="{Binding PanelGapWidth, Converter={StaticResource DoubleToGridLengthConverter}}" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Button Grid.Column="0" Style="{StaticResource SecondaryWideButton}" Height="{Binding PresetButtonHeight}"
+                            Content="{Binding Loc[Page_Presets_Import]}" Command="{Binding ImportPresetCommand}"
+                            AutomationProperties.Name="{Binding Loc[Page_Presets_Import]}" />
+                    <Button Grid.Column="2" Style="{StaticResource SecondaryWideButton}" Height="{Binding PresetButtonHeight}"
+                            Content="{Binding Loc[Page_Presets_Export]}" Command="{Binding ExportPresetCommand}"
+                            AutomationProperties.Name="{Binding Loc[Page_Presets_Export]}" />
+                </Grid>
+            </Grid>
+        </ContentControl>
+
+        <!-- Right: comparison -->
+        <ContentControl Style="{StaticResource PanelCard}" Grid.Column="2" Padding="{Binding PresetPanelPadding}">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <TextBlock Grid.Row="0" Style="{StaticResource BodyText}" FontSize="{Binding BlockFontSize}"
+                           Text="{Binding Presets.SelectedNameText}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Presets.SelectedNameText}" />
+                <Border Grid.Row="1" Height="1" Background="{StaticResource GridBrush}" Margin="0,2,0,0" />
+
+                <StackPanel Grid.Row="2" Margin="0,2,0,0">
+                    <TextBlock Style="{StaticResource SecondaryText}" FontSize="{Binding FooterFontSize}"
+                               Text="{Binding Loc[Page_Presets_Compare]}" Margin="0,0,0,2" />
+                    <Border Background="{StaticResource SurfaceRaisedBrush}" CornerRadius="4" Padding="12,2" Margin="0,0,0,0">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="{Binding PresetValueColumnWidth}" />
+                                <ColumnDefinition Width="{Binding PresetValueColumnWidth}" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Style="{StaticResource SecondaryText}" FontSize="{Binding FooterFontSize}"
+                                       Text="{Binding Loc[Page_Presets_Parameter]}" />
+                            <TextBlock Grid.Column="1" Style="{StaticResource SecondaryText}" FontSize="{Binding FooterFontSize}" HorizontalAlignment="Center"
+                                       Text="{Binding Loc[Page_Presets_Base]}" />
+                            <TextBlock Grid.Column="2" Style="{StaticResource SecondaryText}" FontSize="{Binding FooterFontSize}" HorizontalAlignment="Center"
+                                       Text="{Binding Loc[Page_Presets_Preset]}" />
+                        </Grid>
+                    </Border>
+                </StackPanel>
+
+                <ScrollViewer x:Name="PresetCompareScroll" Grid.Row="3" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <ScrollViewer.Resources>
+                        <Style TargetType="ScrollBar" BasedOn="{StaticResource DarkScrollBar}" />
+                    </ScrollViewer.Resources>
+                    <ItemsControl ItemsSource="{Binding Presets.Rows}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Grid Height="{Binding DataContext.PresetRowHeight, RelativeSource={RelativeSource AncestorType=UserControl}}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="{Binding DataContext.PresetValueColumnWidth, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+                                        <ColumnDefinition Width="{Binding DataContext.PresetValueColumnWidth, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Style="{StaticResource BodyText}" FontSize="{Binding DataContext.FooterFontSize, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                               Text="{Binding LabelText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                               ToolTip="{Binding LabelText}" />
+                                    <TextBlock Grid.Column="1" Style="{StaticResource BodyText}" FontSize="{Binding DataContext.FooterFontSize, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                               Text="{Binding BaseText}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="2" Style="{StaticResource PresetValueDiffering}" FontSize="{Binding DataContext.FooterFontSize, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                               Text="{Binding PresetText}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    <Border Grid.ColumnSpan="3" Height="1" Background="{StaticResource GridBrush}" VerticalAlignment="Bottom" />
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+
+                <StackPanel Grid.Row="4" Margin="0,2,0,0">
+                    <TextBlock Style="{StaticResource SecondaryText}" FontSize="{Binding FooterFontSize}" Margin="0,2,0,0"
+                               Text="{Binding Presets.ClampNoteText}"
+                               Visibility="{Binding Presets.HasClampNote, Converter={StaticResource BoolToVisibilityConverter}}" />
+                    <TextBlock FontSize="{Binding FooterFontSize}" Margin="0,2,0,0" TextWrapping="Wrap"
+                               Foreground="{StaticResource WarningBrush}"
+                               Text="{Binding Presets.BlockedNoteText}"
+                               Visibility="{Binding Presets.HasBlockedNote, Converter={StaticResource BoolToVisibilityConverter}}" />
+                    <Grid x:Name="PresetStatusSlot" Height="72" Margin="0,0,0,0">
+                        <TextBlock x:Name="PresetStatusText" FontSize="{Binding FooterFontSize}"
+                                   TextWrapping="Wrap" VerticalAlignment="Top"
+                                   Foreground="{Binding Presets.StatusKind, Converter={StaticResource StatusBrushConverter}}"
+                                   Text="{Binding Presets.StatusText}" />
+                    </Grid>
+                </StackPanel>
+
+                <StackPanel Grid.Row="5" Margin="0,4,0,0">
+                    <Border Height="1" Background="{StaticResource GridBrush}" Margin="0,0,0,4" />
+                    <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="{Binding PanelGapWidth, Converter={StaticResource DoubleToGridLengthConverter}}" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
                         <Button Grid.Column="0" Style="{StaticResource SecondaryWideButton}" Height="{Binding PresetButtonHeight}"
-                                Content="{Binding Loc[Page_Presets_Import]}" Command="{Binding ImportPresetCommand}"
-                                AutomationProperties.Name="{Binding Loc[Page_Presets_Import]}" />
-                        <Button Grid.Column="2" Style="{StaticResource SecondaryWideButton}" Height="{Binding PresetButtonHeight}"
-                                Content="{Binding Loc[Page_Presets_Export]}" Command="{Binding ExportPresetCommand}"
-                                AutomationProperties.Name="{Binding Loc[Page_Presets_Export]}" />
+                                Content="{Binding Loc[Page_Presets_Update]}" Command="{Binding UpdatePresetCommand}"
+                                AutomationProperties.Name="{Binding Loc[Page_Presets_Update]}" />
+                        <Button Grid.Column="2" Style="{StaticResource FooterSaveButton}" Height="{Binding PresetButtonHeight}" Width="Auto" HorizontalAlignment="Stretch"
+                                Content="{Binding Loc[Page_Presets_Apply]}" Command="{Binding ApplyPresetCommand}"
+                                AutomationProperties.Name="{Binding Loc[Page_Presets_Apply]}" />
                     </Grid>
-                </Grid>
-            </Border>
-
-            <!-- Right: comparison -->
-            <Border Grid.Column="2" Background="{StaticResource PanelBrush}" CornerRadius="4" Padding="{Binding PresetPanelPadding}">
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="*" />
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                    </Grid.RowDefinitions>
-
-                    <TextBlock Grid.Row="0" Style="{StaticResource BodyText}" FontSize="{Binding BlockFontSize}"
-                               Text="{Binding Presets.SelectedNameText}" TextTrimming="CharacterEllipsis" />
-                    <Border Grid.Row="1" Height="1" Background="{StaticResource GridBrush}" Margin="0,8,0,0" />
-
-                    <StackPanel Grid.Row="2" Margin="0,6,0,0">
-                        <TextBlock Style="{StaticResource SecondaryText}" FontSize="{Binding FooterFontSize}"
-                                   Text="{Binding Loc[Page_Presets_Compare]}" Margin="0,0,0,6" />
-                        <Border Background="{StaticResource ActiveSurfaceBrush}" CornerRadius="4" Padding="12,5" Margin="0,0,0,2">
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="{Binding PresetValueColumnWidth}" />
-                                    <ColumnDefinition Width="{Binding PresetValueColumnWidth}" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Grid.Column="0" Style="{StaticResource SecondaryText}" FontSize="{Binding FooterFontSize}"
-                                           Text="{Binding Loc[Page_Presets_Parameter]}" />
-                                <TextBlock Grid.Column="1" Style="{StaticResource SecondaryText}" FontSize="{Binding FooterFontSize}" HorizontalAlignment="Center"
-                                           Text="{Binding Loc[Page_Presets_Base]}" />
-                                <TextBlock Grid.Column="2" Style="{StaticResource SecondaryText}" FontSize="{Binding FooterFontSize}" HorizontalAlignment="Center"
-                                           Text="{Binding Loc[Page_Presets_Preset]}" />
-                            </Grid>
-                        </Border>
-                    </StackPanel>
-
-                    <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                        <ScrollViewer.Resources>
-                            <Style TargetType="ScrollBar" BasedOn="{StaticResource DarkScrollBar}" />
-                        </ScrollViewer.Resources>
-                        <ItemsControl ItemsSource="{Binding Presets.Rows}">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Grid Height="{Binding DataContext.PresetRowHeight, RelativeSource={RelativeSource AncestorType=UserControl}}">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="{Binding DataContext.PresetValueColumnWidth, RelativeSource={RelativeSource AncestorType=UserControl}}" />
-                                            <ColumnDefinition Width="{Binding DataContext.PresetValueColumnWidth, RelativeSource={RelativeSource AncestorType=UserControl}}" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBlock Grid.Column="0" Style="{StaticResource BodyText}" FontSize="{Binding DataContext.FooterFontSize, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                   Text="{Binding LabelText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                                        <TextBlock Grid.Column="1" Style="{StaticResource BodyText}" FontSize="{Binding DataContext.FooterFontSize, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                   Text="{Binding BaseText}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                        <TextBlock Grid.Column="2" Style="{StaticResource PresetValueDiffering}" FontSize="{Binding DataContext.FooterFontSize, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                   Text="{Binding PresetText}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                        <Border Grid.ColumnSpan="3" Height="1" Background="{StaticResource GridBrush}" VerticalAlignment="Bottom" />
-                                    </Grid>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </ScrollViewer>
-
-                    <StackPanel Grid.Row="4" Margin="0,6,0,0">
-                        <TextBlock Style="{StaticResource SecondaryText}" FontSize="{Binding FooterFontSize}"
-                                   Text="{Binding Presets.DifferingText}" />
-                        <TextBlock Style="{StaticResource SecondaryText}" FontSize="{Binding FooterFontSize}" Margin="0,2,0,0"
-                                   Text="{Binding Presets.ClampNoteText}"
-                                   Visibility="{Binding Presets.HasClampNote, Converter={StaticResource BoolToVisibilityConverter}}" />
-                        <TextBlock FontSize="{Binding FooterFontSize}" Margin="0,2,0,0" TextWrapping="Wrap"
-                                   Foreground="{StaticResource WarningBrush}"
-                                   Text="{Binding Presets.BlockedNoteText}"
-                                   Visibility="{Binding Presets.HasBlockedNote, Converter={StaticResource BoolToVisibilityConverter}}" />
-                        <Grid x:Name="PresetStatusSlot" Height="72" Margin="0,2,0,0">
-                            <TextBlock x:Name="PresetStatusText" FontSize="{Binding FooterFontSize}"
-                                       TextWrapping="Wrap" VerticalAlignment="Top"
-                                       Foreground="{Binding Presets.StatusKind, Converter={StaticResource StatusBrushConverter}}"
-                                       Text="{Binding Presets.StatusText}" />
-                        </Grid>
-                    </StackPanel>
-
-                    <StackPanel Grid.Row="5" Margin="0,8,0,0">
-                        <Border Height="1" Background="{StaticResource GridBrush}" Margin="0,0,0,8" />
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="{Binding PanelGapWidth, Converter={StaticResource DoubleToGridLengthConverter}}" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <Button Grid.Column="0" Style="{StaticResource SecondaryWideButton}" Height="{Binding PresetButtonHeight}"
-                                    Content="{Binding Loc[Page_Presets_Update]}" Command="{Binding UpdatePresetCommand}"
-                                    AutomationProperties.Name="{Binding Loc[Page_Presets_Update]}" />
-                            <Button Grid.Column="2" Style="{StaticResource FooterSaveButton}" Height="{Binding PresetButtonHeight}" Width="Auto" HorizontalAlignment="Stretch"
-                                    Content="{Binding Loc[Page_Presets_Apply]}" Command="{Binding ApplyPresetCommand}"
-                                    AutomationProperties.Name="{Binding Loc[Page_Presets_Apply]}" />
-                        </Grid>
-                    </StackPanel>
-                </Grid>
-            </Border>
-        </Grid>
+                </StackPanel>
+            </Grid>
+        </ContentControl>
     </Grid>
 </UserControl>

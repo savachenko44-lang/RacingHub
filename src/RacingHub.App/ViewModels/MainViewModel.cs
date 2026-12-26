@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
+using System.IO;
 using System.Threading;
 using System.Windows;
 using System.Windows.Threading;
@@ -40,16 +41,17 @@ public partial class NavItemViewModel(string key, string titleKey, LocalizationS
     private bool _isVisible = true;
 }
 
-public partial class MainViewModel : ObservableObject, ISettingsConfirmation
+public partial class MainViewModel : ObservableObject, ISettingsConfirmation, IDisposable
 {
+    private bool _disposed;
     private static readonly TimeSpan GraphWindow = TimeSpan.FromSeconds(20);
 
     private readonly Action<string> _saveSelectedPage;
     private readonly Action<string> _saveLanguage;
-    private readonly Action<double>? _saveMotorTorque;
     private readonly FFBeastSession? _session;
     private readonly PedalSession? _pedalsSession;
     private readonly PresetStore _presetStore;
+    private readonly IGameIconProvider _gameIcons;
     // E13 close guard: operation flags report their edges from the setter so
     // the completion notification does not depend on an incidental refresh
     // happening while the flag is set (audit B P1-1). Reporting is deduped by
@@ -60,6 +62,14 @@ public partial class MainViewModel : ObservableObject, ISettingsConfirmation
     {
         get => _presetOperationInProgressBacking;
         set { if (_presetOperationInProgressBacking != value) { _presetOperationInProgressBacking = value; OnOperationStateChanged(); } }
+    }
+
+    // E8: whole backup-restore operation guard (also locks editors/commands).
+    private bool _backupOperationInProgressBacking;
+    private bool _backupOperationInProgress
+    {
+        get => _backupOperationInProgressBacking;
+        set { if (_backupOperationInProgressBacking != value) { _backupOperationInProgressBacking = value; OnOperationStateChanged(); } }
     }
     private readonly Func<bool>? _confirmDfu;
     private bool _dfuInProgressBacking;
@@ -79,6 +89,16 @@ public partial class MainViewModel : ObservableObject, ISettingsConfirmation
     private readonly Queue<DateTimeOffset> _recentFeed = [];
     private DateTimeOffset _newestSampleTimestamp = DateTimeOffset.MinValue;
     private readonly object _samplesLock = new();
+    // E0-fix1: dispatcher captured at construction (the production UI thread
+    // or the STA test thread). Snapshot publication is serialized onto it;
+    // a background caller never mutates UI-bound collections inline.
+    private readonly Dispatcher? _uiDispatcher;
+    // E0-fix2: serializes snapshot publication bodies (also for hosts whose
+    // VM has no captured dispatcher) and carries the monotonic publication
+    // sequence that rejects stale queued publications.
+    private readonly object _snapshotPublicationGate = new();
+    private long _snapshotPublicationSequence;
+    private long _publishedSnapshotSequence;
     private DispatcherTimer? _liveTimer;
     private DispatcherTimer? _editTimer;
     private DispatcherTimer? _savedClearTimer;
@@ -251,7 +271,7 @@ public partial class MainViewModel : ObservableObject, ISettingsConfirmation
         string selectedPageKey,
         Action<string> saveSelectedPage,
         Action<string> saveLanguage)
-        : this(localization, selectedPageKey, saveSelectedPage, saveLanguage, session: null, motorMaxTorqueNm: 15.0, saveMotorTorque: null)
+        : this(localization, selectedPageKey, saveSelectedPage, saveLanguage, session: null)
     {
     }
 
@@ -261,8 +281,6 @@ public partial class MainViewModel : ObservableObject, ISettingsConfirmation
         Action<string> saveSelectedPage,
         Action<string> saveLanguage,
         FFBeastSession? session,
-        double motorMaxTorqueNm,
-        Action<double>? saveMotorTorque,
         Func<bool>? confirmDfu = null,
         PresetStore? presetStore = null,
         PedalSession? pedalsSession = null,
@@ -271,12 +289,27 @@ public partial class MainViewModel : ObservableObject, ISettingsConfirmation
         Func<string?, string?, int?, bool>? saveWheelCenterAssignments = null,
         Func<IReadOnlyList<GameEntry>, bool>? saveGames = null,
         string? brakePresetPath = null,
-        string? gasPresetPath = null)
+        string? gasPresetPath = null,
+        IGameIconProvider? gameIconProvider = null)
     {
+        // E0-fix1: capture only a dispatcher this thread actually owns. A VM
+        // constructed off the UI thread (e.g. a unit-test worker) must not
+        // capture the application dispatcher: that dispatcher may not be
+        // pumping for this host, and marshaling there would lose the update.
+        if (Application.Current?.Dispatcher is { } appDispatcher && appDispatcher.CheckAccess())
+        {
+            _uiDispatcher = appDispatcher;
+        }
+        else if (Thread.CurrentThread.GetApartmentState() == ApartmentState.STA)
+        {
+            _uiDispatcher = Dispatcher.CurrentDispatcher;
+        }
+
         Loc = localization;
         Effects = new EffectsViewModel();
         Engineering = new EngineeringViewModel();
         Periphery = new PeripheryViewModel();
+        Backup = new BackupViewModel(localization);
         Diagnostics = new DiagnosticsViewModel(localization);
         // E12.4 (D4/journal): shared journal sink for pedal errors and update checks.
         Action<DiagLevel, string, object[]?> diagJournal = (level, key, args) =>
@@ -306,10 +339,8 @@ public partial class MainViewModel : ObservableObject, ISettingsConfirmation
         _ = About.CheckUpdatesAsync();
         _saveSelectedPage = saveSelectedPage;
         _saveLanguage = saveLanguage;
-        _saveMotorTorque = saveMotorTorque;
         _session = session;
         _confirmDfu = confirmDfu;
-        _motorMaxTorqueNm = motorMaxTorqueNm;
         _pedalsSession = pedalsSession;
         Pedals = new PedalsViewModel(localization, pedalsSession, brakePresetPath, gasPresetPath) { Journal = diagJournal };
         Settings = new SettingsViewModel(initialAppSettings, saveAppSetting, saveWheelCenterAssignments);
@@ -317,7 +348,7 @@ public partial class MainViewModel : ObservableObject, ISettingsConfirmation
         {
             PresetNameResolver = id => Presets.Items.FirstOrDefault(i => i.Id == id)?.Name,
             PresetInfoProvider = id => Presets.Items.FirstOrDefault(i => i.Id == id) is { } p
-                ? (p.Name, p.Preset.GetValue(FieldId.PowerLimit) ?? 0)
+                ? (p.Name, p.Preset.GetValue(FieldId.PowerLimit))
                 : null,
             EditDialogProvider = ShowGameEditDialog,
             PickExeFileProvider = PickGameExeFile,
@@ -334,7 +365,13 @@ public partial class MainViewModel : ObservableObject, ISettingsConfirmation
         Games.IsHostOperationBusy = () => HasConflictingOperation || _writeLockoutLatched;
         Games.IsVisualOperationBlocked = () => IsEditorLocked;
         Games.HostBusyNotifier = ShowConflictWaitNotification;
+        Games.ValidConsentProvider = HasValidPowerLimitConsentForGame;
+        _gameIcons = gameIconProvider ?? new GameIconService(RunOnUiThread);
+        Games.IconProvider = _gameIcons;
+        Presets.PresetsChanged += (_, _) => Games.RefreshPresetOptions(Presets.Items);
+        Games.RefreshPresetOptions(Presets.Items);
         Games.RefreshBindingTexts();
+        Games.RefreshFilePresence();
         // E17.3: both pages read the same saved games model; any committed
         // games-list change (including bindings) refreshes preset card summaries.
         Games.EntriesChanged += (_, _) => SyncPresetGameBindings();
@@ -355,14 +392,13 @@ public partial class MainViewModel : ObservableObject, ISettingsConfirmation
         Pages =
         [
             new NavItemViewModel("main", "Nav_Main", localization),
-            new NavItemViewModel("effects", "Nav_Effects", localization),
-            new NavItemViewModel("engineering", "Nav_Engineering", localization),
+            new NavItemViewModel("base-settings", "Nav_BaseSettings", localization),
             new NavItemViewModel("periphery", "Nav_Periphery", localization),
-            new NavItemViewModel("presets", "Nav_Presets", localization),
+            new NavItemViewModel("profiles", "Nav_Profiles", localization),
             // E10/Q15: pedals item hidden until first discovery this session.
             new NavItemViewModel("pedals", "Nav_Pedals", localization) { IsVisible = false },
-            new NavItemViewModel("settings", "Nav_Settings", localization),
             new NavItemViewModel("diagnostics", "Nav_Diagnostics", localization),
+            new NavItemViewModel("settings", "Nav_Settings", localization),
             new NavItemViewModel("about", "Nav_About", localization),
         ];
 
@@ -371,7 +407,6 @@ public partial class MainViewModel : ObservableObject, ISettingsConfirmation
             if (e.PropertyName == nameof(NavItemViewModel.IsVisible))
             {
                 OnPropertyChanged(nameof(MainPages));
-                OnPropertyChanged(nameof(BottomPages));
             }
         };
 
@@ -391,10 +426,12 @@ public partial class MainViewModel : ObservableObject, ISettingsConfirmation
             Diagnostics.RefreshTexts();
             About.RefreshTexts();
             Presets.RefreshTexts();
+            Backup.RefreshTexts();
+            UpdateBackupState();
+            Games.RefreshPresetOptions(Presets.Items);
         };
 
-        string initial = Pages.Any(p => p.Key == selectedPageKey) ? selectedPageKey : "main";
-        SelectPage(initial, persist: false);
+        SelectPage(NormalizePageKey(selectedPageKey), persist: false);
 
         if (_session is not null)
         {
@@ -429,6 +466,7 @@ public partial class MainViewModel : ObservableObject, ISettingsConfirmation
             };
             _editTimer.Tick += OnEditTimerTick;
         }
+        UpdateBackupState();
     }
 
     public LocalizationService Loc { get; }
@@ -497,6 +535,9 @@ public partial class MainViewModel : ObservableObject, ISettingsConfirmation
 
     public PresetsViewModel Presets { get; }
 
+    /// <summary>E8 Backup &amp; Restore tab state (pure VM/planning only).</summary>
+    public BackupViewModel Backup { get; }
+
     /// <summary>E17.2 user games list state (management dialog + Settings block).</summary>
     public GamesViewModel Games { get; }
 
@@ -520,26 +561,86 @@ public partial class MainViewModel : ObservableObject, ISettingsConfirmation
     [ObservableProperty] private bool _quickPresetEnabled;
 
     /// <summary>Monotonic revision of the quick-selector factual display, bumped on
-    /// forced <see cref="RefreshQuickPresetState"/> pushes (E9-fix2). The view syncs
-    /// the ComboBox selection to <see cref="QuickSelectedPreset"/> on each bump — a
-    /// binding push alone does not revert the control after a cancelled candidate
-    /// selection, because the VM value is then unchanged.</summary>
+    /// forced <see cref="RefreshQuickPresetState"/> pushes (E9-fix2). Kept for the
+    /// VM contract and existing regression tests; the E3 list has no selection
+    /// state and does not need imperative control syncing.</summary>
     [ObservableProperty] private int _quickDisplayRevision;
 
     private bool _quickSelectionGuard;
 
     public ObservableCollection<NavItemViewModel> Pages { get; }
 
-    private static readonly string[] MainPageKeys = ["main", "effects", "engineering", "periphery", "presets", "pedals"];
+    private static readonly string[] MainPageKeys = ["main", "base-settings", "periphery", "profiles", "pedals"];
 
     public IReadOnlyList<NavItemViewModel> MainPages =>
         Pages.Where(p => MainPageKeys.Contains(p.Key) && p.IsVisible).ToList();
 
-    // E15.1: bottom group order is Settings, Diagnostics, About. The update
-    // notification renders above this whole group in MainWindow (owner
-    // correction 2026-12-17), without splitting the group into extra lists.
+    // E2: bottom group order is Diagnostics, Settings, About. The update
+    // notification renders above this whole group in MainWindow (E12.2).
     public IReadOnlyList<NavItemViewModel> BottomPages =>
-        Pages.Where(p => p.Key is "settings" or "diagnostics" or "about").ToList();
+        Pages.Where(p => p.Key is "diagnostics" or "settings" or "about").ToList();
+
+    /// <summary>E2: active tab of the merged Base Settings page. Session-local only.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsEffectsTabSelected))]
+    [NotifyPropertyChangedFor(nameof(IsEngineeringTabSelected))]
+    [NotifyPropertyChangedFor(nameof(IsBackupTabSelected))]
+    private string _baseSettingsTab = "effects";
+
+    public bool IsEffectsTabSelected => BaseSettingsTab == "effects";
+    public bool IsEngineeringTabSelected => BaseSettingsTab == "engineering";
+    public bool IsBackupTabSelected => BaseSettingsTab == "backup";
+
+    [RelayCommand]
+    private void SelectBaseTab(string? tab)
+    {
+        if (tab is "effects" or "engineering" or "backup")
+        {
+            BaseSettingsTab = tab;
+        }
+    }
+
+    /// <summary>E6: active tab of the merged Profiles page. Session-local only.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsPresetsTabSelected))]
+    [NotifyPropertyChangedFor(nameof(IsGamesTabSelected))]
+    private string _profilesTab = "presets";
+
+    public bool IsPresetsTabSelected => ProfilesTab == "presets";
+    public bool IsGamesTabSelected => ProfilesTab == "games";
+
+    [RelayCommand]
+    private void SelectProfilesTab(string? tab)
+    {
+        if (tab is not ("presets" or "games"))
+        {
+            return;
+        }
+
+        ProfilesTab = tab;
+        if (tab == "games" && SelectedPageKey == "profiles")
+        {
+            Games.RefreshFilePresence();
+        }
+    }
+
+    /// <summary>E6: explicit link from Main opens Profiles → Presets; direct
+    /// sidebar navigation keeps the session-local last tab.</summary>
+    [RelayCommand]
+    private void OpenProfilesTab(string? tab)
+    {
+        if (tab is not ("presets" or "games"))
+        {
+            return;
+        }
+
+        ProfilesTab = tab;
+        SelectPage("profiles", persist: true);
+        if (tab == "games")
+        {
+            Games.RefreshFilePresence();
+        }
+    }
 
     private void OnPedalsSessionStateChanged(object? sender, EventArgs e)
     {
@@ -704,8 +805,6 @@ public partial class MainViewModel : ObservableObject, ISettingsConfirmation
     public double BlockFontSize => Lerp(18, 24, WidthFactor);
     public double ValueFontSize => Lerp(20, 26, WidthFactor);
     public double AngleFontSize => Lerp(32, 44, WidthFactor);
-    public double SegmentButtonHeight => Lerp(44, 58, WidthFactor);
-    public double SegmentFontSize => Lerp(18, 24, WidthFactor);
     public double ValueBoxHeight => Lerp(38, 48, WidthFactor);
     public double ValueBoxWidth => Lerp(110, 140, WidthFactor);
     public double SliderTrackHeight => Lerp(8, 10, WidthFactor);
@@ -714,42 +813,28 @@ public partial class MainViewModel : ObservableObject, ISettingsConfirmation
     public double GraphPanelHeight => Lerp(138, 216, HeightFactor);
     public double GraphLabelFontSize => Lerp(12, 15, HeightFactor);
     public double GraphTitleFontSize => Lerp(16, 20, WidthFactor);
-    public double PresetComboWidth => Lerp(242, 352, WidthFactor);
-    public double PresetComboHeight => Lerp(34, 42, WidthFactor);
     public double PresetFontSize => Lerp(16, 20, WidthFactor);
+    public double QuickPresetSecondaryFontSize => Lerp(12, 15, WidthFactor);
     public double CenterButtonWidth => Lerp(140, 200, WidthFactor);
     public double CenterButtonHeight => Lerp(30, 48, WidthFactor);
     public Thickness ContentPadding => new(Lerp(20, 28, WidthFactor));
 
-    /// <summary>E10: horizontal wheel-angle indicator width (nominal 230 DIP, adaptive).</summary>
-    public double WheelIndicatorWidth => Lerp(200, 230, WidthFactor);
-
-    /// <summary>E10: lime fill width left of centre (0 at centre/right turn/no data).</summary>
-    public double AngleIndicatorLeftWidth => IndicatorFill(isLeft: true);
-
-    /// <summary>E10: lime fill width right of centre (0 at centre/left turn/no data).</summary>
-    public double AngleIndicatorRightWidth => IndicatorFill(isLeft: false);
-
-    private double IndicatorFill(bool isLeft)
-    {
-        double? mr = MotionRangeValue;
-        if (mr is not > 0)
-        {
-            return 0;
-        }
-
-        // LiveAngleDegrees is already 0 without telemetry/disconnected, so the
-        // indicator stays neutral then; the clamp keeps custom ranges exact.
-        double norm = Math.Clamp(LiveAngleDegrees / (mr.Value / 2.0), -1, 1);
-        double half = WheelIndicatorWidth / 2.0;
-        return isLeft
-            ? (norm < 0 ? -norm * half : 0)
-            : (norm > 0 ? norm * half : 0);
-    }
-
     // ---- E8.3 tokens (approved Effects/Engineering/Periphery mocks; Main page tokens above unchanged) ----
 
     public double E83ValueBoxWidth => Lerp(80, 100, WidthFactor);
+    /// <summary>E4: measured RU/EN longest-label column for the Effects grid.</summary>
+    public double EffectsLabelColumnWidth => Lerp(220, 276, WidthFactor);
+    /// <summary>E4: measured RU/EN longest-label column for the Engineering grid.</summary>
+    public double EngineeringLabelColumnWidth => Lerp(164, 200, WidthFactor);
+    public double EngineeringServiceButtonWidth => Lerp(240, 310, WidthFactor);
+    public Thickness EngineeringPanelPadding => new(Lerp(14, 32, WidthFactor), Lerp(8, 20, WidthFactor), Lerp(14, 32, WidthFactor), Lerp(8, 20, WidthFactor));
+    public Thickness EngineeringRowBottomMargin => new(0, 0, 0, Lerp(6, 12, WidthFactor));
+    public Thickness EngineeringPanelStackTopMargin => new(0, Lerp(8, 14, WidthFactor), 0, 0);
+    public Thickness EngineeringNoteTopMargin => new(0, Lerp(2, 4, WidthFactor), 0, 0);
+    /// <summary>E4: gap between the two inner Effects columns; includes the page gap,
+    /// both card borders and the card's horizontal padding on both sides so top and
+    /// bottom slider tracks match exactly.</summary>
+    public double EffectsColumnGap => Lerp(44.5, 84.5, WidthFactor);
     public double DropdownWidth => Lerp(215, 300, WidthFactor);
     public double ButtonsDropdownWidth => Lerp(110, 170, WidthFactor);
     public double DropdownFontSize => Lerp(16, 18, WidthFactor);
@@ -780,21 +865,23 @@ public partial class MainViewModel : ObservableObject, ISettingsConfirmation
 
     public double PresetCardHeight => Lerp(56, 72, WidthFactor);
     public double PresetCardTitleFontSize => Lerp(15, 19, WidthFactor);
-    public double PresetRowHeight => Lerp(20, 34, HeightFactor);
+    public double PresetRowHeight => Lerp(21, 34, HeightFactor);
 
     /// <summary>Presets panel padding: same horizontal scale as other pages, tighter
     /// vertical padding in the compact size (owner cosmetic decision).</summary>
-    public Thickness PresetPanelPadding => new(Lerp(14, 32, WidthFactor), Lerp(12, 39, WidthFactor), Lerp(14, 32, WidthFactor), Lerp(12, 39, WidthFactor));
+    public Thickness PresetPanelPadding => new(Lerp(14, 32, WidthFactor), Lerp(6, 39, WidthFactor), Lerp(14, 32, WidthFactor), Lerp(6, 39, WidthFactor));
 
     // ---- E10 pedals tokens (mock 11 at 1280x720, extrapolated by the same adaptive system) ----
 
     public double PedalsAxisFontSize => Lerp(26, 34, PedalWidthFactor);
     public double PedalsTileHeight => Lerp(54, 66, PedalWidthFactor);
     public double PedalsGraphMinHeight => Lerp(120, 170, PedalHeightFactor);
-    public double PedalsSavePresetWidth => Lerp(104, 124, PedalWidthFactor);
+    public double PedalsSavePresetWidth => Lerp(114, 124, PedalWidthFactor);
     public double PedalsResetCurveWidth => Lerp(148, 176, PedalWidthFactor);
     public double PresetValueColumnWidth => Lerp(110, 140, WidthFactor);
     public double PresetButtonHeight => Lerp(28, 34, WidthFactor);
+    public double GamePresetSelectorWidth => Lerp(330, 420, WidthFactor);
+    public double GameIconSize => Lerp(36, 40, WidthFactor);
     public double AboutLogoDiameter => Lerp(76, 104, WidthFactor);
     public double AboutButtonWidth => Lerp(190, 220, WidthFactor);
     public Thickness DiagRowBottomMargin => new(0, 0, 0, Lerp(9, 19, WidthFactor));
@@ -814,29 +901,29 @@ public partial class MainViewModel : ObservableObject, ISettingsConfirmation
     partial void OnWindowWidthChanged(double value) => RaiseTokenNotifications();
     partial void OnWindowHeightChanged(double value) => RaiseTokenNotifications();
 
-    // E10 П-6: every token below is a pure Lerp of WidthFactor and/or HeightFactor
-    // (the two indicator fill widths additionally depend on angle/range, covered by
-    // their NotifyPropertyChangedFor wiring), so a token's value can only change
-    // when its factor changed. Notifications are
+    // E10 П-6: every token below is a pure Lerp of WidthFactor and/or HeightFactor,
+    // so a token's value can only change when its factor changed. Notifications are
     // raised only for the factor group that actually changed (no throttling/debounce):
     // a width-only resize no longer re-evaluates height tokens and vice versa, and
     // resizes past the clamp points (factors 0/1) raise nothing at all.
     private static readonly string[] WidthTokenNames =
     [
         nameof(MenuWidth), nameof(MenuFontSize), nameof(FooterFontSize), nameof(PageTitleFontSize),
-        nameof(BlockFontSize), nameof(ValueFontSize), nameof(AngleFontSize), nameof(SegmentButtonHeight),
-        nameof(SegmentFontSize), nameof(ValueBoxHeight), nameof(ValueBoxWidth), nameof(SliderTrackHeight),
-        nameof(SliderThumbSize), nameof(WheelDiameter),
-        nameof(GraphTitleFontSize), nameof(PresetComboWidth), nameof(PresetComboHeight), nameof(PresetFontSize),
+        nameof(BlockFontSize), nameof(ValueFontSize), nameof(AngleFontSize), nameof(ValueBoxHeight),
+        nameof(ValueBoxWidth), nameof(SliderTrackHeight), nameof(SliderThumbSize), nameof(WheelDiameter),
+        nameof(GraphTitleFontSize), nameof(PresetFontSize), nameof(QuickPresetSecondaryFontSize),
         nameof(CenterButtonWidth), nameof(CenterButtonHeight), nameof(ContentPadding), nameof(WheelPanelPadding),
-        nameof(E83ValueBoxWidth), nameof(DropdownWidth), nameof(ButtonsDropdownWidth), nameof(DropdownFontSize),
+        nameof(E83ValueBoxWidth), nameof(EffectsLabelColumnWidth), nameof(EngineeringLabelColumnWidth),
+        nameof(EngineeringServiceButtonWidth), nameof(EngineeringPanelPadding), nameof(EngineeringRowBottomMargin),
+        nameof(EngineeringPanelStackTopMargin), nameof(EngineeringNoteTopMargin), nameof(EffectsColumnGap),
+        nameof(DropdownWidth), nameof(ButtonsDropdownWidth), nameof(DropdownFontSize),
         nameof(ToggleTrackWidth), nameof(ToggleTrackHeight), nameof(ToggleThumbSize), nameof(ToggleTextSize),
         nameof(PanelGapWidth), nameof(TabsHeight), nameof(PanelPaddingFull), nameof(FirstFieldTopMargin),
         nameof(SliderRowBottomMargin), nameof(ToggleTopMargin), nameof(ControlRowBottomMargin), nameof(SpiRowBottomMargin),
         nameof(ButtonsRowBottomMargin), nameof(AxesRowBottomMargin), nameof(PanelStackTopMargin), nameof(SpiFirstRowMargin), nameof(AxesFirstTopMargin),
         nameof(LogAreaHeight), nameof(AboutLogoDiameter), nameof(AboutButtonWidth), nameof(DiagRowBottomMargin), nameof(ServiceButtonTopMargin),
         nameof(PresetCardHeight), nameof(PresetCardTitleFontSize), nameof(PresetValueColumnWidth), nameof(PresetButtonHeight), nameof(PresetPanelPadding),
-        nameof(WheelIndicatorWidth), nameof(AngleIndicatorLeftWidth), nameof(AngleIndicatorRightWidth),
+        nameof(GamePresetSelectorWidth), nameof(GameIconSize),
     ];
 
     /// <summary>Pedal tokens only (E12.2-fix1): raised on the pedal-factor
@@ -926,8 +1013,6 @@ public partial class MainViewModel : ObservableObject, ISettingsConfirmation
     }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(AngleIndicatorLeftWidth))]
-    [NotifyPropertyChangedFor(nameof(AngleIndicatorRightWidth))]
     private double? _motionRangeValue;
 
     [ObservableProperty]
@@ -955,37 +1040,36 @@ public partial class MainViewModel : ObservableObject, ISettingsConfirmation
     private string _powerValueText = "—";
 
     [ObservableProperty]
-    private string _estimateText = "—";
-
-    [ObservableProperty]
     private string _angleText = "—";
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(AngleIndicatorLeftWidth))]
-    [NotifyPropertyChangedFor(nameof(AngleIndicatorRightWidth))]
     private double _liveAngleDegrees;
 
     [ObservableProperty]
     private IReadOnlyList<FfbSample>? _graphSamples;
 
-    private double _motorMaxTorqueNm = 15.0;
-
-    /// <summary>Local estimate input (D01); persisted locally, never sent to the device.</summary>
-    public double MotorMaxTorqueNm
-    {
-        get => _motorMaxTorqueNm;
-        set
-        {
-            if (SetProperty(ref _motorMaxTorqueNm, value))
-            {
-                _saveMotorTorque?.Invoke(value);
-                RefreshValueTexts();
-            }
-        }
-    }
-
     partial void OnSelectedPageKeyChanged(string value)
     {
+        // E2: keep direct assignments safe too (commands already normalize
+        // before assigning): unknown/legacy keys and undiscovered pedals fall
+        // back to Home without touching the profile.
+        string normalized = NormalizePageKey(value);
+        if (normalized == "pedals" && !IsPedalsEverVisible)
+        {
+            normalized = "main";
+        }
+
+        if (!Pages.Any(p => p.Key == normalized))
+        {
+            normalized = "main";
+        }
+
+        if (!string.Equals(normalized, value, StringComparison.Ordinal))
+        {
+            SelectedPageKey = normalized;
+            return;
+        }
+
         // E16.2: an unfinished wheel-center assignment is cancelled when the
         // Settings page is left; previously assigned values stay unchanged.
         if (value != "settings" && Settings is { } settingsViewModel)
@@ -993,8 +1077,9 @@ public partial class MainViewModel : ObservableObject, ISettingsConfirmation
             settingsViewModel.CancelWheelCenterCapture();
         }
 
-        // E17.2: re-check game EXE presence when the games column becomes visible.
-        if (value == "settings")
+        // E6: re-check game EXE presence when the Games tab becomes visible;
+        // the single games UI now lives only in Profiles.
+        if (value == "profiles" && ProfilesTab == "games")
         {
             Games.RefreshFilePresence();
         }
@@ -1019,6 +1104,17 @@ public partial class MainViewModel : ObservableObject, ISettingsConfirmation
 
     private void ClearDeviceUiOnDisconnect()
     {
+        // E0-fix2: clearing mutates UI-bound collections; serialize on the UI
+        // thread (or under the publication gate when no dispatcher captured).
+        if (TryMarshalToUi(ClearDeviceUiOnDisconnect))
+        {
+            return;
+        }
+
+        Monitor.Enter(_snapshotPublicationGate);
+        try
+        {
+
         // E21.2-B D-18: also runs on a coalesced Connected→new-generation
         // transition while the session is already Connected again; suppress
         // editor change handlers so clearing old values never queues writes
@@ -1045,6 +1141,11 @@ public partial class MainViewModel : ObservableObject, ISettingsConfirmation
         finally
         {
             _applyingSnapshot = previousApplying;
+        }
+        }
+        finally
+        {
+            Monitor.Exit(_snapshotPublicationGate);
         }
     }
 
@@ -1125,7 +1226,7 @@ public partial class MainViewModel : ObservableObject, ISettingsConfirmation
     private bool ConfirmDfuWithDialog()
     {
         var dialog = new Views.ConfirmDialog(
-            Loc["Page_Eng_DfuButton"],
+            Loc["Dialog_Dfu_Title"],
             Loc["Page_Eng_DfuConfirmMessage"],
             Loc["Dialog_Dfu_Confirm"],
             Loc["Common_Cancel"]);
@@ -1708,7 +1809,8 @@ public partial class MainViewModel : ObservableObject, ISettingsConfirmation
     /// (capture/flush/dialogs/TryApplyPreset) never toggle visual IsEnabled;
     /// their conflicts are enforced by the safety guards.</summary>
     private bool IsEditorLocked =>
-        _saveInProgress || _pendingSaveVerification is not null || _writeLockoutLatched;
+        _saveInProgress || _pendingSaveVerification is not null || _writeLockoutLatched
+        || _backupOperationInProgress;
 
     /// <summary>E21.2-B v3 D-05 safety predicate: all conflicting operations,
     /// including short ones. Deliberately excludes `_editInProgress` (exact v2
@@ -1716,6 +1818,7 @@ public partial class MainViewModel : ObservableObject, ISettingsConfirmation
     /// WaitForInFlightEditAsync and do not conflict with durable operations).</summary>
     private bool HasConflictingOperation =>
         _saveInProgress || _pendingSaveVerification is not null || _presetOperationInProgress
+        || _backupOperationInProgress
         || _deferredInProgress || _centerInProgress || _rebootInProgress || _dfuInProgress;
 
     /// <summary>E21.2-B fix: conflict check excluding the caller's own operation
@@ -1724,6 +1827,7 @@ public partial class MainViewModel : ObservableObject, ISettingsConfirmation
     private bool HasOtherConflictingOperation(
         bool ignoreCenter = false, bool ignoreReboot = false, bool ignoreDfu = false) =>
         _saveInProgress || _pendingSaveVerification is not null || _presetOperationInProgress
+        || _backupOperationInProgress
         || _deferredInProgress
         || (_centerInProgress && !ignoreCenter)
         || (_rebootInProgress && !ignoreReboot)
@@ -1837,7 +1941,7 @@ public partial class MainViewModel : ObservableObject, ISettingsConfirmation
             "error");
 
         if (_pendingSaveVerification is not null || _saveInProgress || _editInProgress
-            || _presetOperationInProgress || _centerInProgress || _rebootInProgress || _dfuInProgress
+            || _presetOperationInProgress || _backupOperationInProgress || _centerInProgress || _rebootInProgress || _dfuInProgress
             || _deferredInProgress)
         {
             return;
@@ -2532,6 +2636,13 @@ public partial class MainViewModel : ObservableObject, ISettingsConfirmation
     internal Func<string?>? ImportFileDialogOverride { get; set; }
     internal Func<string, string?>? ExportFileDialogOverride { get; set; }
 
+    /// <summary>E8 test hooks (internal): backup file pickers, capture clock and
+    /// a deterministic seam immediately before final read-back verification.</summary>
+    internal Func<string?>? BackupOpenFileDialogOverride { get; set; }
+    internal Func<string, string?>? BackupSaveFileDialogOverride { get; set; }
+    internal Func<DateTimeOffset>? BackupClockOverride { get; set; }
+    internal Action? BackupBeforeFinalVerifyHook { get; set; }
+
     private void NotifyPresetCommands()
     {
         CreatePresetCommand.NotifyCanExecuteChanged();
@@ -2651,6 +2762,11 @@ public partial class MainViewModel : ObservableObject, ISettingsConfirmation
 
     // Internal for deterministic E18.4 tests (no App instance, no real
     // settings file; the games list is the in-memory one from the harness).
+    private bool HasValidPowerLimitConsentForGame(GameListItemViewModel game)
+        => game.PresetId is { } presetId
+            && Presets.Items.FirstOrDefault(p => p.Id == presetId) is { } preset
+            && HasValidPowerLimitConsent(game.Id, preset.Preset);
+
     internal bool HasValidPowerLimitConsentForTest(Guid gameId, DevicePreset preset)
         => HasValidPowerLimitConsent(gameId, preset);
 
@@ -2746,7 +2862,8 @@ public partial class MainViewModel : ObservableObject, ISettingsConfirmation
             Loc["Consent_HintText"],
             Loc["Common_Cancel"],
             applyText,
-            request.InitialConsentChecked);
+            request.InitialConsentChecked,
+            allowConsent: request.PowerLimit is not null);
         if (Application.Current?.MainWindow is { IsLoaded: true } owner)
         {
             dialog.Owner = owner;
@@ -3339,7 +3456,7 @@ public partial class MainViewModel : ObservableObject, ISettingsConfirmation
             return;
         }
 
-        long powerLimit = request.PowerLimit;
+        long? powerLimit = request.PowerLimit;
 
         GameBindingOutcome outcome = game.PresetId == preset.Id
             ? Games.UnbindGame(game, (key, kind) => Presets.SetBindingError(key, kind))
@@ -3422,6 +3539,485 @@ public partial class MainViewModel : ObservableObject, ISettingsConfirmation
         }
     }
 
+    // ---- E8 backup & restore ----
+
+    private sealed class BackupGrantConfirmation(Guid generation) : ISettingsConfirmation
+    {
+        public ConfirmationDecision Confirm(ConfirmationRequest request)
+            => request.Generation == generation && generation != Guid.Empty
+                ? ConfirmationDecision.Granted
+                : ConfirmationDecision.Denied;
+    }
+
+    private void UpdateBackupState()
+    {
+        SettingsSnapshot? snapshot = _session is not null && _session.State == SessionConnectionState.Connected
+            ? _session.Snapshot
+            : null;
+        bool connected = snapshot is not null;
+        bool canOperate = connected && !_writeLockoutLatched
+            && !_saveInProgress && _pendingSaveVerification is null
+            && !_presetOperationInProgress && !_deferredInProgress && !_centerInProgress
+            && !_rebootInProgress && !_dfuInProgress && !_editInProgress;
+        bool busy = _backupOperationInProgress || _editInProgress;
+        string model = snapshot is null ? "" : snapshot.IsRegistered ? DeviceBackup.ModelPro : DeviceBackup.ModelLight;
+        Backup.UpdateState(connected, canOperate, busy, model, DeviceFirmwareText);
+        if (snapshot is not null && Backup.SelectedBackup is { } selectedBackup)
+        {
+            Backup.UpdatePlan(BackupViewModel.BuildPlan(snapshot, selectedBackup));
+        }
+    }
+
+    private static bool IsBackupPeripheryDependencyMet(SettingsSnapshot snapshot, FieldId field, int index)
+    {
+        if (field == FieldId.ButtonMode)
+        {
+            return index < 8
+                ? PeripheryAvailability.HasGenericButton(snapshot)
+                : snapshot.GetValue(FieldId.ExtensionMode, 0) == 1;
+        }
+
+        if (field is FieldId.AdcMinDeadZone or FieldId.AdcMaxDeadZone or FieldId.AdcToButtonLow
+            or FieldId.AdcToButtonHigh or FieldId.AdcSmoothing or FieldId.AdcInvert)
+        {
+            return PeripheryAvailability.HasAnalogAxis(snapshot);
+        }
+
+        return true;
+    }
+
+    [RelayCommand]
+    private void CreateBackup()
+    {
+        if (_session is null || _session.State != SessionConnectionState.Connected || _session.Snapshot is null)
+        {
+            return;
+        }
+        if (RejectConflictingOperation() || _backupOperationInProgress || _editInProgress
+            || ProcessWriteLockout.IsLatched || _writeLockoutLatched)
+        {
+            return;
+        }
+
+        string suggested = $"FFBeast-backup-{DateTime.Now:yyyy-MM-dd-HHmmss}.json";
+        string? path = BackupSaveFileDialogOverride?.Invoke(suggested) ?? PickBackupSaveFile(suggested);
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return;
+        }
+        if (RejectConflictingOperation() || _backupOperationInProgress || _editInProgress
+            || ProcessWriteLockout.IsLatched || _writeLockoutLatched
+            || _session is null || _session.State != SessionConnectionState.Connected || _session.Snapshot is not { } snapshot)
+        {
+            return;
+        }
+
+        DeviceBackup backup = DeviceBackup.Capture(snapshot, BackupClockOverride?.Invoke());
+        if (!backup.TrySaveAtomic(path, out _))
+        {
+            Backup.ShowCreateError();
+            Diagnostics.AddEntry(DiagLevel.Warn, "Diag_MsgBackupCreateFailed", DateTimeOffset.Now);
+            return;
+        }
+
+        Backup.ShowCreateSuccess();
+        Diagnostics.AddEntry(DiagLevel.Info, "Diag_MsgBackupCreated", DateTimeOffset.Now);
+    }
+
+    [RelayCommand]
+    private void PickBackupFile()
+    {
+        if (_session is null || _session.State != SessionConnectionState.Connected || _session.Snapshot is null)
+        {
+            return;
+        }
+        if (RejectConflictingOperation() || _backupOperationInProgress || _editInProgress
+            || ProcessWriteLockout.IsLatched || _writeLockoutLatched)
+        {
+            return;
+        }
+
+        string? path = BackupOpenFileDialogOverride?.Invoke() ?? PickBackupOpenFile();
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return;
+        }
+        if (RejectConflictingOperation() || _backupOperationInProgress || _editInProgress
+            || ProcessWriteLockout.IsLatched || _writeLockoutLatched
+            || _session is null || _session.State != SessionConnectionState.Connected || _session.Snapshot is not { } snapshot)
+        {
+            return;
+        }
+
+        if (!DeviceBackup.TryLoad(path, out DeviceBackup? backup, out string? error) || backup is null)
+        {
+            Backup.ClearSelectedFile();
+            Backup.ShowFilePickError(error ?? "invalid");
+            Diagnostics.AddEntry(DiagLevel.Warn, "Diag_MsgBackupLoadFailed", DateTimeOffset.Now);
+            return;
+        }
+
+        BackupRestorePlan plan = BackupViewModel.BuildPlan(snapshot, backup);
+        Backup.SetSelectedFile(path, backup, plan);
+    }
+
+    [RelayCommand(AllowConcurrentExecutions = true)]
+    private async Task RestoreBackupAsync()
+    {
+        if (_session is null || _session.State != SessionConnectionState.Connected || _session.Snapshot is null
+            || Backup.SelectedBackup is not { } backup || Backup.SelectedFilePath is not { } path)
+        {
+            return;
+        }
+        if (RejectConflictingOperation() || _backupOperationInProgress)
+        {
+            return;
+        }
+        FFBeastSession session = _session;
+        Guid generation = session.CurrentGeneration;
+        if (generation == Guid.Empty)
+        {
+            return;
+        }
+
+        _backupOperationInProgress = true;
+        try
+        {
+            if (!await WaitForInFlightEditAsync(generation, null) || !IsSameConnectedGeneration(generation))
+            {
+                Backup.ShowRestoreMessage("Page_Backup_Error_StateChanged", "error");
+                return;
+            }
+            ClearPendingEdits();
+            if (_session is null || !IsSameConnectedGeneration(generation)
+                || _writeLockoutLatched || ProcessWriteLockout.IsLatched)
+            {
+                Backup.ShowRestoreMessage("Page_Backup_Error_StateChanged", "error");
+                return;
+            }
+            if (session.HasPendingDeferred)
+            {
+                Backup.ShowRestoreMessage("Page_Backup_Error_PendingDeferred", "error");
+                return;
+            }
+            if (session.Snapshot is not { } currentSnapshot)
+            {
+                Backup.ShowRestoreMessage("Page_Backup_Error_StateChanged", "error");
+                return;
+            }
+
+            BackupRestorePlan plan = BackupViewModel.BuildPlan(currentSnapshot, backup);
+            Backup.SetSelectedFile(path, backup, plan);
+            string confirmMessage = BuildBackupRestoreConfirmMessage(path, backup, plan, currentSnapshot.Firmware.ToString());
+            bool confirmed = ShowConfirmDialog(
+                Loc["Dialog_BackupRestore_Title"], confirmMessage,
+                Loc["Dialog_BackupRestore_Confirm"], Loc["Common_Cancel"],
+                compact: true, cancelIsDefault: true);
+            if (!confirmed)
+            {
+                Backup.ShowRestoreCancelled();
+                return;
+            }
+            if (_session is null || !IsSameConnectedGeneration(generation)
+                || _writeLockoutLatched || ProcessWriteLockout.IsLatched || session.HasPendingDeferred)
+            {
+                Backup.ShowRestoreMessage("Page_Backup_Error_StateChanged", "error");
+                return;
+            }
+
+            Backup.ShowRestoreProgress();
+            var issues = new List<BackupRestoreIssue>();
+            foreach (BackupRestoreItem unavailable in plan.UnavailableItems)
+            {
+                issues.Add(new BackupRestoreIssue(unavailable.Field, unavailable.Index, unavailable.ReasonKey));
+            }
+
+            var confirmation = new BackupGrantConfirmation(generation);
+            List<BackupRestoreItem> writes = [.. plan.Writes];
+            var appliedItems = new List<BackupRestoreItem>();
+            int appliedCount = 0;
+            bool stopped = false;
+            int loopIndex = 0;
+            try
+            {
+                for (int i = 0; i < writes.Count; i++)
+                {
+                    loopIndex = i;
+                    BackupRestoreItem item = writes[i];
+                    if (!IsSameConnectedGeneration(generation) || _writeLockoutLatched || ProcessWriteLockout.IsLatched)
+                    {
+                        issues.Add(new BackupRestoreIssue(item.Field, item.Index, "Backup_Reason_Stopped"));
+                        AddStoppedBackupIssues(issues, writes, i + 1);
+                        stopped = true;
+                        break;
+                    }
+
+                    if (item.Kind is BackupRestoreKind.WriteImmediate or BackupRestoreKind.WriteAttempt)
+                    {
+                        SettingsSnapshot? confirmedNow = _session is not null && IsSameConnectedGeneration(generation)
+                            ? _session.Snapshot
+                            : null;
+                        if (confirmedNow is null)
+                        {
+                            issues.Add(new BackupRestoreIssue(item.Field, item.Index, "Backup_Reason_Stopped"));
+                            AddStoppedBackupIssues(issues, writes, i + 1);
+                            stopped = true;
+                            break;
+                        }
+                        if (!IsBackupPeripheryDependencyMet(confirmedNow, item.Field, item.Index))
+                        {
+                            issues.Add(new BackupRestoreIssue(item.Field, item.Index, "Backup_Reason_PeripheryUnavailable"));
+                            continue;
+                        }
+
+                        SettingsWriteResult result = await Task.Run(() =>
+                            session.TryWriteField(item.Field, item.Index, item.TargetValue, confirmation, generation));
+                        if (result.Outcome == SettingsWriteOutcome.AppliedVerified)
+                        {
+                            appliedCount++;
+                            appliedItems.Add(item);
+                            continue;
+                        }
+                        if (result.Outcome == SettingsWriteOutcome.NotAppliedByController)
+                        {
+                            issues.Add(new BackupRestoreIssue(item.Field, item.Index, "Backup_Reason_NotApplied"));
+                            continue;
+                        }
+                        if (result.Outcome == SettingsWriteOutcome.Denied)
+                        {
+                            issues.Add(new BackupRestoreIssue(item.Field, item.Index, "Backup_Reason_Denied"));
+                            continue;
+                        }
+
+                        issues.Add(new BackupRestoreIssue(item.Field, item.Index, BackupOutcomeReasonKey(result.Outcome)));
+                        AddStoppedBackupIssues(issues, writes, i + 1);
+                        stopped = true;
+                        break;
+                    }
+
+                    if (item.Kind is BackupRestoreKind.DeferredForceEnabled
+                        or BackupRestoreKind.DeferredPinMode
+                        or BackupRestoreKind.DeferredResetCenterOnZ0)
+                    {
+                        FFBeast.Core.Session.FFBeastSession.DeferredUiResult deferred;
+                        if (item.Kind == BackupRestoreKind.DeferredPinMode)
+                        {
+                            deferred = await Task.Run(() => session.TryBeginDeferredPinMode(item.Index, item.TargetValue, generation));
+                        }
+                        else
+                        {
+                            DeferredScenario scenario = item.Kind == BackupRestoreKind.DeferredForceEnabled
+                                ? DeferredScenario.ForceEnabled
+                                : DeferredScenario.ResetCenterOnZ0;
+                            long desired = item.Kind == BackupRestoreKind.DeferredResetCenterOnZ0
+                                ? (item.TargetValue == 7 ? 1L : 0L)
+                                : item.TargetValue;
+                            deferred = await Task.Run(() => session.TryBeginDeferred(scenario, desired, generation));
+                        }
+
+                        if (deferred.Ok)
+                        {
+                            issues.Add(new BackupRestoreIssue(item.Field, item.Index, "Backup_Reason_Deferred"));
+                            continue;
+                        }
+
+                        if (deferred.Stage is "disconnected" or "generation" or "busy" or "write")
+                        {
+                            issues.Add(new BackupRestoreIssue(item.Field, item.Index, deferred.Stage switch
+                            {
+                                "disconnected" => "Backup_Reason_Disconnected",
+                                "generation" => "Backup_Reason_DeviceChanged",
+                                "busy" => "Backup_Reason_Busy",
+                                _ => "Backup_Reason_Failed",
+                            }));
+                            AddStoppedBackupIssues(issues, writes, i + 1);
+                            stopped = true;
+                            break;
+                        }
+
+                        issues.Add(new BackupRestoreIssue(item.Field, item.Index, deferred.Stage switch
+                        {
+                            "value" => "Backup_Reason_InvalidValue",
+                            "license" or "applied" => "Backup_Reason_PinModeUnavailable",
+                            _ => "Backup_Reason_Unavailable",
+                        }));
+                        continue;
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Diagnostics.AddFormattedEntry(DiagLevel.Error, "Diag_MsgBackupRestoreFailed", DateTimeOffset.Now, ex.GetType().Name);
+                if (writes.Count > 0)
+                {
+                    int at = Math.Min(loopIndex, writes.Count - 1);
+                    issues.Add(new BackupRestoreIssue(writes[at].Field, writes[at].Index, "Backup_Reason_Failed"));
+                    AddStoppedBackupIssues(issues, writes, at + 1);
+                }
+                stopped = true;
+            }
+
+            BackupBeforeFinalVerifyHook?.Invoke();
+            if (IsResultFromReplacedGeneration(generation))
+            {
+                Diagnostics.AddFormattedEntry(DiagLevel.Warn, "Diag_MsgBackupRestorePartial", DateTimeOffset.Now, 0, plan.TotalCount);
+                Backup.ShowRestoreMessage("Page_Backup_Error_StateChanged", "error");
+                return;
+            }
+
+            int verifiedNoChange = 0;
+            SettingsSnapshot? finalSnapshot = _session is not null && IsSameConnectedGeneration(generation)
+                ? _session.Snapshot
+                : null;
+            if (finalSnapshot is not null)
+            {
+                foreach (BackupRestoreItem item in appliedItems)
+                {
+                    if (finalSnapshot.GetValue(item.Field, item.Index) != item.TargetValue)
+                    {
+                        appliedCount--;
+                        issues.Add(new BackupRestoreIssue(item.Field, item.Index, "Backup_Reason_ReadbackMismatch"));
+                    }
+                }
+                foreach (BackupRestoreItem item in plan.Items.Where(i => i.Kind == BackupRestoreKind.NoChange))
+                {
+                    if (finalSnapshot.GetValue(item.Field, item.Index) != item.TargetValue)
+                    {
+                        issues.Add(new BackupRestoreIssue(item.Field, item.Index, "Backup_Reason_ReadbackMismatch"));
+                    }
+                    else
+                    {
+                        verifiedNoChange++;
+                    }
+                }
+            }
+            else
+            {
+                foreach (BackupRestoreItem item in appliedItems)
+                {
+                    issues.Add(new BackupRestoreIssue(item.Field, item.Index, "Backup_Reason_Disconnected"));
+                }
+                appliedCount = 0;
+                foreach (BackupRestoreItem item in plan.Items.Where(i => i.Kind == BackupRestoreKind.NoChange))
+                {
+                    issues.Add(new BackupRestoreIssue(item.Field, item.Index, "Backup_Reason_Disconnected"));
+                }
+                verifiedNoChange = 0;
+            }
+
+            int confirmedCount = verifiedNoChange + appliedCount;
+            bool fullSuccess = !stopped && issues.Count == 0 && confirmedCount == plan.TotalCount;
+            Backup.ShowRestoreResult(fullSuccess, confirmedCount, plan.TotalCount, issues);
+            Diagnostics.AddFormattedEntry(
+                fullSuccess ? DiagLevel.Info : DiagLevel.Warn,
+                fullSuccess ? "Diag_MsgBackupRestored" : "Diag_MsgBackupRestorePartial",
+                DateTimeOffset.Now, confirmedCount, plan.TotalCount);
+        }
+        catch (Exception ex)
+        {
+            Diagnostics.AddFormattedEntry(DiagLevel.Error, "Diag_MsgBackupRestoreFailed", DateTimeOffset.Now, ex.GetType().Name);
+            Backup.ShowRestoreMessage("Page_Backup_Error_Failed", "error");
+        }
+        finally
+        {
+            _backupOperationInProgress = false;
+            ShowSnapshot(_session?.Snapshot);
+            RefreshSaveState();
+            UpdateBackupState();
+        }
+    }
+
+    private static void AddStoppedBackupIssues(
+        List<BackupRestoreIssue> issues, IReadOnlyList<BackupRestoreItem> writes, int startIndex)
+    {
+        for (int i = startIndex; i < writes.Count; i++)
+        {
+            issues.Add(new BackupRestoreIssue(writes[i].Field, writes[i].Index, "Backup_Reason_Stopped"));
+        }
+    }
+
+    private static string BackupOutcomeReasonKey(SettingsWriteOutcome outcome) => outcome switch
+    {
+        SettingsWriteOutcome.Disconnected => "Backup_Reason_Disconnected",
+        SettingsWriteOutcome.DeviceChanged => "Backup_Reason_DeviceChanged",
+        SettingsWriteOutcome.LockedOut => "Backup_Reason_LockedOut",
+        SettingsWriteOutcome.Busy => "Backup_Reason_Busy",
+        SettingsWriteOutcome.StaleSnapshot => "Backup_Reason_StaleSnapshot",
+        SettingsWriteOutcome.IncompatibleSnapshot => "Backup_Reason_Incompatible",
+        SettingsWriteOutcome.ConfirmationDenied => "Backup_Reason_ConfirmationInvalidated",
+        SettingsWriteOutcome.ReadbackMismatch => "Backup_Reason_ReadbackMismatch",
+        SettingsWriteOutcome.OtherFieldsChanged or SettingsWriteOutcome.TrialTerminated
+            or SettingsWriteOutcome.IoFailed => "Backup_Reason_Failed",
+        _ => "Backup_Reason_Failed",
+    };
+
+    private string BuildBackupRestoreConfirmMessage(
+        string path, DeviceBackup backup, BackupRestorePlan plan, string targetFirmware)
+    {
+        var lines = new List<string>
+        {
+            string.Format(CultureInfo.InvariantCulture, Loc["Dialog_BackupRestore_Message"], Path.GetFileName(path)),
+            string.Format(CultureInfo.InvariantCulture, Loc["Dialog_BackupRestore_Meta"],
+                backup.CreatedAtUtc.ToLocalTime().ToString("g", CultureInfo.CurrentCulture),
+                backup.DeviceModel, BackupViewModel.FormatFirmwareDisplay(backup.FirmwareVersion)),
+            string.Format(CultureInfo.InvariantCulture, Loc["Dialog_BackupRestore_Summary"],
+                plan.WriteCount, plan.NoChangeCount, plan.UnavailableCount),
+            Loc["Dialog_BackupRestore_Includes"],
+        };
+        if (plan.PowerLimitWrite is { } powerLimit)
+        {
+            lines.Add(string.Format(CultureInfo.InvariantCulture, Loc["Dialog_BackupRestore_PowerLimit"],
+                powerLimit.CurrentValue ?? 0, powerLimit.TargetValue));
+        }
+        if (plan.HasBrakingPwmTransition)
+        {
+            lines.Add(Loc["Dialog_BackupRestore_BrakingPwm"]);
+        }
+        if (!string.Equals(backup.FirmwareVersion, targetFirmware, StringComparison.Ordinal))
+        {
+            lines.Add(Loc["Dialog_BackupRestore_FirmwareDiff"]);
+        }
+        return string.Join("\n", lines);
+    }
+
+    private string? PickBackupOpenFile()
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = Loc["Page_Backup_PickFile"],
+            Filter = Loc["Dialog_Backup_FileFilter"],
+        };
+        HasNativeFileDialogOpen = true;
+        try
+        {
+            return dialog.ShowDialog() == true ? dialog.FileName : null;
+        }
+        finally
+        {
+            HasNativeFileDialogOpen = false;
+        }
+    }
+
+    private string? PickBackupSaveFile(string suggestedName)
+    {
+        var dialog = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = Loc["Page_Backup_CreateTitle"],
+            Filter = Loc["Dialog_Backup_FileFilter"],
+            FileName = suggestedName,
+            OverwritePrompt = true,
+        };
+        HasNativeFileDialogOpen = true;
+        try
+        {
+            return dialog.ShowDialog() == true ? dialog.FileName : null;
+        }
+        finally
+        {
+            HasNativeFileDialogOpen = false;
+        }
+    }
+
     // ---- E9 preset application + quick select (stage 3) ----
 
     public bool CanApplyPreset
@@ -3438,10 +4034,34 @@ public partial class MainViewModel : ObservableObject, ISettingsConfirmation
         return preset is null ? Task.CompletedTask : ApplyPresetFlowAsync(preset);
     }
 
-    /// <summary>User picked a preset in the Main-page quick selector (code-behind
-    /// SelectionChanged). Choosing alone never writes — the shared apply
-    /// flow (flush → preflight → D04 → session) decides, and a cancel/block
-    /// restores the computed current display via <see cref="RefreshQuickPresetState"/>.</summary>
+    partial void OnQuickPresetEnabledChanged(bool value)
+    {
+        if (SelectQuickPresetCommand is { } command)
+        {
+            RunOnUiThread(command.NotifyCanExecuteChanged);
+        }
+    }
+
+    private bool CanSelectQuickPreset() => QuickPresetEnabled;
+
+    /// <summary>Main-page quick preset row command (E3). It only forwards a
+    /// genuine user selection to the existing apply flow; enabled state follows
+    /// the same QuickPresetEnabled flag as the former ComboBox.</summary>
+    [RelayCommand(CanExecute = nameof(CanSelectQuickPreset))]
+    private void SelectQuickPreset(PresetListItemViewModel? item)
+    {
+        if (!QuickPresetEnabled || item is null)
+        {
+            return;
+        }
+
+        HandleQuickPresetSelection(item);
+    }
+
+    /// <summary>User picked a preset in the Main-page quick selector. Choosing
+    /// alone never writes — the shared apply flow (flush → preflight → D04 →
+    /// session) decides, and a cancel/block restores the computed current display
+    /// via <see cref="RefreshQuickPresetState"/>.</summary>
     public void HandleQuickPresetSelection(PresetListItemViewModel item)
     {
         if (_quickSelectionGuard || item.IsSentinel || item.Id == Guid.Empty)
@@ -3651,13 +4271,9 @@ public partial class MainViewModel : ObservableObject, ISettingsConfirmation
 
     /// <summary>Recomputes quick-selector availability and its displayed item from the
     /// confirmed snapshot (first matching preset in library order, else neutral).
-    /// The display value is pushed unconditionally (E9-fix2): the user's candidate
-    /// selection lives only in the ComboBox's own SelectedItem (OneWay binding), so
-    /// after a cancelled application the VM value often already equals the factual
-    /// target while the control still shows the cancelled candidate — only a fresh
-    /// binding push reverts the control. Without the push the same preset could
-    /// never be selected again (no SelectionChanged for an unchanged selection).
-    /// Programmatic pushes are guard-suppressed in the selection handler.</summary>
+    /// The E3 list is a regular ItemsControl with no own selection state; the
+    /// factual item is still pushed on forced refreshes for the VM contract and
+    /// existing regression tests (QuickDisplayRevision).</summary>
     private void RefreshQuickPresetState(bool forcePush = true)
     {
         bool connected = _session is not null
@@ -4681,17 +5297,6 @@ public partial class MainViewModel : ObservableObject, ISettingsConfirmation
         }
     }
 
-    /// <summary>Main-page MotionRange segment (360/540/720/900): sets the single
-    /// Effects.MotionRange source so both pages stay in sync through the writer.</summary>
-    [RelayCommand]
-    private void SetMotionRangeSegment(string? parameter)
-    {
-        if (double.TryParse(parameter, System.Globalization.NumberStyles.Integer, CultureInfo.InvariantCulture, out double value))
-        {
-            Effects.MotionRange = value;
-        }
-    }
-
     /// <summary>Changes made in THIS connection only (baseline diff + attempts +
     /// staged deferred + queued/in-flight edits). Retained for the ordinary
     /// Reboot unsaved-changes warning; it no longer gates Save availability.</summary>
@@ -4715,7 +5320,7 @@ public partial class MainViewModel : ObservableObject, ISettingsConfirmation
     /// transient hardware flags require a live connection. Unsaved session
     /// changes and write lockout alone do not block close.</summary>
     public bool HasActiveOperation =>
-        _presetOperationInProgress ||
+        _presetOperationInProgress || _backupOperationInProgress ||
         _pendingSaveVerification is not null ||
         (_session?.State == SessionConnectionState.Connected &&
          (_saveInProgress || _editInProgress || _centerInProgress || _rebootInProgress ||
@@ -4765,6 +5370,7 @@ public partial class MainViewModel : ObservableObject, ISettingsConfirmation
             // in flight (starts the single reconnect cycle once idle).
             ObserveWriteLockout();
         }
+        UpdateBackupState();
         ResumePendingEditsIfIdle();
     }
 
@@ -4808,6 +5414,7 @@ public partial class MainViewModel : ObservableObject, ISettingsConfirmation
         SaveEnabled = available;
         SavePendingCommand.NotifyCanExecuteChanged();
         NotifyPresetCommands();
+        UpdateBackupState();
         RefreshQuickPresetState(forcePush: false);
     }
 
@@ -4858,8 +5465,24 @@ public partial class MainViewModel : ObservableObject, ISettingsConfirmation
         _saveLanguage(Loc.LanguageTag);
     }
 
+    private static string NormalizePageKey(string? key) => key switch
+    {
+        "main" => "main",
+        "base-settings" => "base-settings",
+        "periphery" => "periphery",
+        "profiles" => "profiles",
+        "pedals" => "pedals",
+        "diagnostics" => "diagnostics",
+        "settings" => "settings",
+        "about" => "about",
+        // Legacy keys effects/engineering/presets and anything unknown safely
+        // degrade to Home without touching the user profile.
+        _ => "main",
+    };
+
     private void SelectPage(string key, bool persist)
     {
+        key = NormalizePageKey(key);
         // Q15: the pedals page cannot be selected while it has never been discovered.
         if (key == "pedals" && !IsPedalsEverVisible) key = "main";
         if (!Pages.Any(p => p.Key == key)) key = "main";
@@ -4938,6 +5561,18 @@ public partial class MainViewModel : ObservableObject, ISettingsConfirmation
 
     private void RefreshSessionState()
     {
+        // E0-fix2: session-state handling drives ShowSnapshot/disconnect
+        // clearing below; keep the whole transition on the UI thread (or
+        // serialized under the publication gate when none was captured).
+        if (TryMarshalToUi(RefreshSessionState))
+        {
+            return;
+        }
+
+        Monitor.Enter(_snapshotPublicationGate);
+        try
+        {
+
         if (_session is null)
         {
             return;
@@ -5039,6 +5674,11 @@ public partial class MainViewModel : ObservableObject, ISettingsConfirmation
         // E6: the reconnect snapshot is applied (Save verification resolved
         // inside ShowSnapshot); now the one-time verified clear may run.
         TryKickLockoutClear();
+        }
+        finally
+        {
+            Monitor.Exit(_snapshotPublicationGate);
+        }
     }
 
     /// <summary>Fix5: the Desired layer shown by all editors = Confirmed overridden
@@ -5090,6 +5730,31 @@ public partial class MainViewModel : ObservableObject, ISettingsConfirmation
     /// <summary>Applies a captured snapshot to the read-only Main page values.</summary>
     public void ShowSnapshot(SettingsSnapshot? snapshot)
     {
+        // E0-fix2: every publication gets a monotonic ticket. A caller that
+        // does not own the UI dispatcher marshals (never mutates UI-bound
+        // collections inline); the ticket makes a queued stale publication
+        // lose against any newer publication that already ran.
+        long ticket = Interlocked.Increment(ref _snapshotPublicationSequence);
+        if (TryMarshalToUi(() => ShowSnapshot(snapshot, ticket)))
+        {
+            return;
+        }
+
+        ShowSnapshot(snapshot, ticket);
+    }
+
+    private void ShowSnapshot(SettingsSnapshot? snapshot, long ticket)
+    {
+        Monitor.Enter(_snapshotPublicationGate);
+        try
+        {
+            if (ticket < Volatile.Read(ref _publishedSnapshotSequence))
+            {
+                return;
+            }
+
+            Volatile.Write(ref _publishedSnapshotSequence, ticket);
+
         _applyingSnapshot = true;
         try
         {
@@ -5156,6 +5821,11 @@ public partial class MainViewModel : ObservableObject, ISettingsConfirmation
         TryResolvePendingSaveVerification(snapshot);
         ApplyEditorLock();
         RefreshSaveState();
+        }
+        finally
+        {
+            Monitor.Exit(_snapshotPublicationGate);
+        }
     }
 
     // RC-E/E1: "Saved" is earned, never assumed. Only a snapshot from a NEW
@@ -5263,8 +5933,9 @@ public partial class MainViewModel : ObservableObject, ISettingsConfirmation
     /// E10 П-3: telemetry keeps being received and the 20 s history keeps being pruned,
     /// but the visual work (snapshot copy, graph/angle sets, counter formatting) runs
     /// only for the visible surface: Main page full, Diagnostics counters only. When the
-    /// window is minimized or another page is shown the tick is a prune-only no-op, and
-    /// the first tick after returning publishes the then-current buffered state.</summary>
+    /// window is minimized or another page is shown (including the merged Base Settings
+    /// tabs) the tick is a prune-only no-op, and the first tick after returning publishes
+    /// the then-current buffered state.</summary>
     public void RefreshLiveValues()
     {
         bool mainVisible = !_isWindowMinimized && SelectedPageKey == "main";
@@ -5360,60 +6031,126 @@ public partial class MainViewModel : ObservableObject, ISettingsConfirmation
         MotionValueText = MotionRangeValue is { } mr ? $"{(long)mr}°" : "—";
         TotalValueText = HasTotalEffectValue ? $"{(long)TotalEffectValue}%" : "—";
         PowerValueText = HasPowerLimitValue ? $"{(long)PowerLimitValue}%" : "—";
-        EstimateText = HasPowerLimitValue
-            ? $"≈{TelemetryMath.EstimateTorqueNm(MotorMaxTorqueNm, (long)PowerLimitValue).ToString("0.#", CultureInfo.CurrentUICulture)} {Loc["Unit_Nm"]}"
-            : "—";
         OnPropertyChanged(nameof(WheelMotionRange));
+    }
+
+    // E0-fix1: the one dispatcher all UI-bound publication is serialized on,
+    // captured at construction from a thread that owns it. No fallback to an
+    // arbitrary Application dispatcher: a VM constructed off the UI thread
+    // (unit-test workers) has no pumping dispatcher to marshal to and keeps
+    // synchronous semantics instead of losing updates into a foreign queue.
+    private Dispatcher? ResolveUiDispatcher()
+    {
+        if (_uiDispatcher is not null)
+        {
+            return _uiDispatcher;
+        }
+
+        // Unit-test hosts may not create an Application; the STA test
+        // dispatcher is the UI dispatcher there. A thread-pool thread is
+        // MTA and must never be treated as UI.
+        return Thread.CurrentThread.GetApartmentState() == ApartmentState.STA
+            ? Dispatcher.CurrentDispatcher
+            : null;
+    }
+
+    /// <summary>E0-fix2: queues <paramref name="action"/> when the caller is
+    /// not on the resolved UI dispatcher — any caller thread (thread pool,
+    /// dedicated thread, or another STA thread), not only pool threads.
+    /// Returns false only when the caller should execute inline: already on
+    /// that dispatcher, or no dispatcher was captured in this host at all
+    /// (the VM then has no UI thread to serialize with; publication bodies
+    /// are additionally serialized under the publication gate).</summary>
+    private bool TryMarshalToUi(Action action)
+    {
+        Dispatcher? dispatcher = ResolveUiDispatcher();
+        if (dispatcher is null || dispatcher.CheckAccess())
+        {
+            return false;
+        }
+
+        if (dispatcher.HasShutdownStarted)
+        {
+            ReportUiMarshalFailure(null);
+            return true;
+        }
+
+        try
+        {
+            dispatcher.BeginInvoke(() =>
+            {
+                try
+                {
+                    action();
+                }
+                catch (Exception ex)
+                {
+                    ReportUiMarshalFailure(ex);
+                }
+            });
+        }
+        catch (InvalidOperationException ex)
+        {
+            ReportUiMarshalFailure(ex);
+        }
+
+        return true;
+    }
+
+    /// <summary>E0-fix2: a deferred UI operation that failed (or was dropped
+    /// because the dispatcher is shutting down) is always journaled; the
+    /// exception is not propagated into the dispatcher loop and never
+    /// silently swallowed.</summary>
+    private void ReportUiMarshalFailure(Exception? ex)
+    {
+        try
+        {
+            if (ex is null)
+            {
+                Diagnostics.AddEntry(DiagLevel.Warn, "Diag_MsgUiDispatcherShutdown", DateTimeOffset.Now);
+            }
+            else
+            {
+                Diagnostics.AddFormattedEntry(
+                    DiagLevel.Error, "Diag_MsgUiPublicationFailed", DateTimeOffset.Now, ex.GetType().Name, ex.Message);
+            }
+        }
+        catch
+        {
+            // Diagnostics itself must never fault the publication path.
+        }
     }
 
     private void RunOnUiThread(Action action)
     {
-        if (Application.Current is null || Application.Current.Dispatcher.CheckAccess())
+        if (!TryMarshalToUi(action))
         {
             action();
         }
-        else
-        {
-            Application.Current.Dispatcher.BeginInvoke(action);
-        }
     }
 
-    private bool IsOnUiThread
-    {
-        get
-        {
-            Dispatcher? dispatcher = Application.Current?.Dispatcher;
-            if (dispatcher is not null)
-            {
-                return dispatcher.CheckAccess();
-            }
-
-            // Unit-test hosts may not create an Application; the STA test
-            // dispatcher is the UI dispatcher there. A thread-pool thread is
-            // MTA and must never be treated as UI.
-            return Dispatcher.CurrentDispatcher.CheckAccess()
-                && Thread.CurrentThread.GetApartmentState() == ApartmentState.STA;
-        }
-    }
+    private bool IsOnUiThread => ResolveUiDispatcher() is { } dispatcher && dispatcher.CheckAccess();
 
     private void RunOnUi(Action action)
     {
-        Dispatcher? dispatcher = Application.Current?.Dispatcher;
-        if (dispatcher is null || dispatcher.CheckAccess())
+        if (!TryMarshalToUi(action))
         {
             action();
-            return;
         }
-
-        dispatcher.BeginInvoke(action);
     }
 
     private Task<T> RunOnUiAsync<T>(Func<Task<T>> work)
     {
-        Dispatcher? dispatcher = Application.Current?.Dispatcher;
+        Dispatcher? dispatcher = ResolveUiDispatcher();
         if (dispatcher is null || dispatcher.CheckAccess())
         {
             return work();
+        }
+
+        if (dispatcher.HasShutdownStarted)
+        {
+            ReportUiMarshalFailure(null);
+            return Task.FromException<T>(new InvalidOperationException("UI dispatcher is shutting down."));
         }
 
         var tcs = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -5443,5 +6180,19 @@ public partial class MainViewModel : ObservableObject, ISettingsConfirmation
         _savedClearTimer?.Stop();
         _lockoutClearTimer?.Stop();
         Presets.Dispose();
+        Dispose();
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        try { Presets.Dispose(); } catch { }
+        try { _gameIcons.Dispose(); } catch { }
+        GC.SuppressFinalize(this);
     }
 }

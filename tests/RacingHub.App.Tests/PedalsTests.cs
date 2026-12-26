@@ -84,7 +84,7 @@ public sealed class PedalsTests
         var transport = new FakePedalsTransport();
         var session = new PedalSession(transport, () => null, _ => { });
         var loc = new LocalizationService(lang);
-        var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, null, 15.0, _ => { }, pedalsSession: session);
+        var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, null, pedalsSession: session);
         return (vm, session, transport);
     }
 
@@ -696,18 +696,18 @@ public sealed class PedalsTests
     }
 
     /// <summary>E10-fix1 #8 regression guard: plain buttons get the Hub implicit
-    /// template (with hover overlay) instead of the default Aero template.</summary>
+    /// template (neutral chrome with hover state) instead of the default Aero template.</summary>
     [Fact]
-    public void ImplicitButtonStyle_HasHoverOverlayTemplate()
+    public void ImplicitButtonStyle_UsesHubTemplateWithHoverState()
     {
         StaTestHost.Run(() =>
         {
             var button = new System.Windows.Controls.Button { Content = "X" };
             button.ApplyTemplate();
             Assert.NotNull(button.Template);
-            var overlay = button.Template.FindName("HoverOverlay", button) as System.Windows.Shapes.Rectangle;
-            Assert.NotNull(overlay);
-            Assert.Equal(0.0, overlay.Opacity);
+            var chrome = button.Template.FindName("Chrome", button) as System.Windows.Controls.Border;
+            Assert.NotNull(chrome);
+            Assert.NotNull(button.Template.FindName("FocusRing", button));
             Assert.Contains(button.Template.Triggers.OfType<System.Windows.Trigger>(),
                 t => t.Property == System.Windows.UIElement.IsMouseOverProperty);
         });
@@ -928,6 +928,76 @@ public sealed class PedalsTests
                 Render(cal, 540, 290, $"pedals-cal-gasmax-{lang}.png");
                 session.Dispose();
             }
+        });
+    }
+
+    /// <summary>E1 visual-regression guard: both pedal curve editors keep their
+    /// spacing above the bottom action row at the minimum 1280x720 DIP client
+    /// size; no button overlaps the graph or leaves the page bounds.</summary>
+    [Fact]
+    public void PedalsPage_MinWindow_BothEditorsAndBottomRows_DoNotOverlapOrClip()
+    {
+        StaTestHost.Run(() =>
+        {
+            var (vm, session, transport) = MakeReadyVm("ru");
+            ConnectReady(session, transport, PedalTestDataUi.FullData());
+            vm.NavigateCommand.Execute("pedals");
+            var window = new MainWindow
+            {
+                DataContext = vm,
+                WindowStartupLocation = WindowStartupLocation.Manual,
+                Left = -20000,
+                Top = 100,
+                ShowInTaskbar = false,
+            };
+            window.Show();
+            Pump(200);
+            window.Width = window.MinWidth;
+            window.Height = window.MinHeight;
+            Pump(350);
+            window.UpdateLayout();
+
+            static IEnumerable<T> Descendants<T>(DependencyObject root) where T : DependencyObject
+            {
+                int count = VisualTreeHelper.GetChildrenCount(root);
+                for (int i = 0; i < count; i++)
+                {
+                    DependencyObject child = VisualTreeHelper.GetChild(root, i);
+                    if (child is T match) yield return match;
+                    foreach (T nested in Descendants<T>(child)) yield return nested;
+                }
+            }
+
+            var page = Descendants<PedalsPage>(window).Single();
+            Rect Bounds(FrameworkElement element)
+            {
+                Point origin = element.TransformToAncestor(page).Transform(new Point(0, 0));
+                return new Rect(origin, new Size(element.ActualWidth, element.ActualHeight));
+            }
+
+            foreach ((string name, string channel) in new[] { ("BrakeEditor", "B"), ("GasEditor", "T") })
+            {
+                var editor = Descendants<FrameworkElement>(page).Single(e => e.Name == name);
+                Rect editorRect = Bounds(editor);
+                var rowButtons = Descendants<System.Windows.Controls.Button>(page)
+                    .Where(b => string.Equals(b.CommandParameter as string, channel, StringComparison.Ordinal))
+                    .ToList();
+                Assert.True(rowButtons.Count >= 3, $"{name}: bottom-row buttons {rowButtons.Count}");
+                foreach (var button in rowButtons)
+                {
+                    Rect buttonRect = Bounds(button);
+                    Assert.False(editorRect.IntersectsWith(buttonRect),
+                        $"{name}: button {button.Content} overlaps editor ({editorRect} vs {buttonRect})");
+                    Assert.True(buttonRect.Top >= editorRect.Bottom + 6,
+                        $"{name}: spacing {buttonRect.Top - editorRect.Bottom:F1} too small");
+                    Assert.True(buttonRect.Left >= -0.5 && buttonRect.Right <= page.ActualWidth + 0.5
+                        && buttonRect.Bottom <= page.ActualHeight + 0.5,
+                        $"{name}: button outside page ({buttonRect}, page {page.ActualWidth}x{page.ActualHeight})");
+                }
+            }
+
+            window.Close();
+            session.Dispose();
         });
     }
 

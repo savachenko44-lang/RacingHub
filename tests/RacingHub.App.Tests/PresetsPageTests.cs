@@ -40,7 +40,7 @@ public sealed class PresetsPageTests
             try
             {
                 var loc = new LocalizationService("en");
-                var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session, 15.0, _ => { }, presetStore: store);
+                var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session, presetStore: store);
                 body(new Harness(channel, session, vm, store, dir));
             }
             finally
@@ -154,7 +154,8 @@ public sealed class PresetsPageTests
         Assert.True(vm.HasClampNote);
         // Applicable differing: Motion, Total, Power = 3. Dynamic unavailable (null
         // semantically) and DxSpring PRO-only on Light must not be counted.
-        Assert.Equal("Differing parameters: 3", vm.DifferingText);
+        Assert.True(vm.Rows.Single(r => r.Field == FieldId.TotalEffectStrength).IsDiffering);
+        Assert.True(vm.Rows.Single(r => r.Field == FieldId.PowerLimit).IsDiffering);
         PresetCompareRowViewModel dynamic = vm.Rows.Single(r => r.Field == FieldId.DynamicDampeningStrength);
         Assert.False(dynamic.IsDiffering);
         PresetCompareRowViewModel absent = vm.Rows.Single(r => r.Field == FieldId.SoftStopRange);
@@ -209,8 +210,7 @@ public sealed class PresetsPageTests
         vm.SelectedItem = vm.Items[0];
         vm.ApplySnapshot(null);
         Assert.All(vm.Rows, r => Assert.Equal("—", r.BaseText));
-        // E12.4 (D5): no base snapshot → unknown count, not a fabricated zero.
-        Assert.Equal("Differing parameters: —", vm.DifferingText);
+        Assert.All(vm.Rows, r => Assert.False(r.IsDiffering));
     }
 
     [Fact]
@@ -226,12 +226,12 @@ public sealed class PresetsPageTests
         vm.SelectedItem = vm.Items[0];
 
         vm.ApplySnapshot(null);
-        Assert.Equal("Differing parameters: —", vm.DifferingText);
+        Assert.All(vm.Rows, r => Assert.False(r.IsDiffering));
 
         // Recomputed automatically on (re)connect; comparison logic untouched.
         vm.ApplySnapshot(snapshot);
-        Assert.StartsWith("Differing parameters: ", vm.DifferingText);
-        Assert.False(vm.DifferingText.EndsWith("—"));
+        Assert.True(vm.Rows.Single(r => r.Field == FieldId.TotalEffectStrength).IsDiffering);
+        Assert.True(vm.Rows.Single(r => r.Field == FieldId.PowerLimit).IsDiffering);
     }
 
     // ---------- Library operations through MainViewModel ----------
@@ -393,12 +393,12 @@ public sealed class PresetsPageTests
                 void Render(string language, double width, double height, string fileName)
                 {
                     var loc = new LocalizationService(language);
-                    var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session, 15.0, _ => { }, presetStore: store);
+                    var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session, presetStore: store);
                     vm.ShowSnapshot(session.Snapshot);
                     vm.Presets.SelectedItem = vm.Presets.Items[0];
                     var window = new MainWindow { DataContext = vm, Width = width, Height = height };
                     window.Show();
-                    vm.NavigateCommand.Execute("presets");
+                    vm.NavigateCommand.Execute("profiles");
                     var frame = new DispatcherFrame();
                     var deadline = DateTime.UtcNow.AddMilliseconds(900);
                     var timer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher.CurrentDispatcher)
@@ -467,7 +467,7 @@ public sealed class PresetsPageTests
                     void Render(string language, string fileName)
                     {
                         var loc = new LocalizationService(language);
-                        var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session, 15.0, _ => { }, presetStore: store);
+                        var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session, presetStore: store);
                         vm.ShowSnapshot(session.Snapshot);
                         // View the differing card; the badge must stay on the matching one.
                         vm.Presets.SelectedItem = vm.Presets.Items[1];
@@ -475,7 +475,7 @@ public sealed class PresetsPageTests
                         Assert.False(vm.Presets.Items[1].IsActive);
                         var window = new MainWindow { DataContext = vm, Width = 1280, Height = 720 };
                         window.Show();
-                        vm.NavigateCommand.Execute("presets");
+                        vm.NavigateCommand.Execute("profiles");
                         var frame = new DispatcherFrame();
                         var deadline = DateTime.UtcNow.AddMilliseconds(900);
                         var timer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher.CurrentDispatcher)

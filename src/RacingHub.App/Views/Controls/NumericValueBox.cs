@@ -64,6 +64,8 @@ public class NumericValueBox : TextBox
 
     public NumericValueBox()
     {
+        Focusable = true;
+        IsTabStop = true;
         _windowMouseDownHandler = OnWindowPreviewMouseDown;
         // Real mouse input: TextBoxBase handles MouseDown/MouseUp and marks them
         // Handled before instance handlers run, so observe them handledToo.
@@ -101,45 +103,31 @@ public class NumericValueBox : TextBox
         _selectionHighlight = null;
     }
 
-    /// <summary>Fix6-fix1: a click on free (non-focusable) page surface never
+    /// <summary>Fix6-fix1 / E3-fix2: a click on free page/card surface never
     /// moves keyboard focus away from a TextBox, so observe the window's
-    /// tunneling PreviewMouseDown: clicks outside this box on non-focusable
-    /// surface commit the pending edit and end the session. Clicks on
-    /// focusable controls keep the natural focus-transfer LostFocus commit
-    /// (fix6 sequencing, e.g. slider move-to-point) untouched.</summary>
+    /// tunneling PreviewMouseDown. ANY left click outside this box commits the
+    /// pending edit and ends the session; this includes card/grid/ScrollViewer
+    /// areas (even when the click target is a focusable container) and
+    /// interactive controls. For interactive controls the subsequent natural
+    /// LostFocus commit is a no-op because the pending edit was already
+    /// committed here, so a value is never written twice.</summary>
     private void OnWindowPreviewMouseDown(object sender, MouseButtonEventArgs e)
     {
         if (e.ChangedButton != MouseButton.Left || (!_editing && !_userModified))
         {
             return;
         }
-        if (IsInsideThisBox(e.OriginalSource as DependencyObject)
-            || HasFocusableAncestor(e.OriginalSource as DependencyObject))
+        if (IsInsideThisBox(e.OriginalSource as DependencyObject))
         {
             return;
         }
+
         Commit(fromEnter: false);
         if (IsFocused)
         {
             Keyboard.ClearFocus();
         }
         _editing = false;
-    }
-
-    private static bool HasFocusableAncestor(DependencyObject? source)
-    {
-        for (DependencyObject? p = source; p is not null; p = VisualTreeHelper.GetParent(p))
-        {
-            if (p is Window)
-            {
-                break; // the window itself never counts as a focusable target
-            }
-            if (p is FrameworkElement fe && fe.Focusable && fe.IsEnabled && fe.IsVisible)
-            {
-                return true;
-            }
-        }
-        return false;
     }
 
     private bool IsInsideThisBox(DependencyObject? source)
@@ -250,7 +238,7 @@ public class NumericValueBox : TextBox
         }
     }
 
-    /// <summary>True between focus gain and the matching commit (Enter keeps the session).</summary>
+    /// <summary>True between focus gain and the matching commit (Enter, focus loss or outside click).</summary>
     public bool IsEditing => _editing;
 
     public double? Value
@@ -402,6 +390,13 @@ public class NumericValueBox : TextBox
             // Keyboard focus, not logical focus: after a free-space click
             // (ClearFocus) the next click is a fresh first click and selects.
             _selectAllOnMouseUp = !IsKeyboardFocused;
+            if (IsEnabled && !IsKeyboardFocused)
+            {
+                // E3 fix: an editable numeric box must take keyboard focus on
+                // the first left click even when the click lands on template
+                // chrome (border/host) rather than directly on text glyphs.
+                Focus();
+            }
         }
     }
 
@@ -552,9 +547,18 @@ public class NumericValueBox : TextBox
         {
             _committing = false;
         }
-        if (fromEnter && IsFocused)
+        if (fromEnter)
         {
-            SelectAll();
+            // E3-fix4: Enter confirmation behaves like a click outside the
+            // field: drop the text selection and release keyboard focus. The
+            // natural LostFocus commit below is a no-op because _userModified
+            // was already cleared by this commit (no duplicate write).
+            Select(0, 0);
+            if (IsFocused)
+            {
+                Keyboard.ClearFocus();
+            }
+            _editing = false;
         }
     }
 }

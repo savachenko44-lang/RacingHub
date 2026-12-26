@@ -23,11 +23,14 @@ public sealed class ShellTests
     }
 
     [Fact]
-    public void Navigation_HasNinePages_AndPedalsHiddenUntilDiscovered()
+    public void Navigation_HasEightPages_AndPedalsHiddenUntilDiscovered()
     {
         MainViewModel vm = CreateVm();
 
-        Assert.Equal(9, vm.Pages.Count);
+        Assert.Equal(8, vm.Pages.Count);
+        Assert.DoesNotContain(vm.Pages, p => p.Key is "effects" or "engineering" or "presets");
+        Assert.Contains(vm.Pages, p => p.Key == "base-settings" && p.IsVisible);
+        Assert.Contains(vm.Pages, p => p.Key == "profiles" && p.IsVisible);
         Assert.Contains(vm.Pages, p => p.Key == "settings" && p.IsVisible);
         Assert.False(vm.Settings.StartWithWindows);
         Assert.False(vm.Settings.StartInTray);
@@ -70,7 +73,10 @@ public sealed class ShellTests
     [InlineData("bogus")]
     [InlineData("")]
     [InlineData("placeholder")]
-    public void Navigation_UnknownKeyViaCommand_FallsBackToMain(string key)
+    [InlineData("effects")]
+    [InlineData("engineering")]
+    [InlineData("presets")]
+    public void Navigation_UnknownOrLegacyKeyViaCommand_FallsBackToMain(string key)
     {
         MainViewModel vm = CreateVm();
 
@@ -80,19 +86,39 @@ public sealed class ShellTests
     }
 
     [Fact]
+    public void Navigation_LegacyOrUnknownSavedKey_FallsBackToMain()
+    {
+        foreach (string key in new[] { "effects", "engineering", "presets", "bogus", "" })
+        {
+            MainViewModel vm = CreateVm(page: key);
+            Assert.Equal("main", vm.SelectedPageKey);
+        }
+    }
+
+    [Fact]
+    public void Navigation_DirectInvalidAssignment_FallsBackToMain()
+    {
+        MainViewModel vm = CreateVm();
+        vm.SelectedPageKey = "regression-gap";
+        Assert.Equal("main", vm.SelectedPageKey);
+    }
+
+    [Fact]
     public void Language_SwitchWithoutRestart_UpdatesStringsAndFlags()
     {
         MainViewModel vm = CreateVm("ru");
         Assert.True(vm.IsRussian);
-        Assert.Equal("Основные настройки", vm.SelectedPageTitle);
+        Assert.Equal("Главная", vm.SelectedPageTitle);
 
         vm.SetLanguageCommand.Execute("en");
 
         Assert.True(vm.IsEnglish);
         Assert.False(vm.IsRussian);
-        Assert.Equal("Main Settings", vm.SelectedPageTitle);
+        Assert.Equal("Home", vm.SelectedPageTitle);
         Assert.Equal("Save & Reboot", vm.SaveButtonText);
         Assert.Equal("Settings", vm.Pages.Single(p => p.Key == "settings").Title);
+        Assert.Equal("Base settings", vm.Pages.Single(p => p.Key == "base-settings").Title);
+        Assert.Equal("Profiles", vm.Pages.Single(p => p.Key == "profiles").Title);
         Assert.All(vm.Pages, p => Assert.False(string.IsNullOrWhiteSpace(p.Title)));
     }
 
@@ -195,18 +221,23 @@ public sealed class ShellTests
     }
 
     [Fact]
-    public void Menu_BottomGroupIsSettingsDiagnosticsAbout()
+    public void Menu_GroupsFollowApprovedE2Order()
     {
         MainViewModel vm = CreateVm();
 
         Assert.Equal(
-            ["main", "effects", "engineering", "periphery", "presets"],
+            ["main", "base-settings", "periphery", "profiles"],
             vm.MainPages.Select(p => p.Key).ToArray());
-        // E15.1 as corrected by the owner (2026-12-17): the update
-        // notification (XAML, above this whole group) precedes Settings,
-        // Diagnostics, About; the bottom group is a single list.
         Assert.Equal(
-            ["settings", "diagnostics", "about"],
+            ["diagnostics", "settings", "about"],
+            vm.BottomPages.Select(p => p.Key).ToArray());
+
+        vm.Pages.Single(p => p.Key == "pedals").IsVisible = true;
+        Assert.Equal(
+            ["main", "base-settings", "periphery", "profiles", "pedals"],
+            vm.MainPages.Select(p => p.Key).ToArray());
+        Assert.Equal(
+            ["diagnostics", "settings", "about"],
             vm.BottomPages.Select(p => p.Key).ToArray());
     }
 

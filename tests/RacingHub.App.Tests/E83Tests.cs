@@ -61,7 +61,7 @@ public sealed class E83Tests
         var loc = new LocalizationService("ru");
         return TestVms.Create(
             loc, "main", _ => { }, _ => { },
-            session: null, motorMaxTorqueNm: 15.0, saveMotorTorque: _ => { });
+            session: null);
     }
 
     [Fact]

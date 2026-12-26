@@ -36,7 +36,7 @@ public sealed class E185AutoApplyNotifierTests
     }
 
     [Fact]
-    public void BackgroundWindow_ShowsNotification_WithRacingHubTitle()
+    public void BackgroundWindow_ShowsNotification_WithFFBeastRacingHubTitle()
     {
         var loc = new LocalizationService("ru");
         var presenter = new FakePresenter();
@@ -46,7 +46,7 @@ public sealed class E185AutoApplyNotifierTests
 
         Assert.True(shown);
         var call = Assert.Single(presenter.Calls);
-        Assert.Equal("Racing Hub", call.Title);
+        Assert.Equal("FFBeast Racing Hub", call.Title);
         Assert.Equal("Пресет автоматически применён\nИгра: Assetto\nПресет: GT3", call.Body);
     }
 
@@ -163,7 +163,7 @@ public sealed class E185AutoApplyNotificationTests
         var session = new FFBeastSession(new FakeHidTransport(channel));
         var loc = new LocalizationService("en");
         var vm = TestVms.Create(
-            loc, "main", _ => { }, _ => { }, session, 15.0, _ => { },
+            loc, "main", _ => { }, _ => { }, session,
             presetStore: store, initialAppSettings: settings);
         var harness = new Harness { Channel = channel, Session = session, Vm = vm, Dir = dir };
         vm.AutoPresetApplied += info => harness.Notifications.Add(info);

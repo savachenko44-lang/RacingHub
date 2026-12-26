@@ -1,0 +1,94 @@
+<UserControl x:Class="RacingHub.App.Views.BackupPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid VerticalAlignment="Top">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="{Binding PanelGapWidth, Converter={StaticResource DoubleToGridLengthConverter}}" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <ContentControl x:Name="CreateBackupCard" Grid.Row="0" Grid.Column="0"
+                        Style="{StaticResource PanelCard}" Padding="{Binding PanelPaddingFull}">
+            <StackPanel>
+                <TextBlock FontFamily="Segoe UI" FontWeight="Bold" Foreground="{StaticResource TextBrush}"
+                           FontSize="{Binding BlockFontSize}" TextWrapping="Wrap"
+                           Text="{Binding Loc[Page_Backup_CreateTitle]}" />
+                <TextBlock Style="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,10,0,0"
+                           Text="{Binding Loc[Page_Backup_CreateDescription]}" />
+                <TextBlock Style="{StaticResource BodyText}" TextWrapping="Wrap" Margin="0,16,0,0"
+                           Text="{Binding Backup.CurrentDeviceText}" />
+                <Button x:Name="CreateBackupButton" Style="{StaticResource SecondaryButton}"
+                        HorizontalAlignment="Left" Margin="0,18,0,0" MinWidth="220" Height="34"
+                        Command="{Binding CreateBackupCommand}"
+                        IsEnabled="{Binding Backup.CanCreate}"
+                        Content="{Binding Loc[Page_Backup_CreateButton]}"
+                        AutomationProperties.Name="{Binding Loc[Page_Backup_CreateButton]}" />
+                <TextBlock Margin="0,12,0,0" TextWrapping="Wrap"
+                           Foreground="{Binding Backup.CreateStatusKind, Converter={StaticResource StatusBrushConverter}}"
+                           Text="{Binding Backup.CreateStatusText}" />
+            </StackPanel>
+        </ContentControl>
+
+        <ContentControl x:Name="RestoreBackupCard" Grid.Row="0" Grid.Column="2"
+                        Style="{StaticResource PanelCard}" Padding="{Binding PanelPaddingFull}">
+            <StackPanel>
+                <TextBlock FontFamily="Segoe UI" FontWeight="Bold" Foreground="{StaticResource TextBrush}"
+                           FontSize="{Binding BlockFontSize}" TextWrapping="Wrap"
+                           Text="{Binding Loc[Page_Backup_RestoreTitle]}" />
+                <Grid Margin="0,14,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Button x:Name="PickBackupButton" Grid.Column="0" Style="{StaticResource SecondaryButton}"
+                            MinWidth="150" Height="34"
+                            Command="{Binding PickBackupFileCommand}"
+                            IsEnabled="{Binding Backup.CanPickFile}"
+                            Content="{Binding Loc[Page_Backup_PickFile]}"
+                            AutomationProperties.Name="{Binding Loc[Page_Backup_PickFile]}" />
+                    <TextBlock Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center"
+                               Style="{StaticResource BodyText}" TextTrimming="CharacterEllipsis"
+                               Text="{Binding Backup.SelectedFileNameText}" />
+                </Grid>
+
+                <Border Style="{StaticResource SectionSurface}" Margin="0,14,0,0"
+                        Visibility="{Binding Backup.HasFileInfo, Converter={StaticResource BoolToVisibilityConverter}}">
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource BodyText}" TextWrapping="Wrap" Text="{Binding Backup.FileDateText}" />
+                        <TextBlock Style="{StaticResource BodyText}" TextWrapping="Wrap" Margin="0,4,0,0" Text="{Binding Backup.FileModelText}" />
+                        <TextBlock Style="{StaticResource BodyText}" TextWrapping="Wrap" Margin="0,4,0,0" Text="{Binding Backup.FileFirmwareText}" />
+                        <TextBlock Style="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,8,0,0" Text="{Binding Backup.FileSummaryText}" />
+                    </StackPanel>
+                </Border>
+
+                <Button x:Name="RestoreBackupButton" Style="{StaticResource SecondaryButton}"
+                        HorizontalAlignment="Left" Margin="0,16,0,0" MinWidth="180" Height="34"
+                        Command="{Binding RestoreBackupCommand}"
+                        IsEnabled="{Binding Backup.CanRestore}"
+                        Content="{Binding Loc[Page_Backup_RestoreButton]}"
+                        AutomationProperties.Name="{Binding Loc[Page_Backup_RestoreButton]}" />
+
+                <TextBlock Margin="0,12,0,0" TextWrapping="Wrap"
+                           Foreground="{Binding Backup.RestoreStatusKind, Converter={StaticResource StatusBrushConverter}}"
+                           Text="{Binding Backup.RestoreStatusText}" />
+                <StackPanel Margin="0,8,0,0"
+                            Visibility="{Binding Backup.HasRestoreResult, Converter={StaticResource BoolToVisibilityConverter}}">
+                    <TextBlock Style="{StaticResource BodyText}" FontWeight="SemiBold" TextWrapping="Wrap"
+                               Text="{Binding Backup.RestoreSummaryText}" />
+                    <ItemsControl ItemsSource="{Binding Backup.RestoreIssues}" Margin="0,8,0,0">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <TextBlock Style="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,2,0,0"
+                                           Text="{Binding Text}" />
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </StackPanel>
+        </ContentControl>
+    </Grid>
+</UserControl>

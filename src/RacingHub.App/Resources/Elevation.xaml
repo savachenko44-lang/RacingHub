@@ -1,0 +1,16 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- Static panel elevation only. The shadow layer has no children and is
+         cached separately so live content never re-runs the effect. -->
+    <DropShadowEffect x:Key="PanelShadowEffect"
+                      BlurRadius="24"
+                      ShadowDepth="4"
+                      Direction="270"
+                      Opacity="0.75"
+                      Color="#000000"
+                      RenderingBias="Performance" />
+    <Style x:Key="PanelShadowLayerStyle" TargetType="Border">
+        <Setter Property="Effect" Value="{StaticResource PanelShadowEffect}" />
+        <Setter Property="Background" Value="#050607" />
+    </Style>
+</ResourceDictionary>

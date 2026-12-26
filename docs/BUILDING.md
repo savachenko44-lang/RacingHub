@@ -50,8 +50,8 @@ tests) — the same commands work there against its own `RacingHub.slnx`.
 
 ## Publish a release (two delivery variants)
 
-Racing Hub 0.4.0 is delivered in two variants built from **one and the same
-verified `publish` folder** (never two separate application builds):
+FFBeast Racing Hub 0.5.0 is delivered in two variants built from **one and the
+same verified `publish` folder** (never two separate application builds):
 
 - **Installer** — `RacingHub-<Version>-win-x64-Setup.exe` (Inno Setup 6.7.3);
 - **Portable** — `RacingHub-<Version>-win-x64.zip`.
@@ -86,18 +86,35 @@ The packaging script (also used by CI) performs, in order:
    its `.sha256` file and archive-content verification (version read from
    `src/RacingHub.App/RacingHub.App.csproj`);
 6. compilation of the installer with Inno Setup 6.7.3 (`ISCC.exe`) from
-   the same `zip-root`, producing
-   `RacingHub-<Version>-win-x64-Setup.exe` and its `.sha256` file.
+   the same `zip-root`, producing `RacingHub-<Version>-win-x64-Setup.exe`
+   and its `.sha256` file, plus `SHA256SUMS.txt` containing the hashes of both
+   delivery artifacts.
 
 ### Installer requirements (`RacingHub.iss`)
 
-- Stable `AppId` shared by all versions; `AppName=Racing Hub`; version passed
-  by `scripts/package-release.ps1` from `RacingHub.App.csproj` (no duplicate
-  hard-coded version in the script).
+- Stable `AppId` shared by all versions; `AppName=FFBeast Racing Hub`
+  (displayed name in shortcuts and Installed apps); version passed by
+  `scripts/package-release.ps1` from `RacingHub.App.csproj` (no duplicate
+  hard-coded version in the script). Internal folder, executable, `AppId`
+  and autostart value names stay unchanged for compatibility with 0.4.0.
 - Per-user installation without administrator rights
   (`PrivilegesRequired=lowest`, default folder
   `%LOCALAPPDATA%\Programs\RacingHub`), x64.
 - Installer UI in Russian and English.
+- Shortcut icons: the approved `RacingHub.ico` is staged next to the EXE
+  (`RacingHub.ico` in `publish`/ZIP), and `[Icons]`/`UninstallDisplayIcon`
+  reference `{app}\RacingHub.ico` so a 0.4.0 → 0.5.0 in-place upgrade uses a
+  new icon path instead of a stale cached `RacingHub.exe,0` entry.
+  `UsePreviousGroup=no` plus `[InstallDelete]` remove legacy 0.4.0 shortcuts
+  (`Racing Hub.lnk` on the desktop and legacy Start menu folder shortcuts).
+- Installer branding (0.5.0): built-in `WizardStyle=modern dark` with
+  `WizardBackColor=#0C0E11`, the standard Inno Setup pages/buttons/progress
+  retained; approved wizard images live in `scripts\assets\installer\` and are
+  referenced through the script-relative `SourcePath` (`WizardImageFile`:
+  336×643 and 534×1022; `WizardSmallImageFile`: 97×97 and 159×159; PNG
+  32-bit RGBA). The Welcome page uses localized `WelcomeLabel2` overrides in
+  `[Messages]` (RU/EN) that ask to close FFBeast Racing Hub if it is running;
+  the existing `AppMutex` running-app check is unchanged.
 - Start menu shortcut; desktop shortcut optional (user choice).
 - Files are taken from the same `zip-root` as the portable ZIP (same publish
   output, documentation and runtime licenses).
@@ -115,8 +132,8 @@ The packaging script (also used by CI) performs, in order:
 
 The script is build tooling and is **not** included in the ZIP or installer.
 Tests are not run by the script — run the required suite beforehand (for
-0.4.0, the full Debug/Release suite on the product code is already accepted;
-packaging-only changes do not require repeating it). The application
+0.5.0, the full Debug/Release suite on the final product code is required and
+recorded separately; packaging-only changes do not replace it). The application
 executable and installer are not digitally signed; SHA-256 proves file
 integrity, not publisher identity. Reproducibility: the packaging script
 publishes with deterministic source paths (`ContinuousIntegrationBuild`), and
@@ -127,10 +144,14 @@ paths). A build from a `.git`-less source archive embeds absolute paths and
 will differ. GitHub-runner reproducibility is not yet verified — the first
 live CI run happens at the 0.4.0 public transfer. ZIP/installer container bytes
 may differ between runs (entry timestamps/compression metadata) even when all
-contained files are identical. The script also writes `build-info.txt`
-(versions, SDK, both hashes) next to the artifacts in the output folder; it is
-build metadata only and is not part of the delivered files or of the
-CI-uploaded artifact.
+contained files are identical. The script also writes `SHA256SUMS.txt` (both
+artifact hashes, UTF-8 without BOM) and `build-info.txt` (versions, SDK,
+`git_head`, `expected_tag`, both hashes, `sha256sums`, smoke status) next to
+the artifacts in the output folder; `build-info.txt` is build metadata only
+and is not part of the delivered files. `SHA256SUMS.txt` is included in the
+CI-uploaded artifact alongside the `.exe`, `.zip` and their `.sha256` files.
+Release artifacts must be built from a clean committed tree with
+`-ExpectedTag v<Version>`; do not package uncommitted changes for a release.
 
 ## Continuous integration
 
@@ -143,7 +164,7 @@ CI-uploaded artifact.
 - **version tag `v*` or manual `workflow_dispatch` with packaging enabled:**
   additionally verifies/provides Inno Setup 6.7.3, runs
   `scripts/package-release.ps1`, and uploads both variants with their
-  SHA-256 files as an artifact (90 days). On tags the artifact is named
+  SHA-256 files and `SHA256SUMS.txt` as an artifact (90 days). On tags the artifact is named
   `RacingHub-<Version>-win-x64`, otherwise it carries the short commit
   SHA (`...-<sha7>`). The tag must match `v<Version>` from the project
   file, otherwise packaging fails before publishing.

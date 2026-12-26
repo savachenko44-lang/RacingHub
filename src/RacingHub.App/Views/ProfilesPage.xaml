@@ -1,0 +1,66 @@
+<UserControl x:Class="RacingHub.App.Views.ProfilesPage"
+             x:Name="Root"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:RacingHub.App.Views.Controls"
+             xmlns:views="clr-namespace:RacingHub.App.Views">
+    <UserControl.Resources>
+        <!-- Only the active tab view is instantiated (same lazy-host pattern
+             as BaseSettingsPage): the hidden tab has no visual tree and
+             receives no binding/UI updates. -->
+        <DataTemplate x:Key="PresetsTabTemplate">
+            <views:PresetsPage />
+        </DataTemplate>
+        <DataTemplate x:Key="GamesTabTemplate">
+            <views:GamesPage />
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <Grid Margin="{Binding ContentPadding}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <TextBlock Grid.Row="0" FontFamily="Segoe UI" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}"
+                   FontSize="{Binding PageTitleFontSize}" Text="{Binding Loc[Nav_Profiles]}" />
+
+        <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,8,0,0">
+            <controls:TabButton Style="{StaticResource FilledTabButtonStyle}"
+                                Content="{Binding Loc[Profiles_Tab_Presets]}"
+                                AutomationProperties.Name="{Binding Loc[Profiles_Tab_Presets]}"
+                                IsSelected="{Binding IsPresetsTabSelected, Mode=OneWay}"
+                                Command="{Binding SelectProfilesTabCommand}" CommandParameter="presets" />
+            <controls:TabButton Style="{StaticResource FilledTabButtonStyle}"
+                                Content="{Binding Loc[Profiles_Tab_Games]}"
+                                AutomationProperties.Name="{Binding Loc[Profiles_Tab_Games]}"
+                                IsSelected="{Binding IsGamesTabSelected, Mode=OneWay}"
+                                Command="{Binding SelectProfilesTabCommand}" CommandParameter="games" />
+        </StackPanel>
+
+        <ContentControl Grid.Row="2" Margin="0,12,0,0" Content="{Binding}">
+            <ContentControl.Style>
+                <Style TargetType="ContentControl">
+                    <Setter Property="ContentTemplate" Value="{x:Null}" />
+                    <Style.Triggers>
+                        <MultiDataTrigger>
+                            <MultiDataTrigger.Conditions>
+                                <Condition Binding="{Binding IsVisible, ElementName=Root}" Value="True" />
+                                <Condition Binding="{Binding ProfilesTab}" Value="presets" />
+                            </MultiDataTrigger.Conditions>
+                            <Setter Property="ContentTemplate" Value="{StaticResource PresetsTabTemplate}" />
+                        </MultiDataTrigger>
+                        <MultiDataTrigger>
+                            <MultiDataTrigger.Conditions>
+                                <Condition Binding="{Binding IsVisible, ElementName=Root}" Value="True" />
+                                <Condition Binding="{Binding ProfilesTab}" Value="games" />
+                            </MultiDataTrigger.Conditions>
+                            <Setter Property="ContentTemplate" Value="{StaticResource GamesTabTemplate}" />
+                        </MultiDataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </ContentControl.Style>
+        </ContentControl>
+    </Grid>
+</UserControl>

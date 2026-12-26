@@ -48,7 +48,7 @@ internal sealed class TrayIcon : IDisposable
         _menu.Opening += (_, _) => _centerItem.Enabled = CenterEnabledProvider?.Invoke() ?? true;
 
         _icon.Icon = appIcon;
-        _icon.Text = "Racing Hub";
+        _icon.Text = "FFBeast Racing Hub";
         _icon.ContextMenuStrip = _menu;
         _icon.DoubleClick += (_, _) => OpenRequested?.Invoke();
         _icon.BalloonTipClosed += (_, _) => RestoreTemporaryVisibility();

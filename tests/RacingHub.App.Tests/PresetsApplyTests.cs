@@ -1,9 +1,13 @@
 using System.IO;
 using System.Windows;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using FFBeast.Core.Models;
 using FFBeast.Core.Protocol;
 using FFBeast.Core.Session;
 using FFBeast.Core.Settings;
@@ -12,6 +16,7 @@ using RacingHub.App.Localization;
 using RacingHub.App.Settings;
 using RacingHub.App.ViewModels;
 using RacingHub.App.Views;
+using RacingHub.App.Views.Controls;
 
 namespace RacingHub.App.Tests;
 
@@ -43,7 +48,7 @@ public sealed class PresetsApplyTests
             try
             {
                 var loc = new LocalizationService(locTag);
-                var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session, 15.0, _ => { }, presetStore: store);
+                var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session, presetStore: store);
                 body(new Harness(channel, session, vm, dir));
             }
             finally
@@ -66,6 +71,7 @@ public sealed class PresetsApplyTests
         {
             if (condition() || DateTime.UtcNow > deadline)
             {
+                timer.Stop();
                 frame.Continue = false;
             }
         };
@@ -139,7 +145,7 @@ public sealed class PresetsApplyTests
             Assert.Equal(40, h.Channel.Visible[(FieldId.PowerLimit, 0)]);
             Assert.Contains("ApplyMe", dialogMessage);
             Assert.Equal("ok", h.Vm.Presets.StatusKind);
-            Assert.Equal("Differing parameters: 0", h.Vm.Presets.DifferingText);
+            Assert.DoesNotContain(h.Vm.Presets.Rows, r => r.IsDiffering);
             Assert.Equal(h.Vm.Loc["Footer_UnsavedChanges"], h.Vm.SaveStatusText);
             Assert.Equal("warn", h.Vm.SaveStatusKind);
         });
@@ -336,13 +342,53 @@ public sealed class PresetsApplyTests
         return null;
     }
 
-    /// <summary>E9-fix1 regression: selecting a preset through the REAL Main-page
-    /// ComboBox (binding + SelectionChanged, as a user does) must open D04 and
-    /// apply — not exit through the "already current" guard in the VM handler.
-    /// The direct HandleQuickPresetSelection calls in other tests bypass the
-    /// binding, which is exactly how the defect shipped.</summary>
+    private static Button FindQuickPresetButton(MainPage page, PresetListItemViewModel item)
+    {
+        var items = (ItemsControl?)page.FindName("QuickPresetItems")
+            ?? throw new InvalidOperationException("QuickPresetItems not found");
+        items.UpdateLayout();
+        Button? button = FindButtonByParameter(items, item);
+        return button ?? throw new InvalidOperationException($"Quick preset button not found: {item.Name}");
+    }
+
+    private static Button? FindButtonByParameter(DependencyObject root, PresetListItemViewModel item)
+    {
+        if (root is Button b && ReferenceEquals(b.CommandParameter, item))
+        {
+            return b;
+        }
+
+        int count = VisualTreeHelper.GetChildrenCount(root);
+        for (int i = 0; i < count; i++)
+        {
+            Button? found = FindButtonByParameter(VisualTreeHelper.GetChild(root, i), item);
+            if (found is not null)
+            {
+                return found;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Invokes the real WPF button (OnClick → Command) via its UI
+    /// Automation peer, matching keyboard/mouse activation rather than calling
+    /// the VM command directly.</summary>
+    private static void ClickQuickPresetButton(MainPage page, PresetListItemViewModel item)
+    {
+        Button button = FindQuickPresetButton(page, item);
+        Assert.True(button.IsEnabled, $"quick preset button disabled: {item.Name}");
+        var peer = new ButtonAutomationPeer(button);
+        var invoke = (IInvokeProvider)peer.GetPattern(PatternInterface.Invoke);
+        Assert.NotNull(invoke);
+        invoke!.Invoke();
+    }
+
+    /// <summary>E9-fix1/E3 regression: activating a preset row through the REAL
+    /// Main-page quick list (real WPF Button → Command) must open D04 and apply —
+    /// not exit through the "already current" guard in the VM handler.</summary>
     [Fact]
-    public void QuickSelect_RealComboBoxSelection_OpensDialogAndApplies()
+    public void QuickSelect_RealListSelection_OpensDialogAndApplies()
     {
         DevicePreset preset = FullPreset("QuickReal");
         bool dialogShown = false;
@@ -362,23 +408,30 @@ public sealed class PresetsApplyTests
             h.Vm.NavigateCommand.Execute("main");
             PumpMs(600);
             MainPage page = FindDescendant<MainPage>(window) ?? throw new InvalidOperationException("MainPage not found");
-            var combo = (ComboBox)page.FindName("QuickPresetCombo") ?? throw new InvalidOperationException("QuickPresetCombo not found");
-            Assert.True(combo.IsEnabled);
+            PresetListItemViewModel item = h.Vm.Presets.Items[0];
+            Button row = FindQuickPresetButton(page, item);
+            Assert.True(row.IsEnabled);
+            var customState = (Border?)page.FindName("QuickCustomState");
+            Assert.NotNull(customState);
+            Assert.Equal(Visibility.Visible, customState!.Visibility);
 
-            combo.SelectedItem = h.Vm.Presets.Items[0]; // genuine user-path WPF selection
+            ClickQuickPresetButton(page, item);
 
-            PumpUntil(() => dialogShown, "D04 opened from real combo selection");
-            PumpUntil(() => h.Channel.SentWrites.Count == 2, "quick apply writes from combo selection");
+            PumpUntil(() => dialogShown, "D04 opened from real quick-list row");
+            PumpUntil(() => h.Channel.SentWrites.Count == 2, "quick apply writes from quick-list row");
             PumpMs(800);
             Assert.Equal(preset.Id, h.Vm.QuickSelectedPreset?.Id);
+            Assert.True(item.IsActive);
+            Assert.Equal(Visibility.Collapsed, customState.Visibility);
             window.Close();
         });
     }
 
     [Fact]
-    public void QuickSelect_RealComboBoxCancel_NoWritesAndDisplayReverts()
+    public void QuickSelect_RealListCancel_NoWritesAndNeutralStateStays()
     {
-        RunOnSta(registered: true, [FullPreset("QuickRealCancel")], h =>
+        DevicePreset preset = FullPreset("QuickRealCancel");
+        RunOnSta(registered: true, [preset], h =>
         {
             Connect(h);
             PumpUntil(() => h.Vm.QuickSelectedPreset?.IsSentinel == true, "neutral custom state initially");
@@ -394,29 +447,205 @@ public sealed class PresetsApplyTests
             h.Vm.NavigateCommand.Execute("main");
             PumpMs(600);
             MainPage page = FindDescendant<MainPage>(window) ?? throw new InvalidOperationException("MainPage not found");
-            var combo = (ComboBox)page.FindName("QuickPresetCombo") ?? throw new InvalidOperationException("QuickPresetCombo not found");
+            PresetListItemViewModel item = h.Vm.Presets.Items[0];
 
-            combo.SelectedItem = h.Vm.Presets.Items[0];
-            PumpUntil(() => dialogShown, "D04 opened from real combo selection");
+            ClickQuickPresetButton(page, item);
+            PumpUntil(() => dialogShown, "D04 opened from real quick-list row");
             PumpMs(1200);
 
             Assert.Empty(h.Channel.SentWrites);
             Assert.True(h.Vm.QuickSelectedPreset?.IsSentinel);
-            // E9-fix2: the VM property alone is not the display — the ComboBox's own
-            // SelectedItem must actually revert to the neutral item after cancel.
-            // (Pre-fix the VM stayed sentinel while the control kept showing the
-            // cancelled candidate forever.)
-            Assert.Same(h.Vm.Presets.CustomItem, combo.SelectedItem);
+            Assert.False(item.IsActive);
+            var customState = (Border?)page.FindName("QuickCustomState");
+            Assert.NotNull(customState);
+            Assert.Equal(Visibility.Visible, customState!.Visibility);
             window.Close();
         });
     }
 
-    /// <summary>E9-fix2 full lifecycle through the real ComboBox: select → D04 →
-    /// cancel (display must revert on the control itself, dialog must not reopen
-    /// from the programmatic revert) → select the SAME preset again (must open
-    /// D04 again) → confirm (applies, display shows the factual preset).</summary>
+    /// <summary>E6 accessibility: keyboard navigation of the virtualized quick
+    /// preset list (End/Home/PageDown/PageUp/Up/Down/Enter) keeps virtualization
+    /// and applies the focused preset.</summary>
     [Fact]
-    public void QuickSelect_RealComboBox_CancelThenReselectSame_AppliesOnSecondDialog()
+    public void QuickSelect_Keyboard_VirtualizedList_ReachesAndAppliesLastPreset()
+    {
+        DevicePreset[] presets = Enumerable.Range(0, 30)
+            .Select(i => FullPreset($"Quick {i:00}", power: 30 + i))
+            .ToArray();
+        RunOnSta(registered: true, presets, h =>
+        {
+            Connect(h);
+            h.Vm.ConfirmationDialogOverride = (_, _, _, _) => true;
+            h.Vm.PresetPowerLimitDialogOverride = (_, _) => PresetPowerLimitChoice.Change;
+
+            var window = new MainWindow { DataContext = h.Vm, Width = 1280, Height = 720 };
+            try
+            {
+                window.Show();
+                h.Vm.NavigateCommand.Execute("main");
+                PumpMs(600);
+                MainPage page = FindDescendant<MainPage>(window)
+                    ?? throw new InvalidOperationException("MainPage not found");
+                var list = Assert.IsType<ListBox>(page.FindName("QuickPresetItems"));
+                Assert.True(list.Focusable);
+                Assert.True(list.IsTabStop);
+                Assert.True(list.Focus());
+                PumpMs(100);
+
+                static void RaisePreview(UIElement target, Key key)
+                {
+                    var args = new KeyEventArgs(
+                        Keyboard.PrimaryDevice,
+                        PresentationSource.FromVisual(target),
+                        0,
+                        key)
+                    {
+                        RoutedEvent = Keyboard.PreviewKeyDownEvent,
+                    };
+                    target.RaiseEvent(args);
+                }
+
+                static Button WaitFocusedRow(ListBox list, int expectedIndex, int timeoutMs = 3000)
+                {
+                    PumpUntil(
+                        () => list.SelectedIndex == expectedIndex && Keyboard.FocusedElement is Button,
+                        $"virtualized list index {expectedIndex} with focused row button",
+                        timeoutMs);
+                    return Assert.IsAssignableFrom<Button>(Keyboard.FocusedElement);
+                }
+
+                static int CountDescendants<T>(DependencyObject root) where T : DependencyObject
+                {
+                    int count = VisualTreeHelper.GetChildrenCount(root);
+                    int total = 0;
+                    for (int i = 0; i < count; i++)
+                    {
+                        DependencyObject child = VisualTreeHelper.GetChild(root, i);
+                        if (child is T)
+                        {
+                            total++;
+                        }
+                        total += CountDescendants<T>(child);
+                    }
+                    return total;
+                }
+
+                // End moves keyboard focus to the last virtualized preset.
+                RaisePreview(list, Key.End);
+                Button focused = WaitFocusedRow(list, list.Items.Count - 1);
+                Assert.Equal(list.Items.Count - 1, list.SelectedIndex);
+                Assert.Same(h.Vm.Presets.Items[^1], focused.CommandParameter);
+                Assert.True(CountDescendants<NavButton>(list) < 20,
+                    "keyboard navigation must keep the list virtualized");
+
+                // Home and paging stay inside the list and keep focus on the
+                // virtualized selected row.
+                RaisePreview(focused, Key.Home);
+                focused = WaitFocusedRow(list, 0);
+                Assert.Equal(0, list.SelectedIndex);
+                Assert.Same(h.Vm.Presets.Items[0], focused.CommandParameter);
+                RaisePreview(focused, Key.PageDown);
+                PumpUntil(() => list.SelectedIndex > 0 && Keyboard.FocusedElement is Button,
+                    "PageDown selects a row and focuses its button");
+                int pageDownIndex = list.SelectedIndex;
+                Assert.InRange(pageDownIndex, 1, list.Items.Count - 2);
+                focused = WaitFocusedRow(list, pageDownIndex);
+                Assert.Same(h.Vm.Presets.Items[pageDownIndex], focused.CommandParameter);
+                RaisePreview(focused, Key.PageUp);
+                PumpUntil(() => list.SelectedIndex < pageDownIndex && Keyboard.FocusedElement is Button,
+                    "PageUp selects a previous row and focuses its button");
+                focused = WaitFocusedRow(list, list.SelectedIndex);
+                Assert.True(list.SelectedIndex < pageDownIndex);
+                Assert.Same(h.Vm.Presets.Items[list.SelectedIndex], focused.CommandParameter);
+
+                RaisePreview(focused, Key.End);
+                focused = WaitFocusedRow(list, list.Items.Count - 1);
+                Assert.Equal(list.Items.Count - 1, list.SelectedIndex);
+
+                // Up/Down move between rows without leaving the list.
+                RaisePreview(focused, Key.Up);
+                focused = WaitFocusedRow(list, list.Items.Count - 2);
+                Assert.Equal(list.Items.Count - 2, list.SelectedIndex);
+                Assert.Same(h.Vm.Presets.Items[^2], focused.CommandParameter);
+                RaisePreview(focused, Key.Down);
+                focused = WaitFocusedRow(list, list.Items.Count - 1);
+                Assert.Equal(list.Items.Count - 1, list.SelectedIndex);
+                Assert.Same(h.Vm.Presets.Items[^1], focused.CommandParameter);
+
+                // Enter activates the focused preset through the existing command.
+                RaisePreview(focused, Key.Enter);
+                PumpUntil(() => h.Channel.SentWrites.Count == 2, "quick apply writes from keyboard");
+                PumpMs(800);
+                Assert.Equal(h.Vm.Presets.Items[^1].Id, h.Vm.QuickSelectedPreset?.Id);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public void QuickSelect_MixedKeyboardThenFocusedRow_SpaceAppliesFocusedRowNotStaleSelection()
+    {
+        DevicePreset[] presets = Enumerable.Range(0, 30)
+            .Select(i => FullPreset($"Quick {i:00}", power: 30 + i))
+            .ToArray();
+        RunOnSta(registered: true, presets, h =>
+        {
+            Connect(h);
+            h.Vm.ConfirmationDialogOverride = (_, _, _, _) => true;
+            h.Vm.PresetPowerLimitDialogOverride = (_, _) => PresetPowerLimitChoice.Change;
+            var window = new MainWindow { DataContext = h.Vm, Width = 1280, Height = 720 };
+            try
+            {
+                window.Show();
+                h.Vm.NavigateCommand.Execute("main");
+                PumpMs(600);
+                MainPage page = FindDescendant<MainPage>(window)
+                    ?? throw new InvalidOperationException("MainPage not found");
+                var list = Assert.IsType<ListBox>(page.FindName("QuickPresetItems"));
+                Assert.True(list.Focus());
+                PumpMs(100);
+                var end = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(list), 0, Key.End)
+                {
+                    RoutedEvent = Keyboard.PreviewKeyDownEvent,
+                };
+                list.RaiseEvent(end);
+                PumpMs(150);
+                Assert.Equal(list.Items.Count - 1, list.SelectedIndex);
+
+                // Focus another row (as a mouse click does) while list.SelectedItem
+                // still points to the row reached by keyboard navigation.
+                PresetListItemViewModel target = h.Vm.Presets.Items[^2];
+                Button targetButton = FindQuickPresetButton(page, target);
+                Assert.True(targetButton.Focus());
+                PumpMs(100);
+                Assert.Equal(list.Items.Count - 1, list.SelectedIndex);
+                Assert.Same(target, Assert.IsAssignableFrom<Button>(Keyboard.FocusedElement).CommandParameter);
+
+                var space = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(targetButton), 0, Key.Space)
+                {
+                    RoutedEvent = Keyboard.PreviewKeyDownEvent,
+                };
+                targetButton.RaiseEvent(space);
+                PumpUntil(() => h.Channel.SentWrites.Count == 2, "quick apply writes from mixed input");
+                PumpMs(800);
+                Assert.Equal(target.Id, h.Vm.QuickSelectedPreset?.Id);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    /// <summary>E9-fix2/E3 full lifecycle through the real quick list: activate
+    /// -> D04 -> cancel (factual neutral state stays, dialog must not reopen)
+    /// -> activate the SAME preset again (must open D04 again) -> confirm (applies,
+    /// row becomes the blue active state).</summary>
+    [Fact]
+    public void QuickSelect_RealList_CancelThenReselectSame_AppliesOnSecondDialog()
     {
         DevicePreset preset = FullPreset("QuickLifecycle");
         RunOnSta(registered: true, [preset], h =>
@@ -439,25 +668,29 @@ public sealed class PresetsApplyTests
                 h.Vm.NavigateCommand.Execute("main");
                 PumpMs(600);
                 MainPage page = FindDescendant<MainPage>(window) ?? throw new InvalidOperationException("MainPage not found");
-                var combo = (ComboBox)page.FindName("QuickPresetCombo") ?? throw new InvalidOperationException("QuickPresetCombo not found");
                 PresetListItemViewModel item = h.Vm.Presets.Items[0];
+                var customState = (Border?)page.FindName("QuickCustomState");
+                Assert.NotNull(customState);
 
-                // First selection: D04 opens, user cancels.
-                combo.SelectedItem = item;
+                // First activation: D04 opens, user cancels.
+                ClickQuickPresetButton(page, item);
                 PumpUntil(() => dialogs == 1, "first D04 opened");
                 PumpMs(1000);
-                Assert.Equal(1, dialogs); // programmatic revert must not reopen D04
-                Assert.Same(h.Vm.Presets.CustomItem, combo.SelectedItem); // control actually reverted
+                Assert.Equal(1, dialogs); // factual state update must not reopen D04
+                Assert.False(item.IsActive);
+                Assert.True(h.Vm.QuickSelectedPreset?.IsSentinel);
+                Assert.Equal(Visibility.Visible, customState!.Visibility);
                 Assert.Empty(h.Channel.SentWrites);
 
-                // Re-select the SAME preset: selection changes again -> D04 again.
+                // Activate the SAME preset again: D04 must open again.
                 confirm = true;
-                combo.SelectedItem = item;
-                PumpUntil(() => dialogs == 2, "second D04 opened after re-selecting same preset");
-                PumpUntil(() => h.Channel.SentWrites.Count == 2, "apply writes on second selection");
+                ClickQuickPresetButton(page, item);
+                PumpUntil(() => dialogs == 2, "second D04 opened after re-activating same preset");
+                PumpUntil(() => h.Channel.SentWrites.Count == 2, "apply writes on second activation");
                 PumpMs(800);
                 Assert.Equal(preset.Id, h.Vm.QuickSelectedPreset?.Id);
-                Assert.Same(item, combo.SelectedItem);
+                Assert.True(item.IsActive);
+                Assert.Equal(Visibility.Collapsed, customState.Visibility);
             }
             finally
             {
@@ -466,10 +699,10 @@ public sealed class PresetsApplyTests
         });
     }
 
-    /// <summary>E9-fix3 regression: create a second preset on the Presets page,
-    /// return to Main — the quick selector must offer a working selection
-    /// immediately (no manual device edit needed to "unstick" it). Drives the
-    /// real window/navigation/combo; asserts the control's own state stepwise.</summary>
+    /// <summary>E9-fix3/E3 regression: create a second preset on the Presets page,
+    /// return to Main — the quick list must offer working rows and factual active
+    /// state immediately (no manual device edit needed to "unstick" it). Drives
+    /// the real window/navigation/list buttons; asserts the control state stepwise.</summary>
     [Fact]
     public void QuickSelect_AfterCreatingSecondPreset_WorksAfterReturningToMain()
     {
@@ -490,7 +723,7 @@ public sealed class PresetsApplyTests
             try
             {
                 window.Show();
-                h.Vm.NavigateCommand.Execute("presets");
+                h.Vm.NavigateCommand.Execute("profiles");
                 PumpMs(500);
 
                 h.Vm.CreatePresetCommand.Execute(null);
@@ -500,53 +733,58 @@ public sealed class PresetsApplyTests
                 PumpMs(800);
 
                 MainPage page = FindDescendant<MainPage>(window) ?? throw new InvalidOperationException("MainPage not found");
-                var combo = (ComboBox)page.FindName("QuickPresetCombo") ?? throw new InvalidOperationException("QuickPresetCombo not found");
-                string State() => $"items={combo.Items.Count} selected={(combo.SelectedItem?.ToString() ?? "null")} enabled={combo.IsEnabled} vm={(h.Vm.QuickSelectedPreset?.Name ?? "null")}";
-
-                Assert.True(combo.IsEnabled, $"quick combo disabled after returning to main: {State()}");
-                Assert.Equal(3, combo.Items.Count); // custom + two presets
+                var list = (ItemsControl?)page.FindName("QuickPresetItems") ?? throw new InvalidOperationException("QuickPresetItems not found");
                 PresetListItemViewModel firstItem = h.Vm.Presets.Items.First(i => i.Name == "FirstPreset");
-                Assert.NotSame(firstItem, combo.SelectedItem); // matched display is the just-created preset
+                PresetListItemViewModel secondItem = h.Vm.Presets.Items.First(i => i.Name == "SecondPreset");
+                string State() => $"items={list.Items.Count} vm={(h.Vm.QuickSelectedPreset?.Name ?? "null")}";
 
-                combo.SelectedItem = firstItem;
+                Assert.True(FindQuickPresetButton(page, firstItem).IsEnabled, $"quick list disabled after returning to main: {State()}");
+                Assert.Equal(2, list.Items.Count); // real presets only; neutral state is separate
+                Assert.True(secondItem.IsActive); // newly captured preset matches the base
+                Assert.False(firstItem.IsActive);
+
+                ClickQuickPresetButton(page, firstItem);
                 PumpUntil(() => dialogs == 1, $"D04 opened for other preset after create+return: {State()}");
                 PumpUntil(() => h.Channel.SentWrites.Count == 2, "apply writes for first preset");
                 PumpMs(800);
                 Assert.Equal(first.Id, h.Vm.QuickSelectedPreset?.Id);
-                Assert.Same(firstItem, combo.SelectedItem);
+                Assert.True(firstItem.IsActive);
+                Assert.False(secondItem.IsActive);
 
                 // Library mutations on the Presets page must be reflected in the
-                // real combo immediately on return (no manual edit needed).
-                string[] ComboNames() => combo.Items.Cast<PresetListItemViewModel>().Select(i => i.Name).ToArray();
+                // real quick list immediately on return (no manual edit needed).
+                string[] ListNames() => list.Items.Cast<PresetListItemViewModel>().Select(i => i.Name).ToArray();
                 void BackToMain(string what)
                 {
                     h.Vm.NavigateCommand.Execute("main");
                     PumpMs(400);
-                    Assert.True(combo.IsEnabled, $"combo disabled after {what}: items={combo.Items.Count}");
+                    Assert.Equal(h.Vm.Presets.Items.Count, list.Items.Count);
+                    Assert.True(list.Items.Count > 0 && FindQuickPresetButton(page, h.Vm.Presets.Items[0]).IsEnabled,
+                        $"quick list disabled after {what}: items={list.Items.Count}");
                 }
 
-                h.Vm.NavigateCommand.Execute("presets");
+                h.Vm.NavigateCommand.Execute("profiles");
                 PumpMs(300);
                 h.Vm.Presets.SelectedItem = h.Vm.Presets.Items.First(i => i.Name == "FirstPreset");
                 h.Vm.PresetNameDialogOverride = (_, _, _, _) => "FirstRenamed";
                 h.Vm.RenamePresetCommand.Execute(null);
                 BackToMain("rename");
-                Assert.Contains("FirstRenamed", ComboNames());
+                Assert.Contains("FirstRenamed", ListNames());
 
-                h.Vm.NavigateCommand.Execute("presets");
+                h.Vm.NavigateCommand.Execute("profiles");
                 PumpMs(300);
                 h.Vm.PresetNameDialogOverride = (_, initial, _, _) => initial;
                 h.Vm.DuplicatePresetCommand.Execute(null);
                 BackToMain("duplicate");
-                Assert.Equal(4, combo.Items.Count); // custom + three presets
+                Assert.Equal(3, list.Items.Count); // three real presets
 
-                h.Vm.NavigateCommand.Execute("presets");
+                h.Vm.NavigateCommand.Execute("profiles");
                 PumpMs(300);
                 h.Vm.Presets.SelectedItem = h.Vm.Presets.Items.First(i => i.Name == "FirstRenamed");
                 h.Vm.DeletePresetCommand.Execute(null); // confirmation override returns true
                 BackToMain("delete");
-                Assert.Equal(3, combo.Items.Count);
-                Assert.DoesNotContain("FirstRenamed", ComboNames());
+                Assert.Equal(2, list.Items.Count);
+                Assert.DoesNotContain("FirstRenamed", ListNames());
 
                 string importPath = Path.Combine(h.Dir, "import-fix3.json");
                 var importStore = new PresetStore(importPath);
@@ -556,11 +794,12 @@ public sealed class PresetsApplyTests
                 h.Vm.ImportFileDialogOverride = () => importPath;
                 h.Vm.ImportPresetCommand.Execute(null);
                 BackToMain("import");
-                Assert.Contains("ImportedOne", ComboNames());
+                Assert.Contains("ImportedOne", ListNames());
 
                 int writesBefore = h.Channel.SentWrites.Count;
-                combo.SelectedItem = h.Vm.Presets.Items.First(i => i.Name == "ImportedOne");
-                PumpUntil(() => h.Channel.SentWrites.Count == writesBefore + 1, "apply imported preset via combo after import");
+                PresetListItemViewModel importedItem = list.Items.Cast<PresetListItemViewModel>().First(i => i.Name == "ImportedOne");
+                ClickQuickPresetButton(page, importedItem);
+                PumpUntil(() => h.Channel.SentWrites.Count == writesBefore + 1, "apply imported preset via quick list after import");
             }
             finally
             {
@@ -661,7 +900,7 @@ public sealed class PresetsApplyTests
             Assert.Equal(before, PresetFileBytes(h)); // saved preset untouched
             Assert.False(h.Vm.Presets.Items[0].IsActive); // stored PL still differs
             Assert.True(h.Vm.QuickSelectedPreset?.IsSentinel);
-            Assert.Equal("Differing parameters: 1", h.Vm.Presets.DifferingText);
+            Assert.Equal(FieldId.PowerLimit, Assert.Single(h.Vm.Presets.Rows, r => r.IsDiffering).Field);
         });
     }
 
@@ -832,6 +1071,335 @@ public sealed class PresetsApplyTests
             {
                 ProcessWriteLockout.ResetForTests();
             }
+        });
+    }
+
+    /// <summary>E0-fix1 regression: snapshot publication mutates UI-bound
+    /// collections (Periphery rows) and must be serialized on the UI thread.
+    /// A background-thread ShowSnapshot must not mutate them inline; the work
+    /// is marshaled and applied only when the UI dispatcher pumps. On the
+    /// pre-fix code the background call mutated the collections immediately
+    /// (and could race a concurrent disconnect refresh into an
+    /// IndexOutOfRangeException inside PeripheryViewModel.Fill).</summary>
+    [Fact]
+    public void ShowSnapshot_FromBackgroundThread_IsMarshaledToUiThread()
+    {
+        RunOnSta(registered: true, [], h =>
+        {
+            Connect(h);
+            string before = h.Vm.Periphery.PinsLeft[0].ValueText;
+            Assert.NotEqual("—", before);
+
+            // Task.Run mirrors the production failure path: a thread-pool
+            // continuation publishing a snapshot after disconnect.
+            Task task = Task.Run(() => h.Vm.ShowSnapshot(null));
+            Assert.True(task.Wait(TimeSpan.FromSeconds(10)), "background ShowSnapshot did not return");
+            Assert.True(task.Exception is null, task.Exception?.ToString());
+
+            // The STA dispatcher has not pumped since the background call
+            // returned, so the marshaled publication must not be visible yet.
+            Assert.Equal(before, h.Vm.Periphery.PinsLeft[0].ValueText);
+
+            PumpUntil(() => h.Vm.Periphery.PinsLeft[0].ValueText == "—",
+                "null snapshot applied on the UI thread");
+        });
+    }
+
+    private static SettingsSnapshot PublicationSnapshot()
+    {
+        var hardware = new HardwareSettings
+        {
+            EncoderCPR = 4096, IntegralGain = 100, ProportionalGain = 10, ForceEnabled = 1,
+            DebugTorque = 0, AmplifierGain = 1, CalibrationMagnitude = 5, CalibrationSpeed = 100,
+            PowerLimit = 50, BrakingLimit = 30, PositionSmoothing = 0, SpeedBufferSize = 2,
+            EncoderDirection = 1, ForceDirection = 1, PolePairs = 15, Raw = new RawPayload64(new byte[64]),
+        };
+        var effect = new EffectSettings
+        {
+            MotionRange = 540, StaticDampeningStrength = 2, SoftStopDampeningStrength = 0,
+            TotalEffectStrength = 100, IntegratedSpringStrength = 0, SoftStopRange = 10,
+            SoftStopStrength = 100, DirectXConstantDirection = -1, DirectXSpringStrength = 0,
+            DirectXConstantStrength = 100, DirectXPeriodicStrength = 30, DynamicDampeningStrength = 12,
+            Raw = new RawPayload64(new byte[64]),
+        };
+        var gpio = new GpioSettings(0, [0, 0, 0, 0, 0, 0, 0, 0, 2, 2], Enumerable.Repeat((byte)1, 32).ToArray(), 0, 0, 10, 2, new RawPayload64(new byte[64]));
+        var adc = new AdcSettings(
+            new ushort[3], new ushort[] { 32767, 32767, 32767 },
+            new byte[] { 50, 50, 50 }, new byte[3], new byte[] { 100, 100, 100 }, new byte[3],
+            new RawPayload64(new byte[64]));
+        return SettingsSnapshot.Capture(hardware, effect, gpio, adc, new FirmwareVersion(1, 26, 1, 1), true);
+    }
+
+    /// <summary>E0-fix2: marshaling is not limited to thread-pool callers — a
+    /// dedicated (non-pool) thread must also marshal instead of mutating
+    /// UI-bound collections inline.</summary>
+    [Fact]
+    public void ShowSnapshot_FromDedicatedThread_IsMarshaledToUiThread()
+    {
+        RunOnSta(registered: true, [], h =>
+        {
+            Connect(h);
+            string before = h.Vm.Periphery.PinsLeft[0].ValueText;
+            Assert.NotEqual("—", before);
+
+            Exception? bgError = null;
+            using var done = new ManualResetEventSlim();
+            var thread = new Thread(() =>
+            {
+                try { h.Vm.ShowSnapshot(null); }
+                catch (Exception ex) { bgError = ex; }
+                finally { done.Set(); }
+            });
+            thread.Start();
+            Assert.True(done.Wait(TimeSpan.FromSeconds(10)), "dedicated-thread ShowSnapshot did not return");
+            thread.Join();
+            Assert.True(bgError is null, bgError?.ToString());
+            Assert.Equal(before, h.Vm.Periphery.PinsLeft[0].ValueText);
+
+            PumpUntil(() => h.Vm.Periphery.PinsLeft[0].ValueText == "—",
+                "null snapshot applied on the UI thread");
+        });
+    }
+
+    /// <summary>E0-fix2: a caller on another STA thread (not the captured UI
+    /// dispatcher thread) must also marshal.</summary>
+    [Fact]
+    public void ShowSnapshot_FromOtherStaThread_IsMarshaledToUiThread()
+    {
+        RunOnSta(registered: true, [], h =>
+        {
+            Connect(h);
+            string before = h.Vm.Periphery.PinsLeft[0].ValueText;
+            Assert.NotEqual("—", before);
+
+            Exception? bgError = null;
+            ApartmentState callerState = ApartmentState.Unknown;
+            using var done = new ManualResetEventSlim();
+            var thread = new Thread(() =>
+            {
+                try
+                {
+                    callerState = Thread.CurrentThread.GetApartmentState();
+                    h.Vm.ShowSnapshot(null);
+                }
+                catch (Exception ex) { bgError = ex; }
+                finally { done.Set(); }
+            });
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.Start();
+            Assert.True(done.Wait(TimeSpan.FromSeconds(10)), "other-STA ShowSnapshot did not return");
+            thread.Join();
+            Assert.Equal(ApartmentState.STA, callerState);
+            Assert.True(bgError is null, bgError?.ToString());
+            Assert.Equal(before, h.Vm.Periphery.PinsLeft[0].ValueText);
+
+            PumpUntil(() => h.Vm.Periphery.PinsLeft[0].ValueText == "—",
+                "null snapshot applied on the UI thread");
+        });
+    }
+
+    /// <summary>E0-fix2: a queued stale publication must not overwrite a newer
+    /// synchronous publication (monotonic ticket), even though FIFO dispatcher
+    /// order would run the stale entry first.</summary>
+    [Fact]
+    public void ShowSnapshot_StaleQueuedPublication_DoesNotOverwriteNewerClear()
+    {
+        RunOnSta(registered: true, [], h =>
+        {
+            Connect(h);
+            SettingsSnapshot? connected = h.Session.Snapshot;
+            Assert.NotNull(connected);
+            Assert.NotEqual("—", h.Vm.Periphery.PinsLeft[0].ValueText);
+
+            // Queue a publication of the connected snapshot in the background;
+            // it cannot run until this STA thread pumps.
+            Task queued = Task.Run(() => h.Vm.ShowSnapshot(connected));
+            Assert.True(queued.Wait(TimeSpan.FromSeconds(10)), "background ShowSnapshot did not return");
+            Assert.True(queued.Exception is null, queued.Exception?.ToString());
+
+            // Newer synchronous clear on the UI thread jumps the queue.
+            h.Vm.ShowSnapshot(null);
+            Assert.Equal("—", h.Vm.Periphery.PinsLeft[0].ValueText);
+
+            // Pumping now runs the stale entry: it must be skipped by ticket.
+            PumpMs(600);
+            Assert.Equal("—", h.Vm.Periphery.PinsLeft[0].ValueText);
+        });
+    }
+
+    /// <summary>E0-fix2: a snapshot queued before a disconnect/reconnect cycle
+    /// must not publish over the new generation's state.</summary>
+    [Fact]
+    public void ShowSnapshot_QueuedBeforeReconnect_DoesNotPublishAfterGenerationChange()
+    {
+        RunOnSta(registered: true, [], h =>
+        {
+            Connect(h);
+            SettingsSnapshot? oldSnapshot = h.Session.Snapshot;
+            Assert.NotNull(oldSnapshot);
+
+            Task queued = Task.Run(() => h.Vm.ShowSnapshot(oldSnapshot));
+            Assert.True(queued.Wait(TimeSpan.FromSeconds(10)), "background ShowSnapshot did not return");
+
+            h.Vm.ShowSnapshot(null); // newer synchronous clear (higher ticket)
+
+            Assert.Equal(GenericCommandOutcome.Sent, Task.Run(() => h.Session.TryReboot()).Result.Outcome);
+            PumpUntil(() => !h.Vm.IsDeviceConnected, "disconnected after reboot");
+            h.Channel.PowerCycle();
+            h.Channel.ReconnectAsNewGeneration();
+            h.Session.RestartAutoReconnect();
+            Assert.True(Task.Run(() => h.Session.Connect()).Result);
+            PumpUntil(() => h.Vm.IsDeviceConnected, "reconnected in a new generation");
+            PumpMs(800);
+
+            Assert.True(h.Vm.IsDeviceConnected);
+            Assert.NotEqual("—", h.Vm.Periphery.PinsLeft[0].ValueText);
+            Assert.Equal(100, h.Vm.Effects.TotalEffect);
+        });
+    }
+
+    /// <summary>E0-fix2: concurrent background publications racing a disconnect
+    /// must not throw or corrupt collections; the final synchronous state wins.</summary>
+    [Fact]
+    public void ShowSnapshot_ConcurrentPublicationAndDisconnect_NoCrash()
+    {
+        RunOnSta(registered: true, [], h =>
+        {
+            Connect(h);
+            SettingsSnapshot? connected = h.Session.Snapshot;
+            Assert.NotNull(connected);
+            using var gate = new ManualResetEventSlim(false);
+            Task[] workers = Enumerable.Range(0, 4).Select(_ => Task.Run(() =>
+            {
+                gate.Wait(TimeSpan.FromSeconds(10));
+                for (int i = 0; i < 25; i++)
+                {
+                    h.Vm.ShowSnapshot(connected);
+                }
+            })).ToArray();
+
+            gate.Set();
+            Assert.Equal(GenericCommandOutcome.Sent, Task.Run(() => h.Session.TryReboot()).Result.Outcome);
+            PumpUntil(() => !h.Vm.IsDeviceConnected, "disconnected during concurrent publication");
+            Assert.True(Task.WaitAll(workers, TimeSpan.FromSeconds(15)), "publication workers did not finish");
+            Assert.All(workers, t => Assert.True(t.Exception is null, t.Exception?.ToString()));
+
+            h.Vm.ShowSnapshot(null);
+            PumpMs(600);
+            Assert.Equal("—", h.Vm.Periphery.PinsLeft[0].ValueText);
+            Assert.Equal(4, h.Vm.Periphery.PinsLeft.Count);
+            Assert.Equal(4, h.Vm.Periphery.PinsRight.Count);
+        });
+    }
+
+    /// <summary>E0-fix2: a VM created without a captured UI dispatcher (off
+    /// UI/STA thread) serializes concurrent publications under the gate
+    /// instead of racing collection mutation.</summary>
+    [Fact]
+    public void ShowSnapshot_WithoutCapturedDispatcher_ConcurrentCallsAreSerialized()
+    {
+        RunOnSta(registered: true, [], h =>
+        {
+            SettingsSnapshot snapshot = PublicationSnapshot();
+            MainViewModel vm = Task.Run(() => TestVms.Create(
+                new LocalizationService("en"), "main", _ => { }, _ => { },
+                session: null)).Result;
+            try
+            {
+                using var gate = new ManualResetEventSlim(false);
+                Task[] workers = Enumerable.Range(0, 4).Select(_ => Task.Run(() =>
+                {
+                    gate.Wait(TimeSpan.FromSeconds(10));
+                    for (int i = 0; i < 25; i++)
+                    {
+                        vm.ShowSnapshot(i % 2 == 0 ? snapshot : null);
+                    }
+                })).ToArray();
+                gate.Set();
+                Assert.True(Task.WaitAll(workers, TimeSpan.FromSeconds(15)), "workers did not finish");
+                Assert.All(workers, t => Assert.True(t.Exception is null, t.Exception?.ToString()));
+
+                vm.ShowSnapshot(null);
+                Assert.Equal("—", vm.Periphery.PinsLeft[0].ValueText);
+                Assert.Equal(4, vm.Periphery.PinsLeft.Count);
+                Assert.Equal(4, vm.Periphery.PinsRight.Count);
+                Assert.Equal(2, vm.Periphery.Encoders.Count);
+            }
+            finally
+            {
+                try { vm.StopTimersForTests(); } catch { }
+            }
+        });
+    }
+
+    /// <summary>E0-fix2: publication queued to a dispatcher that has shut down
+    /// is dropped with a journal entry instead of throwing on the caller.</summary>
+    [Fact]
+    public void ShowSnapshot_AfterDispatcherShutdown_DroppedWithJournalEntry()
+    {
+        StaTestHost.Run(() =>
+        {
+            MainViewModel? vm = null;
+            Exception? threadError = null;
+            using var created = new ManualResetEventSlim(false);
+            var thread = new Thread(() =>
+            {
+                try
+                {
+                    vm = TestVms.Create(
+                        new LocalizationService("en"), "main", _ => { }, _ => { },
+                        session: null);
+                    created.Set();
+
+                    Dispatcher dispatcher = Dispatcher.CurrentDispatcher;
+                    dispatcher.BeginInvokeShutdown(DispatcherPriority.Normal);
+                    var frame = new DispatcherFrame();
+                    var timer = new DispatcherTimer(DispatcherPriority.Background, dispatcher)
+                    {
+                        Interval = TimeSpan.FromMilliseconds(20),
+                    };
+                    timer.Tick += (_, _) =>
+                    {
+                        if (dispatcher.HasShutdownFinished)
+                        {
+                            timer.Stop();
+                            frame.Continue = false;
+                        }
+                    };
+                    timer.Start();
+                    Dispatcher.PushFrame(frame);
+                }
+                catch (Exception ex)
+                {
+                    threadError = ex;
+                    created.Set();
+                }
+            });
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.Start();
+            Assert.True(created.Wait(10000, TestContext.Current.CancellationToken), "VM was not created on the dedicated STA thread");
+            Assert.True(thread.Join(TimeSpan.FromSeconds(15)), "dedicated STA thread did not finish");
+            Assert.True(threadError is null, threadError?.ToString());
+            Assert.NotNull(vm);
+
+            using var published = new ManualResetEventSlim(false);
+            Exception? publishError = null;
+            Task task = Task.Run(() =>
+            {
+                try { vm!.ShowSnapshot(null); }
+                catch (Exception ex) { publishError = ex; }
+                finally { published.Set(); }
+            }, TestContext.Current.CancellationToken);
+            Assert.True(published.Wait(10000, TestContext.Current.CancellationToken), "post-shutdown ShowSnapshot did not return");
+            Assert.True(task.Exception is null, task.Exception?.ToString());
+            Assert.True(publishError is null, publishError?.ToString());
+
+            // The journal entry itself is marshaled to this STA dispatcher;
+            // pump until it becomes visible.
+            PumpUntil(() => vm!.Diagnostics.VisibleEntries.Any(
+                e => e.Message.Contains("shutting down", StringComparison.OrdinalIgnoreCase)),
+                "dispatcher-shutdown journal entry");
+            try { vm.StopTimersForTests(); } catch { }
         });
     }
 
@@ -1041,7 +1609,7 @@ public sealed class PresetsApplyTests
                     {
                         Assert.True(session.Connect());
                         var loc = new LocalizationService(language);
-                        var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session, 15.0, _ => { }, presetStore: store);
+                        var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session, presetStore: store);
                         vm.ShowSnapshot(session.Snapshot);
                         vm.Presets.SelectedItem = vm.Presets.Items[0];
                         var window = new MainWindow { DataContext = vm, Width = width, Height = height };
@@ -1086,10 +1654,10 @@ public sealed class PresetsApplyTests
 
             DevicePreset differing = FullPreset("LMU — LMGT3");
             DevicePreset matching = FullPreset("LMU — LMGT3", total: 100, power: 50); // equals fake seed
-            Render(true, differing, "ru", 1280, 720, "presets", "presets-1280x720-ru.png");
-            Render(true, differing, "ru", 1920, 1032, "presets", "presets-1920x1032-ru.png");
-            Render(true, differing, "en", 1280, 720, "presets", "presets-1280x720-en.png");
-            Render(true, differing, "en", 1920, 1032, "presets", "presets-1920x1032-en.png");
+            Render(true, differing, "ru", 1280, 720, "profiles", "presets-1280x720-ru.png");
+            Render(true, differing, "ru", 1920, 1032, "profiles", "presets-1920x1032-ru.png");
+            Render(true, differing, "en", 1280, 720, "profiles", "presets-1280x720-en.png");
+            Render(true, differing, "en", 1920, 1032, "profiles", "presets-1920x1032-en.png");
             Render(true, matching, "ru", 1280, 720, "main", "main-quickpreset-1280x720-ru.png");
             Render(true, matching, "en", 1920, 1032, "main", "main-quickpreset-1920x1032-en.png");
         });

@@ -128,7 +128,7 @@ public sealed class E212BIntegrationTests
             var channel = new FakeHidChannel(registered: true);
             using var session = new FFBeastSession(new FakeHidTransport(channel));
             var loc = new LocalizationService("en");
-            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session, 15.0, _ => { });
+            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session);
             ConnectNow(session, vm);
             PumpMs(250);
             Assert.True(vm.Effects.TotalEffectEditable);
@@ -176,7 +176,7 @@ public sealed class E212BIntegrationTests
             var channel = new FakeHidChannel(registered: true);
             using var session = new FFBeastSession(new FakeHidTransport(channel));
             var loc = new LocalizationService("en");
-            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session, 15.0, _ => { });
+            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session);
             ConnectNow(session, vm);
             PumpMs(250);
 
@@ -206,7 +206,7 @@ public sealed class E212BIntegrationTests
             var channel = new FakeHidChannel(registered: true);
             using var session = new FFBeastSession(new FakeHidTransport(channel));
             var loc = new LocalizationService("en");
-            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session, 15.0, _ => { });
+            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session);
             ConnectNow(session, vm);
             PumpMs(250);
 
@@ -247,7 +247,7 @@ public sealed class E212BIntegrationTests
             var channel = new FakeHidChannel(registered: true);
             using var session = new FFBeastSession(new FakeHidTransport(channel));
             var loc = new LocalizationService("en");
-            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session, 15.0, _ => { });
+            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session);
             ConnectNow(session, vm);
             PumpMs(250);
             vm.EditFlushWaitTimeoutOverride = TimeSpan.FromMilliseconds(150);
@@ -281,7 +281,7 @@ public sealed class E212BIntegrationTests
             var channel = new FakeHidChannel(registered: true);
             using var session = new FFBeastSession(new FakeHidTransport(channel));
             var loc = new LocalizationService("en");
-            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session, 15.0, _ => { });
+            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session);
             ConnectNow(session, vm);
             PumpMs(300);
 
@@ -320,7 +320,7 @@ public sealed class E212BIntegrationTests
             var channel = new FakeHidChannel(registered: true);
             using var session = new FFBeastSession(new FakeHidTransport(channel));
             var loc = new LocalizationService("en");
-            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session, 15.0, _ => { });
+            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session);
             ConnectNow(session, vm);
             PumpMs(200);
 
@@ -405,7 +405,7 @@ public sealed class E212BIntegrationTests
             int savedGames = 0;
             var vm = TestVms.Create(
                 loc, "settings", _ => { }, _ => { },
-                session, 15.0, _ => { },
+                session,
                 initialAppSettings: initial,
                 saveGames: _ => { savedGames++; return true; });
             ConnectNow(session, vm);
@@ -519,7 +519,7 @@ public sealed class E212BIntegrationTests
             var channel = new FakeHidChannel(registered: true);
             using var session = new FFBeastSession(new FakeHidTransport(channel));
             var loc = new LocalizationService("en");
-            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session, 15.0, _ => { });
+            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session);
             ConnectNow(session, vm);
             PumpMs(250);
 
@@ -557,7 +557,7 @@ public sealed class E212BIntegrationTests
             var channel = new FakeHidChannel(registered: true);
             using var session = new FFBeastSession(new FakeHidTransport(channel));
             var loc = new LocalizationService("en");
-            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session, 15.0, _ => { });
+            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session);
             ConnectNow(session, vm);
             PumpMs(250);
 
@@ -598,7 +598,7 @@ public sealed class E212BIntegrationTests
             var channel = new FakeHidChannel(registered: true);
             using var session = new FFBeastSession(new FakeHidTransport(channel));
             var loc = new LocalizationService("en");
-            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session, 15.0, _ => { });
+            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session);
             ConnectNow(session, vm);
             PumpMs(250);
 
@@ -648,7 +648,7 @@ public sealed class E212BIntegrationTests
         {
             var channel = new FakeHidChannel(registered: true);
             using var session = new FFBeastSession(new FakeHidTransport(channel));
-            var vm = TestVms.Create(new LocalizationService("en"), "main", _ => { }, _ => { }, session, 15.0, _ => { });
+            var vm = TestVms.Create(new LocalizationService("en"), "main", _ => { }, _ => { }, session);
             ConnectNow(session, vm);
             PumpMs(250);
 
@@ -691,7 +691,7 @@ public sealed class E212BIntegrationTests
             var channel = new FakeHidChannel(registered: true);
             using var session = new FFBeastSession(new FakeHidTransport(channel));
             var loc = new LocalizationService("en");
-            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session, 15.0, _ => { });
+            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session);
             ConnectNow(session, vm);
             PumpMs(250);
 
@@ -743,7 +743,7 @@ public sealed class E212BIntegrationTests
             var channel = new FakeHidChannel(registered: true);
             using var session = new FFBeastSession(new FakeHidTransport(channel));
             var loc = new LocalizationService("en");
-            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session, 15.0, _ => { });
+            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session);
             ConnectNow(session, vm);
             PumpMs(250);
             int confirmDialogs = 0;
@@ -801,8 +801,8 @@ public sealed class E212BIntegrationTests
             var loc = new LocalizationService("en");
             int confirmDialogs = 0;
             var vm = TestVms.Create(
-                loc, "engineering", _ => { }, _ => { },
-                session, 15.0, _ => { },
+                loc, "base-settings", _ => { }, _ => { },
+                session,
                 confirmDfu: () => { confirmDialogs++; return true; });
             ConnectNow(session, vm);
             PumpMs(250);
@@ -856,7 +856,7 @@ public sealed class E212BIntegrationTests
             var channel = new FakeHidChannel(registered: true);
             using var session = new FFBeastSession(new FakeHidTransport(channel));
             var loc = new LocalizationService("en");
-            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session, 15.0, _ => { });
+            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session);
             ConnectNow(session, vm);
             PumpMs(250);
             vm.EditFlushWaitTimeoutOverride = TimeSpan.FromMilliseconds(150);
@@ -889,7 +889,7 @@ public sealed class E212BIntegrationTests
             var channel = new FakeHidChannel(registered: true);
             using var session = new FFBeastSession(new FakeHidTransport(channel));
             var loc = new LocalizationService("en");
-            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session, 15.0, _ => { });
+            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session);
             ConnectNow(session, vm);
             PumpMs(250);
             vm.ConfirmationDialogOverride = (_, _, _, _) => true;
@@ -926,8 +926,8 @@ public sealed class E212BIntegrationTests
             using var session = new FFBeastSession(new FakeHidTransport(channel));
             var loc = new LocalizationService("en");
             var vm = TestVms.Create(
-                loc, "engineering", _ => { }, _ => { },
-                session, 15.0, _ => { },
+                loc, "base-settings", _ => { }, _ => { },
+                session,
                 confirmDfu: () => true);
             ConnectNow(session, vm);
             PumpMs(250);
@@ -959,7 +959,7 @@ public sealed class E212BIntegrationTests
             var channel = new FakeHidChannel(registered: true);
             using var session = new FFBeastSession(new FakeHidTransport(channel));
             var loc = new LocalizationService("en");
-            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session, 15.0, _ => { });
+            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session);
             ConnectNow(session, vm);
             PumpMs(250);
             vm.EditFlushWaitTimeoutOverride = TimeSpan.FromSeconds(3);
@@ -1004,7 +1004,7 @@ public sealed class E212BIntegrationTests
         {
             var channel = new FakeHidChannel(registered: true);
             using var session = new FFBeastSession(new FakeHidTransport(channel));
-            var vm = TestVms.Create(new LocalizationService("en"), "main", _ => { }, _ => { }, session, 15.0, _ => { });
+            var vm = TestVms.Create(new LocalizationService("en"), "main", _ => { }, _ => { }, session);
             ConnectNow(session, vm);
             PumpMs(250);
 
@@ -1042,7 +1042,7 @@ public sealed class E212BIntegrationTests
             var channel = new FakeHidChannel(registered: true);
             using var session = new FFBeastSession(new FakeHidTransport(channel));
             var loc = new LocalizationService("en");
-            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session, 15.0, _ => { });
+            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session);
             ConnectNow(session, vm);
             PumpMs(250);
 
@@ -1120,7 +1120,7 @@ public sealed class E212BIntegrationTests
             };
             var vm = TestVms.Create(
                 loc, "settings", _ => { }, _ => { },
-                session, 15.0, _ => { },
+                session,
                 initialAppSettings: initial,
                 saveGames: _ => { saved++; return true; });
             ConnectNow(session, vm);
@@ -1185,8 +1185,8 @@ public sealed class E212BIntegrationTests
                 using var session = new FFBeastSession(new FakeHidTransport(channel));
                 var loc = new LocalizationService("en");
                 var vm = TestVms.Create(
-                    loc, "presets", _ => { }, _ => { },
-                    session, 15.0, _ => { },
+                    loc, "profiles", _ => { }, _ => { },
+                    session,
                     presetStore: store,
                     initialAppSettings: new AppSettings { Language = "en" });
                 int gameDialogs = 0;
@@ -1324,7 +1324,7 @@ public sealed class E212BIntegrationTests
             var channel = new FakeHidChannel(registered: true);
             using var session = new FFBeastSession(new FakeHidTransport(channel));
             var loc = new LocalizationService("en");
-            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session, 15.0, _ => { });
+            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session);
             ConnectNow(session, vm);
             PumpMs(250);
 
@@ -1366,7 +1366,7 @@ public sealed class E212BIntegrationTests
             var channel = new FakeHidChannel(registered: true);
             using var session = new FFBeastSession(new FakeHidTransport(channel));
             var loc = new LocalizationService("en");
-            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session, 15.0, _ => { });
+            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session);
             ConnectNow(session, vm);
             PumpMs(250);
 
@@ -1414,7 +1414,7 @@ public sealed class E212BIntegrationTests
             genericChannel.Visible[(FieldId.ExtensionMode, 0)] = 0;
             using (var session = new FFBeastSession(new FakeHidTransport(genericChannel)))
             {
-                var vm = TestVms.Create(new LocalizationService("en"), "periphery", _ => { }, _ => { }, session, 15.0, _ => { });
+                var vm = TestVms.Create(new LocalizationService("en"), "periphery", _ => { }, _ => { }, session);
                 ConnectNow(session, vm);
                 PumpMs(150);
                 Assert.True(vm.Periphery.Buttons1[0].IsEditable);
@@ -1441,7 +1441,7 @@ public sealed class E212BIntegrationTests
             customChannel.Visible[(FieldId.ExtensionMode, 0)] = 1;
             using (var session = new FFBeastSession(new FakeHidTransport(customChannel)))
             {
-                var vm = TestVms.Create(new LocalizationService("en"), "periphery", _ => { }, _ => { }, session, 15.0, _ => { });
+                var vm = TestVms.Create(new LocalizationService("en"), "periphery", _ => { }, _ => { }, session);
                 ConnectNow(session, vm);
                 PumpMs(150);
                 Assert.False(vm.Periphery.Buttons1[0].IsEditable);
@@ -1480,7 +1480,7 @@ public sealed class E212BIntegrationTests
             };
             var vm = TestVms.Create(
                 loc, "settings", _ => { }, _ => { },
-                session, 15.0, _ => { },
+                session,
                 initialAppSettings: initial,
                 saveGames: _ => { saved++; return true; });
             ConnectNow(session, vm);
@@ -1521,7 +1521,7 @@ public sealed class E212BIntegrationTests
             var channel = new FakeHidChannel(registered: true);
             using var session = new FFBeastSession(new FakeHidTransport(channel));
             var loc = new LocalizationService("en");
-            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session, 15.0, _ => { });
+            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session);
             ConnectNow(session, vm);
             PumpMs(250);
             try
@@ -1568,7 +1568,7 @@ public sealed class E212BIntegrationTests
             var channel = new FakeHidChannel(registered: true);
             using var session = new FFBeastSession(new FakeHidTransport(channel));
             var loc = new LocalizationService("en");
-            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session, 15.0, _ => { });
+            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session);
             ConnectNow(session, vm);
             PumpMs(250);
 

@@ -11,8 +11,8 @@
             <Style.Triggers>
                 <DataTrigger Binding="{Binding Diagnostics.SelectedFilter}" Value="all">
                     <Setter Property="Background" Value="{StaticResource ActiveSurfaceBrush}" />
-                    <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
-                    <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+                    <Setter Property="Foreground" Value="{StaticResource OnAccentBrush}" />
+                    <Setter Property="BorderBrush" Value="{StaticResource ActiveSurfaceBrush}" />
                 </DataTrigger>
             </Style.Triggers>
         </Style>
@@ -20,8 +20,8 @@
             <Style.Triggers>
                 <DataTrigger Binding="{Binding Diagnostics.SelectedFilter}" Value="info">
                     <Setter Property="Background" Value="{StaticResource ActiveSurfaceBrush}" />
-                    <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
-                    <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+                    <Setter Property="Foreground" Value="{StaticResource OnAccentBrush}" />
+                    <Setter Property="BorderBrush" Value="{StaticResource ActiveSurfaceBrush}" />
                 </DataTrigger>
             </Style.Triggers>
         </Style>
@@ -29,8 +29,8 @@
             <Style.Triggers>
                 <DataTrigger Binding="{Binding Diagnostics.SelectedFilter}" Value="warn">
                     <Setter Property="Background" Value="{StaticResource ActiveSurfaceBrush}" />
-                    <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
-                    <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+                    <Setter Property="Foreground" Value="{StaticResource OnAccentBrush}" />
+                    <Setter Property="BorderBrush" Value="{StaticResource ActiveSurfaceBrush}" />
                 </DataTrigger>
             </Style.Triggers>
         </Style>
@@ -38,8 +38,8 @@
             <Style.Triggers>
                 <DataTrigger Binding="{Binding Diagnostics.SelectedFilter}" Value="error">
                     <Setter Property="Background" Value="{StaticResource ActiveSurfaceBrush}" />
-                    <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
-                    <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+                    <Setter Property="Foreground" Value="{StaticResource OnAccentBrush}" />
+                    <Setter Property="BorderBrush" Value="{StaticResource ActiveSurfaceBrush}" />
                 </DataTrigger>
             </Style.Triggers>
         </Style>
@@ -68,7 +68,7 @@
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
 
-            <Border Grid.Column="0" Background="{StaticResource PanelBrush}" CornerRadius="4" Padding="{Binding PanelPaddingFull}">
+            <ContentControl Style="{StaticResource PanelCard}" Grid.Column="0" Padding="{Binding PanelPaddingFull}">
                 <StackPanel>
                     <TextBlock FontFamily="Segoe UI" FontWeight="Bold" Foreground="{StaticResource TextBrush}"
                                FontSize="{Binding BlockFontSize}" Text="{Binding Loc[Page_Diag_DeviceInfo]}" />
@@ -90,9 +90,9 @@
                         <TextBlock Style="{StaticResource BodyText}" FontSize="{Binding BlockFontSize}" Text="045B / 59D7" HorizontalAlignment="Right" />
                     </Grid>
                 </StackPanel>
-            </Border>
+            </ContentControl>
 
-            <Border Grid.Column="2" Background="{StaticResource PanelBrush}" CornerRadius="4" Padding="{Binding PanelPaddingFull}">
+            <ContentControl Style="{StaticResource PanelCard}" Grid.Column="2" Padding="{Binding PanelPaddingFull}">
                 <StackPanel>
                     <TextBlock FontFamily="Segoe UI" FontWeight="Bold" Foreground="{StaticResource TextBrush}"
                                FontSize="{Binding BlockFontSize}" Text="{Binding Loc[Page_Diag_ConnectionState]}" />
@@ -114,10 +114,10 @@
                         <TextBlock Style="{StaticResource BodyText}" FontSize="{Binding BlockFontSize}" Text="{Binding Diagnostics.DisconnectsText}" HorizontalAlignment="Right" />
                     </Grid>
                 </StackPanel>
-            </Border>
+            </ContentControl>
         </Grid>
 
-        <Border Grid.Row="4" Background="{StaticResource PanelBrush}" CornerRadius="4" Padding="{Binding PanelPaddingFull}">
+        <ContentControl Style="{StaticResource PanelCard}" Grid.Row="4" Padding="{Binding PanelPaddingFull}">
             <StackPanel>
                 <Grid>
                     <TextBlock FontFamily="Segoe UI" FontWeight="Bold" Foreground="{StaticResource TextBrush}"
@@ -210,6 +210,6 @@
                             HorizontalAlignment="Right" Click="ReportProblem_Click" />
                 </Grid>
             </StackPanel>
-        </Border>
+        </ContentControl>
     </Grid>
 </UserControl>

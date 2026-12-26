@@ -39,7 +39,7 @@ public sealed class E10ResizeTokenTests
 
         vm.WindowWidth = 1920;
         Assert.Contains(nameof(vm.MenuWidth), names);
-        Assert.Contains(nameof(vm.WheelIndicatorWidth), names);
+        Assert.Contains(nameof(vm.CenterButtonWidth), names);
         Assert.DoesNotContain(nameof(vm.GraphPanelHeight), names);
         Assert.DoesNotContain(nameof(vm.GraphLabelFontSize), names);
         Assert.DoesNotContain(nameof(vm.PresetRowHeight), names);
@@ -71,7 +71,7 @@ public sealed class E10ResizeTokenTests
         Assert.Equal(
             new HashSet<string> { nameof(MainViewModel.GraphPanelHeight), nameof(MainViewModel.GraphLabelFontSize), nameof(MainViewModel.PresetRowHeight) },
             height.ToHashSet());
-        Assert.Equal(new HashSet<string> { nameof(MainViewModel.MenuWidth), nameof(MainViewModel.MenuFontSize), nameof(MainViewModel.FooterFontSize), nameof(MainViewModel.PageTitleFontSize), nameof(MainViewModel.BlockFontSize), nameof(MainViewModel.ValueFontSize), nameof(MainViewModel.AngleFontSize), nameof(MainViewModel.SegmentButtonHeight), nameof(MainViewModel.SegmentFontSize), nameof(MainViewModel.ValueBoxHeight), nameof(MainViewModel.ValueBoxWidth), nameof(MainViewModel.SliderTrackHeight), nameof(MainViewModel.SliderThumbSize), nameof(MainViewModel.WheelDiameter), nameof(MainViewModel.GraphTitleFontSize), nameof(MainViewModel.PresetComboWidth), nameof(MainViewModel.PresetComboHeight), nameof(MainViewModel.PresetFontSize), nameof(MainViewModel.CenterButtonWidth), nameof(MainViewModel.CenterButtonHeight), nameof(MainViewModel.ContentPadding), nameof(MainViewModel.WheelPanelPadding), nameof(MainViewModel.E83ValueBoxWidth), nameof(MainViewModel.DropdownWidth), nameof(MainViewModel.ButtonsDropdownWidth), nameof(MainViewModel.DropdownFontSize), nameof(MainViewModel.ToggleTrackWidth), nameof(MainViewModel.ToggleTrackHeight), nameof(MainViewModel.ToggleThumbSize), nameof(MainViewModel.ToggleTextSize), nameof(MainViewModel.PanelGapWidth), nameof(MainViewModel.TabsHeight), nameof(MainViewModel.PanelPaddingFull), nameof(MainViewModel.FirstFieldTopMargin), nameof(MainViewModel.SliderRowBottomMargin), nameof(MainViewModel.ToggleTopMargin), nameof(MainViewModel.ControlRowBottomMargin), nameof(MainViewModel.SpiRowBottomMargin), nameof(MainViewModel.ButtonsRowBottomMargin), nameof(MainViewModel.AxesRowBottomMargin), nameof(MainViewModel.PanelStackTopMargin), nameof(MainViewModel.SpiFirstRowMargin), nameof(MainViewModel.AxesFirstTopMargin), nameof(MainViewModel.LogAreaHeight), nameof(MainViewModel.AboutLogoDiameter), nameof(MainViewModel.AboutButtonWidth), nameof(MainViewModel.DiagRowBottomMargin), nameof(MainViewModel.ServiceButtonTopMargin), nameof(MainViewModel.PresetCardHeight), nameof(MainViewModel.PresetCardTitleFontSize), nameof(MainViewModel.PresetValueColumnWidth), nameof(MainViewModel.PresetButtonHeight), nameof(MainViewModel.PresetPanelPadding), nameof(MainViewModel.WheelIndicatorWidth), nameof(MainViewModel.AngleIndicatorLeftWidth), nameof(MainViewModel.AngleIndicatorRightWidth) }, width.ToHashSet());
+        Assert.Equal(new HashSet<string> { nameof(MainViewModel.MenuWidth), nameof(MainViewModel.MenuFontSize), nameof(MainViewModel.FooterFontSize), nameof(MainViewModel.PageTitleFontSize), nameof(MainViewModel.BlockFontSize), nameof(MainViewModel.ValueFontSize), nameof(MainViewModel.AngleFontSize), nameof(MainViewModel.ValueBoxHeight), nameof(MainViewModel.ValueBoxWidth), nameof(MainViewModel.SliderTrackHeight), nameof(MainViewModel.SliderThumbSize), nameof(MainViewModel.WheelDiameter), nameof(MainViewModel.GraphTitleFontSize), nameof(MainViewModel.PresetFontSize), nameof(MainViewModel.QuickPresetSecondaryFontSize), nameof(MainViewModel.CenterButtonWidth), nameof(MainViewModel.CenterButtonHeight), nameof(MainViewModel.ContentPadding), nameof(MainViewModel.WheelPanelPadding), nameof(MainViewModel.E83ValueBoxWidth), nameof(MainViewModel.EffectsLabelColumnWidth), nameof(MainViewModel.EngineeringLabelColumnWidth), nameof(MainViewModel.EngineeringServiceButtonWidth), nameof(MainViewModel.EngineeringPanelPadding), nameof(MainViewModel.EngineeringRowBottomMargin), nameof(MainViewModel.EngineeringPanelStackTopMargin), nameof(MainViewModel.EngineeringNoteTopMargin), nameof(MainViewModel.EffectsColumnGap), nameof(MainViewModel.DropdownWidth), nameof(MainViewModel.ButtonsDropdownWidth), nameof(MainViewModel.DropdownFontSize), nameof(MainViewModel.ToggleTrackWidth), nameof(MainViewModel.ToggleTrackHeight), nameof(MainViewModel.ToggleThumbSize), nameof(MainViewModel.ToggleTextSize), nameof(MainViewModel.PanelGapWidth), nameof(MainViewModel.TabsHeight), nameof(MainViewModel.PanelPaddingFull), nameof(MainViewModel.FirstFieldTopMargin), nameof(MainViewModel.SliderRowBottomMargin), nameof(MainViewModel.ToggleTopMargin), nameof(MainViewModel.ControlRowBottomMargin), nameof(MainViewModel.SpiRowBottomMargin), nameof(MainViewModel.ButtonsRowBottomMargin), nameof(MainViewModel.AxesRowBottomMargin), nameof(MainViewModel.PanelStackTopMargin), nameof(MainViewModel.SpiFirstRowMargin), nameof(MainViewModel.AxesFirstTopMargin), nameof(MainViewModel.LogAreaHeight), nameof(MainViewModel.AboutLogoDiameter), nameof(MainViewModel.AboutButtonWidth), nameof(MainViewModel.DiagRowBottomMargin), nameof(MainViewModel.ServiceButtonTopMargin), nameof(MainViewModel.PresetCardHeight), nameof(MainViewModel.PresetCardTitleFontSize), nameof(MainViewModel.PresetValueColumnWidth), nameof(MainViewModel.PresetButtonHeight), nameof(MainViewModel.PresetPanelPadding), nameof(MainViewModel.GamePresetSelectorWidth), nameof(MainViewModel.GameIconSize) }, width.ToHashSet());
         var pedalWidth = PedalTokenNames("PedalWidthTokenNames");
         var pedalHeight = PedalTokenNames("PedalHeightTokenNames");
         Assert.Equal(new HashSet<string> { nameof(MainViewModel.PedalsAxisFontSize), nameof(MainViewModel.PedalsTileHeight), nameof(MainViewModel.PedalsSavePresetWidth), nameof(MainViewModel.PedalsResetCurveWidth) }, pedalWidth.ToHashSet());
@@ -137,7 +137,7 @@ public sealed class E10ResizeTokenTests
 
         vm.WindowWidth = 2560;
         Assert.DoesNotContain(nameof(vm.MenuWidth), names);
-        Assert.DoesNotContain(nameof(vm.WheelIndicatorWidth), names);
+        Assert.DoesNotContain(nameof(vm.CenterButtonWidth), names);
 
         names.Clear();
         vm.WindowHeight = 1400;
@@ -172,78 +172,6 @@ public sealed class E10ResizeTokenTests
         names.Clear();
         vm.WindowHeight = 725; // raw factor*32 ~= 0.513 -> quantum 1
         Assert.Contains(nameof(vm.GraphPanelHeight), names);
-    }
-}
-
-/// <summary>E10: horizontal angle indicator fill math for arbitrary configured ranges.</summary>
-public sealed class E10IndicatorTests
-{
-    private static MainViewModel CreateVm()
-    {
-        var settings = new AppSettings { Language = "ru", SelectedPage = "main" };
-        var vm = TestVms.Create(
-            new LocalizationService("ru"), "main",
-            _ => settings.SelectedPage = _,
-            lang => settings.Language = lang);
-        vm.WindowWidth = 1920; // WidthFactor 1 -> indicator width 230, half 115
-        return vm;
-    }
-
-    [Fact]
-    public void Indicator_FillMath_540Range()
-    {
-        MainViewModel vm = CreateVm();
-        vm.MotionRangeValue = 540;
-        Assert.Equal(230, vm.WheelIndicatorWidth);
-
-        vm.LiveAngleDegrees = 135;
-        Assert.Equal(57.5, vm.AngleIndicatorRightWidth);
-        Assert.Equal(0, vm.AngleIndicatorLeftWidth);
-
-        vm.LiveAngleDegrees = 270;
-        Assert.Equal(115, vm.AngleIndicatorRightWidth);
-
-        vm.LiveAngleDegrees = -270;
-        Assert.Equal(115, vm.AngleIndicatorLeftWidth);
-        Assert.Equal(0, vm.AngleIndicatorRightWidth);
-
-        vm.LiveAngleDegrees = 0;
-        Assert.Equal(0, vm.AngleIndicatorLeftWidth);
-        Assert.Equal(0, vm.AngleIndicatorRightWidth);
-    }
-
-    [Fact]
-    public void Indicator_NotificationsOnAngleAndRangeChange()
-    {
-        MainViewModel vm = CreateVm();
-        vm.MotionRangeValue = 540;
-        var names = new List<string>();
-        vm.PropertyChanged += (_, e) => names.Add(e.PropertyName ?? string.Empty);
-
-        vm.LiveAngleDegrees = 135;
-        Assert.Contains(nameof(vm.AngleIndicatorRightWidth), names);
-        Assert.Contains(nameof(vm.AngleIndicatorLeftWidth), names);
-
-        names.Clear();
-        vm.MotionRangeValue = 720;
-        Assert.Contains(nameof(vm.AngleIndicatorRightWidth), names);
-    }
-
-    [Fact]
-    public void Indicator_CustomRangeAndNoRange()
-    {
-        MainViewModel vm = CreateVm();
-        vm.MotionRangeValue = 180;
-        vm.LiveAngleDegrees = 90;
-        Assert.Equal(115, vm.AngleIndicatorRightWidth);
-
-        vm.MotionRangeValue = 2700;
-        vm.LiveAngleDegrees = 1350;
-        Assert.Equal(115, vm.AngleIndicatorRightWidth);
-
-        vm.MotionRangeValue = null;
-        Assert.Equal(0, vm.AngleIndicatorLeftWidth);
-        Assert.Equal(0, vm.AngleIndicatorRightWidth);
     }
 }
 
@@ -291,7 +219,7 @@ public sealed class E10LiveValuesTests
 
         var firstChunk = vm.GraphSamples;
         Feed(-5000, 50);
-        vm.SelectedPageKey = "effects";
+        vm.SelectedPageKey = "base-settings";
         vm.RefreshLiveValues();
         Assert.Same(firstChunk, vm.GraphSamples);
         Assert.Equal(135, vm.LiveAngleDegrees);
@@ -533,7 +461,10 @@ public sealed class E10VisualControlTests
                 var pixels = new byte[stride * 354];
                 var converted = new FormatConvertedBitmap(rtb, PixelFormats.Bgra32, null, 0);
                 converted.CopyPixels(pixels, stride, 0);
-                int limeCount = 0;
+                Color accent = ((SolidColorBrush)Application.Current!.FindResource("AccentBrush")).Color;
+                static bool Near(byte b, byte g, byte r, Color c)
+                    => Math.Abs(r - c.R) <= 35 && Math.Abs(g - c.G) <= 35 && Math.Abs(b - c.B) <= 35;
+                int accentCount = 0;
                 double sumX = 0, sumY = 0;
                 for (int y = 0; y < 354; y++)
                 {
@@ -541,17 +472,17 @@ public sealed class E10VisualControlTests
                     {
                         int i = (y * 354 + x) * 4;
                         byte b = pixels[i], g = pixels[i + 1], r = pixels[i + 2];
-                        if (g > 200 && r > 110 && b < 90)
+                        if (Near(b, g, r, accent))
                         {
-                            limeCount++;
+                            accentCount++;
                             sumX += x;
                             sumY += y;
                         }
                     }
                 }
 
-                Assert.True(limeCount > 100, $"angle={angle} marker pixels={limeCount}");
-                return (sumX / limeCount, sumY / limeCount);
+                Assert.True(accentCount > 100, $"angle={angle} marker pixels={accentCount}");
+                return (sumX / accentCount, sumY / accentCount);
             }
 
             (double cx0, double cy0) = MarkerCentroid(0);
@@ -569,7 +500,7 @@ public sealed class E10VisualControlTests
     }
 
     [Fact]
-    public void TorqueButton_HasGearGeometryContent_AndPreservedSize()
+    public void MainPage_TorqueSettingsButtonRemoved_AndMinimumClientSizePreserved()
     {
         StaTestHost.Run(() =>
         {
@@ -598,14 +529,9 @@ public sealed class E10VisualControlTests
                 }
             }
 
-            Assert.NotNull(button);
-            Assert.Equal(36, button!.Width);
-            Assert.Equal(36, button.Height);
-            Canvas gear = Assert.IsType<Canvas>(button.Content);
-            Assert.True(gear.Children.Count >= 3, $"gear children={gear.Children.Count}");
-            Assert.Contains(gear.Children.OfType<System.Windows.Shapes.Path>(), p => p.Data is not null);
-            Assert.Contains(gear.Children.OfType<System.Windows.Shapes.Ellipse>(), e => e.Width == 18);
-            Assert.NotNull(button.ToolTip);
+            // E3: the nominal-torque gear was removed from Main; related settings
+            // remain out of scope until E4.
+            Assert.Null(button);
             // Standard system frame: minimum outer size includes non-client area
             // so that the client area stays at least 1280x720 DIP.
             Assert.True(window.MinWidth > 1280, $"MinWidth={window.MinWidth}");
@@ -648,6 +574,9 @@ public sealed class E10VisualControlTests
                 int stride = 540 * 4;
                 var pixels = new byte[stride * 290];
                 converted.CopyPixels(pixels, stride, 0);
+                Color accent = ((SolidColorBrush)Application.Current!.FindResource("SuccessBrush")).Color;
+                static bool Near(byte b, byte g, byte r, Color c)
+                    => Math.Abs(r - c.R) <= 35 && Math.Abs(g - c.G) <= 35 && Math.Abs(b - c.B) <= 35;
                 int minX = int.MaxValue, maxX = 0, minY = int.MaxValue, maxY = 0, topRow = 0;
                 for (int y = 0; y < 290; y++)
                 {
@@ -655,7 +584,7 @@ public sealed class E10VisualControlTests
                     {
                         int i = (y * 540 + x) * 4;
                         byte b = pixels[i], g = pixels[i + 1], r = pixels[i + 2];
-                        if (g > 200 && r > 110 && b < 90)
+                        if (Near(b, g, r, accent))
                         {
                             minX = Math.Min(minX, x); maxX = Math.Max(maxX, x);
                             if (y < minY) { minY = y; topRow = 1; }
@@ -667,7 +596,7 @@ public sealed class E10VisualControlTests
 
                 int bboxW = maxX - minX + 1, bboxH = maxY - minY + 1;
                 Assert.True(bboxW >= 98 && bboxH >= 98,
-                    $"{lang} gas={gas} zero={zero}: lime bbox {bboxW}x{bboxH} (clipped circle was ~102x87 / ~102x65)");
+                    $"{lang} gas={gas} zero={zero}: accent bbox {bboxW}x{bboxH} (clipped circle was ~102x87 / ~102x65)");
                 Assert.True(topRow <= 20,
                     $"{lang} gas={gas} zero={zero}: flat-cut top row width {topRow}px (tangent expected)");
                 dialog.Close();
@@ -728,7 +657,7 @@ public sealed class E10PedalsUiTests
             var transport = new FakePedalsTransport();
             var session = new PedalSession(transport, () => null, _ => { });
             var loc = new LocalizationService("ru");
-            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, null, 15.0, _ => { }, pedalsSession: session);
+            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, null, pedalsSession: session);
             session.Start();
             Assert.True(session.Connect("COM3"));
             FakePedalLink link = transport.LastLink!;
@@ -770,7 +699,7 @@ public sealed class E10PedalsUiTests
         var transport = new FakePedalsTransport();
         var session = new PedalSession(transport, () => null, _ => { });
         var loc = new LocalizationService("ru");
-        var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, null, 15.0, _ => { }, pedalsSession: session);
+        var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, null, pedalsSession: session);
         session.Start();
         Assert.True(session.Connect("COM3"));
         FakePedalLink link = transport.LastLink!;

@@ -1,7 +1,7 @@
 <Window x:Class="RacingHub.App.Views.UpdateDialog"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Racing Hub"
+        Title="FFBeast Racing Hub"
         Width="540" Height="270" ResizeMode="NoResize"
         WindowStartupLocation="CenterOwner"
         Background="{StaticResource BackgroundBrush}"
@@ -48,9 +48,9 @@
         </Border>
 
         <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="20,16,20,20">
-            <Button x:Name="CloseButton" Style="{StaticResource SecondaryWideButton}" Width="180" Height="32"
+            <Button x:Name="CloseButton" Style="{StaticResource SecondaryWideButton}" MinWidth="180" Height="32"
                     Margin="0,0,8,0" Click="Close_Click" />
-            <Button x:Name="OpenReleaseButton" Style="{StaticResource FooterSaveButton}" Click="OpenRelease_Click" />
+            <Button x:Name="OpenReleaseButton" Style="{StaticResource FooterSaveButton}" Width="Auto" MinWidth="180" Click="OpenRelease_Click" />
         </StackPanel>
     </Grid>
     </Border>

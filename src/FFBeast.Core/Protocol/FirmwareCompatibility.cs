@@ -233,6 +233,12 @@ public sealed class FirmwareCompatibility
     /// Light CalibrationSpeed attempt is reported distinctly on every tuple.
     /// Classification is by license/catalog policy, never inferred from a
     /// single read-back; the firmware version no longer participates.</summary>
+    /// <summary>Per-input PinMode allowed-value policy shared with the protected
+    /// deferred PinMode write path; used by backup preflight without allowing a
+    /// disallowed value to reach the writer.</summary>
+    public static bool IsPinModeAllowed(int index, long value)
+        => Settings.PinModePolicy.IsAllowed(index, value);
+
     public FieldApplyMode GetApplyMode(FieldId id, FirmwareVersion version, bool isRegistered)
     {
         if (id is FieldId.ForceEnabled or FieldId.ResetCenterOnZ0)

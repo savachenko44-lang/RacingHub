@@ -286,52 +286,10 @@ public sealed class E211IntegrationTests
         {
             var dialog = new ConfirmDialog("Settings", "Damaged", "Restore", "Use defaults",
                 showWarningIcon: true, compact: true, escapeDismisses: true);
-            bool handled = false;
-            bool timedOut = false;
-            Exception? failure = null;
-            DateTime deadline = DateTime.UtcNow.AddMilliseconds(timeoutMs);
-            var timer = new DispatcherTimer(DispatcherPriority.Normal, Dispatcher.CurrentDispatcher)
-            {
-                Interval = TimeSpan.FromMilliseconds(25),
-            };
-            timer.Tick += (_, _) =>
-            {
-                try
-                {
-                    if (!handled && dialog.IsLoaded)
-                    {
-                        handled = true;
-                        closeAction(dialog);
-                    }
-
-                    if (DateTime.UtcNow > deadline && dialog.IsLoaded)
-                    {
-                        timedOut = true;
-                        timer.Stop();
-                        dialog.Close();
-                    }
-                }
-                catch (Exception ex)
-                {
-                    failure = ex;
-                    timer.Stop();
-                    try { if (dialog.IsLoaded) dialog.Close(); } catch { }
-                }
-            };
-            timer.Start();
-            try
-            {
-                dialog.ShowDialog();
-                outcome = dialog.Outcome;
-            }
-            finally
-            {
-                timer.Stop();
-                try { if (dialog.IsLoaded) dialog.Close(); } catch { }
-            }
-
-            Assert.Null(failure);
-            Assert.False(timedOut, "recovery dialog did not close within timeout");
+            ModalTestGuard.Result result = ModalTestGuard.ShowModal(dialog, closeAction, timeoutMs);
+            outcome = dialog.Outcome;
+            Assert.Null(result.Failure);
+            Assert.False(result.TimedOut, "recovery dialog did not close within timeout");
         });
         return outcome;
     }
@@ -447,7 +405,7 @@ public sealed class E211IntegrationTests
                 var loc = new LocalizationService("en");
                 var initial = new AppSettings { Language = "en", Games = [.. games] };
                 var vm = TestVms.Create(
-                    loc, "main", _ => { }, _ => { }, session, 15.0, _ => { },
+                    loc, "main", _ => { }, _ => { }, session,
                     presetStore: store, initialAppSettings: initial, saveGames: saveGames ?? (_ => true));
                 var harness = new Harness(channel, session, vm, dir);
                 vm.ConfirmationDialogOverride = (_, _, _, _) =>
@@ -901,12 +859,12 @@ public sealed class E211IntegrationTests
         StaTestHost.Run(() =>
         {
             var loc = new LocalizationService("ru");
-            var vm = TestVms.Create(loc, "presets", _ => { }, _ => { });
+            var vm = TestVms.Create(loc, "profiles", _ => { }, _ => { });
             try
             {
                 vm.Presets.SetStatus("Diag_MsgPresetCreated", "ok", "X");
                 vm.NavigateCommand.Execute("main");
-                vm.NavigateCommand.Execute("presets");
+                vm.NavigateCommand.Execute("profiles");
                 Assert.NotEqual(string.Empty, vm.Presets.StatusText);
 
                 string[] languages = ["en", "ru", "en", "ru"];
@@ -1038,7 +996,7 @@ public sealed class E211IntegrationTests
                     try
                     {
                         window.Show();
-                        vm.NavigateCommand.Execute("presets");
+                        vm.NavigateCommand.Execute("profiles");
                         PumpMs(250);
                         window.UpdateLayout();
 

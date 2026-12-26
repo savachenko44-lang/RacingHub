@@ -16,23 +16,25 @@ public partial class PresetPowerLimitConsentDialog : Window
         string title,
         string gameLine,
         string presetLine,
-        long powerLimit,
+        long? powerLimit,
         string checkboxText,
         string hintText,
         string cancelText,
         string applyText,
-        bool initialChecked)
+        bool initialChecked,
+        bool allowConsent = true)
     {
         InitializeComponent();
         Title = title;
         TitleText.Text = title;
         GameText.Text = gameLine;
         PresetText.Text = presetLine;
-        ValueText.Text = string.Format(
-            System.Globalization.CultureInfo.InvariantCulture,
-            Loc_PlValueFormat, powerLimit);
+        ValueText.Text = powerLimit is { } limit
+            ? string.Format(System.Globalization.CultureInfo.InvariantCulture, Loc_PlValueFormat, limit)
+            : "Power Limit: —";
         ConsentText.Text = checkboxText;
-        AllowConsent.IsChecked = initialChecked;
+        AllowConsent.IsEnabled = allowConsent;
+        AllowConsent.IsChecked = allowConsent && initialChecked;
         HintText.Text = hintText;
         CancelButton.Content = cancelText;
         ApplyButton.Content = applyText;
@@ -63,7 +65,7 @@ public partial class PresetPowerLimitConsentDialog : Window
 
     private void Apply_Click(object sender, RoutedEventArgs e)
     {
-        Consented = AllowConsent.IsChecked == true;
+        Consented = AllowConsent.IsEnabled && AllowConsent.IsChecked == true;
         DialogResult = true;
     }
 

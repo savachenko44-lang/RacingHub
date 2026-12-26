@@ -92,7 +92,7 @@ public sealed class E86PostAuditUiTests
             var channel = new FakeHidChannel(registered: true);
             using var session = NewSession(new FakeHidTransport(channel));
             var loc = new LocalizationService("en");
-            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session, 15.0, _ => { });
+            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session);
             try
             {
                 ConnectNow(session, vm);
@@ -107,7 +107,7 @@ public sealed class E86PostAuditUiTests
                 PumpUntil(() => vm.SaveStatusText == loc["Footer_UnsavedChanges"], "unsaved indication after edit");
                 Assert.Equal("warn", vm.SaveStatusKind);
 
-                vm.NavigateCommand.Execute("effects");
+                vm.NavigateCommand.Execute("base-settings");
                 PumpMs(300);
                 Assert.Equal(loc["Footer_UnsavedChanges"], vm.SaveStatusText); // survives navigation
                 vm.NavigateCommand.Execute("main");
@@ -160,7 +160,7 @@ public sealed class E86PostAuditUiTests
             var channel = new FakeHidChannel(registered: true);
             using var session = NewSession(new FakeHidTransport(channel));
             var loc = new LocalizationService("en");
-            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session, 15.0, _ => { });
+            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session);
                 ConnectNow(session, vm);
                 GrantEngineeringConfirmation(vm); // E5
                 vm.Engineering.PGain = 20;
@@ -208,7 +208,7 @@ public sealed class E86PostAuditUiTests
             string path = NewStatePath();
             using var session = NewSession(new FakeHidTransport(channel));
             var loc = new LocalizationService("en");
-            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session, 15.0, _ => { });
+            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session);
             try
             {
                 ConnectNow(session, vm);
@@ -253,7 +253,7 @@ public sealed class E86PostAuditUiTests
             var channel = new FakeHidChannel(registered: true);
             using var session = NewSession(new FakeHidTransport(channel));
             var loc = new LocalizationService("en");
-            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session, 15.0, _ => { });
+            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session);
             try
             {
                 Assert.False(vm.SaveEnabled); // disconnected
@@ -291,7 +291,7 @@ public sealed class E86PostAuditUiTests
             var channel = new FakeHidChannel(registered: true);
             using var session = NewSession(new FakeHidTransport(channel));
             var loc = new LocalizationService("en");
-            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session, 15.0, _ => { });
+            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session);
                 ConnectNow(session, vm);
                 GrantEngineeringConfirmation(vm); // E5
                 vm.Engineering.PGain = 20;
@@ -324,7 +324,7 @@ public sealed class E86PostAuditUiTests
             var channel = new FakeHidChannel(registered: true);
             using var session = NewSession(new FakeHidTransport(channel));
             var loc = new LocalizationService("en");
-            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session, 15.0, _ => { });
+            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session);
             ConnectNow(session, vm);
             session.ExpectedReturnTimeout = TimeSpan.FromMilliseconds(120);
             GrantEngineeringConfirmation(vm); // E5
@@ -364,7 +364,7 @@ public sealed class E86PostAuditUiTests
             var channel = new FakeHidChannel(registered: true);
             using var session = NewSession(new FakeHidTransport(channel));
             var loc = new LocalizationService("en");
-            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session, 15.0, _ => { });
+            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session);
             ConnectNow(session, vm);
             session.ExpectedReturnTimeout = TimeSpan.FromMilliseconds(120);
             GrantEngineeringConfirmation(vm); // E5
@@ -403,7 +403,7 @@ public sealed class E86PostAuditUiTests
             var channel = new FakeHidChannel(registered: true);
             using var session = NewSession(new FakeHidTransport(channel));
             var loc = new LocalizationService("en");
-            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session, 15.0, _ => { });
+            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session);
             ConnectNow(session, vm);
             GrantEngineeringConfirmation(vm); // E5
             vm.Engineering.PGain = 20;
@@ -437,7 +437,7 @@ public sealed class E86PostAuditUiTests
             var channel = new FakeHidChannel(registered: true);
             using var session = NewSession(new FakeHidTransport(channel));
             var loc = new LocalizationService("en");
-            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session, 15.0, _ => { });
+            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session);
             ConnectNow(session, vm);
             GrantEngineeringConfirmation(vm); // E5
             vm.Engineering.PGain = 20;
@@ -470,7 +470,7 @@ public sealed class E86PostAuditUiTests
             var channel = new FakeHidChannel(registered: true);
             using var session = NewSession(new FakeHidTransport(channel));
             var loc = new LocalizationService("en");
-            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session, 15.0, _ => { });
+            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session);
             ConnectNow(session, vm);
             PumpMs(400);
             vm.SavePendingCommand.Execute(null);
@@ -500,7 +500,7 @@ public sealed class E86PostAuditUiTests
             var channel = new FakeHidChannel(registered: true);
             using var session = NewSession(new FakeHidTransport(channel));
             var loc = new LocalizationService("en");
-            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session, 15.0, _ => { });
+            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session);
             ConnectNow(session, vm);
             session.DisconnectManually(); // Snapshot becomes null
             PumpUntil(() => !vm.IsDeviceConnected, "disconnected");
@@ -531,7 +531,7 @@ public sealed class E86PostAuditUiTests
             var channel = new FakeHidChannel(registered: true);
             using var session = NewSession(new FakeHidTransport(channel));
             var loc = new LocalizationService("en");
-            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session, 15.0, _ => { });
+            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session);
             ConnectNow(session, vm);
             GrantEngineeringConfirmation(vm); // E5
             vm.Engineering.PGain = 20;
@@ -569,7 +569,7 @@ public sealed class E86PostAuditUiTests
             var channel = new FakeHidChannel(registered: true) { DisconnectDuringSaveSend = true };
             using var session = NewSession(new FakeHidTransport(channel));
             var loc = new LocalizationService("en");
-            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session, 15.0, _ => { });
+            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session);
             ConnectNow(session, vm);
             GrantEngineeringConfirmation(vm); // E5
             vm.Engineering.PGain = 20;
@@ -599,7 +599,7 @@ public sealed class E86PostAuditUiTests
             var channel = new FakeHidChannel(registered: true);
             using var session = NewSession(new FakeHidTransport(channel));
             var loc = new LocalizationService("en");
-            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session, 15.0, _ => { });
+            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session);
             ConnectNow(session, vm);
             GrantEngineeringConfirmation(vm); // E5
             vm.Engineering.PGain = 20;
@@ -635,7 +635,7 @@ public sealed class E86PostAuditUiTests
             channel.Visible[(FieldId.TotalEffectStrength, 0)] = 150; // above the 0..100 slider range
             using var session = NewSession(new FakeHidTransport(channel));
             var loc = new LocalizationService("en");
-            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session, 15.0, _ => { });
+            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session);
             ConnectNow(session, vm);
             PumpMs(1200); // well past the 700 ms edit debounce
 
@@ -658,7 +658,7 @@ public sealed class E86PostAuditUiTests
             channel.Visible[(FieldId.PinMode, 7)] = 8; // Pin 8 = Braking PWM on the device
             using var session = NewSession(new FakeHidTransport(channel));
             var loc = new LocalizationService("en");
-            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session, 15.0, _ => { });
+            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session);
             ConnectNow(session, vm);
             PumpMs(300);
 
@@ -694,7 +694,7 @@ public sealed class E86PostAuditUiTests
         {
             var channel = new FakeHidChannel(registered: true);
             using var session = NewSession(new FakeHidTransport(channel));
-            var vm = TestVms.Create(new LocalizationService("en"), "main", _ => { }, _ => { }, session, 15.0, _ => { });
+            var vm = TestVms.Create(new LocalizationService("en"), "main", _ => { }, _ => { }, session);
             ConnectNow(session, vm);
             PumpMs(300);
             int warnings = 0;
@@ -719,7 +719,7 @@ public sealed class E86PostAuditUiTests
         {
             var channel = new FakeHidChannel(registered: true);
             using var session = NewSession(new FakeHidTransport(channel));
-            var vm = TestVms.Create(new LocalizationService("en"), "main", _ => { }, _ => { }, session, 15.0, _ => { });
+            var vm = TestVms.Create(new LocalizationService("en"), "main", _ => { }, _ => { }, session);
             ConnectNow(session, vm);
             PumpMs(300);
             int warnings = 0;
@@ -745,7 +745,7 @@ public sealed class E86PostAuditUiTests
         {
             var channel = new FakeHidChannel(registered: true);
             using var session = NewSession(new FakeHidTransport(channel));
-            var vm = TestVms.Create(new LocalizationService("en"), "main", _ => { }, _ => { }, session, 15.0, _ => { });
+            var vm = TestVms.Create(new LocalizationService("en"), "main", _ => { }, _ => { }, session);
             ConnectNow(session, vm);
             PumpMs(300);
             int warnings = 0;
@@ -776,7 +776,7 @@ public sealed class E86PostAuditUiTests
             var channel = new FakeHidChannel(registered: true);
             channel.Visible[(FieldId.PinMode, 7)] = 8; // already installed on the device
             using var session = NewSession(new FakeHidTransport(channel));
-            var vm = TestVms.Create(new LocalizationService("en"), "main", _ => { }, _ => { }, session, 15.0, _ => { });
+            var vm = TestVms.Create(new LocalizationService("en"), "main", _ => { }, _ => { }, session);
             ConnectNow(session, vm);
             PumpMs(300);
             int warnings = 0;
@@ -803,7 +803,7 @@ public sealed class E86PostAuditUiTests
         {
             var channel = new FakeHidChannel(registered: true);
             using var session = NewSession(new FakeHidTransport(channel));
-            var vm = TestVms.Create(new LocalizationService("en"), "main", _ => { }, _ => { }, session, 15.0, _ => { });
+            var vm = TestVms.Create(new LocalizationService("en"), "main", _ => { }, _ => { }, session);
                 ConnectNow(session, vm);
                 GrantEngineeringConfirmation(vm); // E5
                 vm.Engineering.PGain = 20;
@@ -836,7 +836,7 @@ public sealed class E86PostAuditUiTests
             var transport = new SwitchableTransport(a);
             var session = NewSession(transport);
             bool swapped = false;
-            var vm = TestVms.Create(new LocalizationService("en"), "main", _ => { }, _ => { }, session, 15.0, _ => { },
+            var vm = TestVms.Create(new LocalizationService("en"), "main", _ => { }, _ => { }, session,
                 confirmDfu: () =>
                 {
                     // Device swapped while the confirmation dialog is open.
@@ -863,7 +863,7 @@ public sealed class E86PostAuditUiTests
         {
             var channel = new FakeHidChannel(registered: false);
             using var session = NewSession(new FakeHidTransport(channel));
-            var vm = TestVms.Create(new LocalizationService("en"), "main", _ => { }, _ => { }, session, 15.0, _ => { });
+            var vm = TestVms.Create(new LocalizationService("en"), "main", _ => { }, _ => { }, session);
                 ConnectNow(session, vm);
                 Assert.Equal("z0", vm.Periphery.SelectedTab);
                 Assert.True(vm.Periphery.ResetCenterZ0Editable);
@@ -889,7 +889,7 @@ public sealed class E86PostAuditUiTests
             var channel = new FakeHidChannel(registered: true);
             channel.Visible[(FieldId.PinMode, 0)] = 1; // Generic button pin -> Buttons available
             using var session = NewSession(new FakeHidTransport(channel));
-            var vm = TestVms.Create(new LocalizationService("en"), "main", _ => { }, _ => { }, session, 15.0, _ => { });
+            var vm = TestVms.Create(new LocalizationService("en"), "main", _ => { }, _ => { }, session);
                 ConnectNow(session, vm);
                 Assert.True(vm.Periphery.ButtonsTabAvailable);
 
@@ -935,7 +935,7 @@ public sealed class E86PostAuditUiTests
             System.Threading.SynchronizationContext.SetSynchronizationContext(new System.Windows.Threading.DispatcherSynchronizationContext());
             var channel = new FakeHidChannel(registered: true);
             using var session = NewSession(new FakeHidTransport(channel));
-            var vm = TestVms.Create(new LocalizationService("en"), "main", _ => { }, _ => { }, session, 15.0, _ => { });
+            var vm = TestVms.Create(new LocalizationService("en"), "main", _ => { }, _ => { }, session);
             var window = new MainWindow { DataContext = vm };
             var mainPage = new RacingHub.App.Views.MainPage { DataContext = vm };
             var pageHost = new Window { Content = mainPage, Width = 900, Height = 650 };
@@ -995,7 +995,7 @@ public sealed class E86PostAuditUiTests
             var channel = new FakeHidChannel(registered: true);
             using var session = NewSession(new FakeHidTransport(channel));
             var loc = new LocalizationService("en");
-            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session, 15.0, _ => { });
+            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session);
             ConnectNow(session, vm);
             PumpMs(300);
 
@@ -1051,7 +1051,7 @@ public sealed class E86PostAuditUiTests
             var channel = new FakeHidChannel(registered: true);
             using var session = NewSession(new FakeHidTransport(channel));
             var loc = new LocalizationService("en");
-            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session, 15.0, _ => { });
+            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session);
             ConnectNow(session, vm);
             session.ExpectedReturnTimeout = TimeSpan.FromMilliseconds(120);
 
@@ -1098,7 +1098,7 @@ public sealed class E86PostAuditUiTests
             var channel = new FakeHidChannel(registered: true) { DisconnectDuringSaveSend = true };
             using var session = NewSession(new FakeHidTransport(channel));
             var loc = new LocalizationService("en");
-            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session, 15.0, _ => { });
+            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session);
             ConnectNow(session, vm);
 
             vm.Engineering.EnableForcesOn = false;
@@ -1130,7 +1130,7 @@ public sealed class E86PostAuditUiTests
             var channel = new FakeHidChannel(registered: true) { DisconnectDuringSaveSend = true };
             using var session = NewSession(new FakeHidTransport(channel));
             var loc = new LocalizationService("en");
-            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session, 15.0, _ => { });
+            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session);
             ConnectNow(session, vm);
 
             vm.Engineering.EnableForcesOn = false;
@@ -1167,7 +1167,7 @@ public sealed class E86PostAuditUiTests
             };
             using var session = NewSession(new FakeHidTransport(channel));
             var loc = new LocalizationService("en");
-            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session, 15.0, _ => { });
+            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session);
             ConnectNow(session, vm);
             PumpMs(300);
             Assert.True(vm.Engineering.EnableForcesOn);
@@ -1211,7 +1211,7 @@ public sealed class E86PostAuditUiTests
             var channel = new FakeHidChannel(registered: true);
             using var session = NewSession(new FakeHidTransport(channel));
             var loc = new LocalizationService("en");
-            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session, 15.0, _ => { });
+            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session);
             ConnectNow(session, vm);
             PumpMs(300);
             Assert.True(vm.Engineering.EnableForcesOn);
@@ -1258,7 +1258,7 @@ public sealed class E86PostAuditUiTests
             var channel = new FakeHidChannel(registered: true);
             using var session = NewSession(new FakeHidTransport(channel));
             var loc = new LocalizationService("en");
-            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session, 15.0, _ => { });
+            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session);
             ConnectNow(session, vm);
             PumpMs(300);
 
@@ -1296,7 +1296,7 @@ public sealed class E86PostAuditUiTests
             var channel = new FakeHidChannel(registered: true);
             using var session = NewSession(new FakeHidTransport(channel));
             var loc = new LocalizationService("en");
-            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session, 15.0, _ => { });
+            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session);
             ConnectNow(session, vm);
             PumpMs(300);
 
@@ -1338,7 +1338,7 @@ public sealed class E86PostAuditUiTests
             var channel = new FakeHidChannel(registered: true);
             using var session = NewSession(new FakeHidTransport(channel));
             var loc = new LocalizationService("en");
-            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session, 15.0, _ => { });
+            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session);
             ConnectNow(session, vm);
             PumpMs(300);
 
@@ -1398,7 +1398,7 @@ public sealed class E86PostAuditUiTests
             var channel = new FakeHidChannel(registered: true);
             using var session = NewSession(new FakeHidTransport(channel));
             var loc = new LocalizationService("en");
-            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session, 15.0, _ => { });
+            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session);
             ConnectNow(session, vm);
             PumpMs(300);
 
@@ -1434,7 +1434,7 @@ public sealed class E86PostAuditUiTests
             var channel = new FakeHidChannel(registered: true);
             using var session = NewSession(new FakeHidTransport(channel));
             var loc = new LocalizationService("en");
-            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session, 15.0, _ => { });
+            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session);
             ConnectNow(session, vm);
             PumpMs(300);
 
@@ -1478,7 +1478,7 @@ public sealed class E86PostAuditUiTests
             var channel = new FakeHidChannel(registered: true);
             using var session = NewSession(new FakeHidTransport(channel));
             var loc = new LocalizationService("en");
-            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session, 15.0, _ => { });
+            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session);
             ConnectNow(session, vm);
             PumpMs(300);
 
@@ -1525,7 +1525,7 @@ public sealed class E86PostAuditUiTests
         {
             var channel = new FakeHidChannel(registered: false); // Light: Z0 toggle is the editable surface
             using var session = NewSession(new FakeHidTransport(channel));
-            var vm = TestVms.Create(new LocalizationService("en"), "main", _ => { }, _ => { }, session, 15.0, _ => { });
+            var vm = TestVms.Create(new LocalizationService("en"), "main", _ => { }, _ => { }, session);
             ConnectNow(session, vm);
             PumpMs(300);
 
@@ -1568,7 +1568,7 @@ public sealed class E86PostAuditUiTests
             };
             using var session = NewSession(new FakeHidTransport(channel));
             var loc = new LocalizationService("en");
-            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session, 15.0, _ => { });
+            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session);
             try
             {
                 ConnectNow(session, vm);
@@ -1631,7 +1631,7 @@ public sealed class E86PostAuditUiTests
             };
             using var session = NewSession(new FakeHidTransport(channel));
             var loc = new LocalizationService("en");
-            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session, 15.0, _ => { });
+            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session);
             try
             {
                 ConnectNow(session, vm);
@@ -1674,7 +1674,7 @@ public sealed class E86PostAuditUiTests
             var channel = new FakeHidChannel(registered: true);
             using var session = NewSession(new FakeHidTransport(channel));
             var loc = new LocalizationService("en");
-            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session, 15.0, _ => { });
+            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session);
             try
             {
                 ConnectNow(session, vm);

@@ -2,27 +2,76 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:controls="clr-namespace:RacingHub.App.Views.Controls">
-    <Grid>
+    <UserControl.Resources>
+        <Style x:Key="SliderFieldSlider" TargetType="Slider" BasedOn="{StaticResource WheelSlider}">
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="IsMoveToPointEnabled" Value="True" />
+            <Setter Property="Margin" Value="11,0,25,0" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding InlineLabel, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="True">
+                    <Setter Property="Margin" Value="11,0,12,0" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+    </UserControl.Resources>
+    <Grid x:Name="LayoutRoot">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
-        <TextBlock Grid.Row="0" Style="{StaticResource PanelTitleText}"
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition x:Name="LabelColumn" Width="Auto" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+        <TextBlock Grid.Column="0"
                    FontSize="{Binding LabelFontSize, RelativeSource={RelativeSource AncestorType=UserControl}}"
                    Visibility="{Binding ShowLabel, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVisibilityConverter}}"
                    Text="{Binding LabelText, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                   Margin="0,0,0,8" />
-        <Grid Grid.Row="1">
+                   ToolTip="{Binding LabelText, RelativeSource={RelativeSource AncestorType=UserControl}}">
+            <TextBlock.Style>
+                <Style TargetType="TextBlock" BasedOn="{StaticResource PanelTitleText}">
+                    <Setter Property="Grid.Row" Value="0" />
+                    <Setter Property="Grid.ColumnSpan" Value="2" />
+                    <Setter Property="Margin" Value="0,0,0,8" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding InlineLabel, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="True">
+                            <Setter Property="Grid.ColumnSpan" Value="1" />
+                            <Setter Property="Foreground" Value="{StaticResource SecondaryTextBrush}" />
+                            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+                            <!-- 4 DIP + slider's 11 DIP thumb clearance = 15 DIP gap. -->
+                            <Setter Property="Margin" Value="0,0,4,0" />
+                            <Setter Property="VerticalAlignment" Value="Center" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </TextBlock.Style>
+        </TextBlock>
+        <Grid x:Name="ControlsGrid">
+            <Grid.Style>
+                <Style TargetType="Grid">
+                    <Setter Property="Grid.Row" Value="1" />
+                    <Setter Property="Grid.ColumnSpan" Value="2" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding InlineLabel, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="True">
+                            <Setter Property="Grid.Row" Value="0" />
+                            <Setter Property="Grid.ColumnSpan" Value="1" />
+                            <Setter Property="Grid.Column" Value="1" />
+                            <Setter Property="VerticalAlignment" Value="Center" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Grid.Style>
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="{Binding ValueBoxWidth, RelativeSource={RelativeSource AncestorType=UserControl}}" />
             </Grid.ColumnDefinitions>
-            <Slider x:Name="ValueSlider" Grid.Column="0" Style="{StaticResource WheelSlider}" VerticalAlignment="Center" Margin="11,0,25,0" IsMoveToPointEnabled="True"
+            <Slider x:Name="ValueSlider" Grid.Column="0" Style="{StaticResource SliderFieldSlider}"
                     Minimum="{Binding Minimum, RelativeSource={RelativeSource AncestorType=UserControl}}"
                     Maximum="{Binding Maximum, RelativeSource={RelativeSource AncestorType=UserControl}}"
                     Value="{Binding Value, RelativeSource={RelativeSource AncestorType=UserControl}, Mode=OneWay}" />
             <Grid Grid.Column="1" Height="{Binding ValueBoxHeight, RelativeSource={RelativeSource AncestorType=UserControl}}">
-                <controls:NumericValueBox x:Name="ValueTextBox"
+                <controls:NumericValueBox x:Name="ValueTextBox" Panel.ZIndex="1"
+                         Focusable="True" IsTabStop="True"
                          Value="{Binding Value, RelativeSource={RelativeSource AncestorType=UserControl}, Mode=TwoWay}"
                          Minimum="{Binding Minimum, RelativeSource={RelativeSource AncestorType=UserControl}}"
                          FontSize="{Binding ValueFontSize, RelativeSource={RelativeSource AncestorType=UserControl}}">
@@ -33,7 +82,7 @@
                         </MultiBinding>
                     </TextBox.Visibility>
                 </controls:NumericValueBox>
-                <TextBlock Text="—" FontFamily="Segoe UI"
+                <TextBlock Text="—" FontFamily="Segoe UI" IsHitTestVisible="False"
                            FontSize="{Binding ValueFontSize, RelativeSource={RelativeSource AncestorType=UserControl}}"
                            Foreground="{StaticResource SecondaryTextBrush}"
                            HorizontalAlignment="Center" VerticalAlignment="Center">
@@ -44,7 +93,7 @@
                         </MultiBinding>
                     </TextBlock.Visibility>
                 </TextBlock>
-                <TextBlock Text="🔒 PRO" FontFamily="Segoe UI"
+                <TextBlock Text="🔒 PRO" FontFamily="Segoe UI" IsHitTestVisible="False"
                            FontSize="{Binding ValueFontSize, RelativeSource={RelativeSource AncestorType=UserControl}}"
                            Foreground="{StaticResource SecondaryTextBrush}"
                            HorizontalAlignment="Center" VerticalAlignment="Center">

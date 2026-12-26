@@ -1,7 +1,7 @@
 <Window x:Class="RacingHub.App.Views.TextInfoDialog"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Racing Hub"
+        Title="FFBeast Racing Hub"
         Width="680" Height="540" ResizeMode="NoResize"
         WindowStartupLocation="CenterOwner"
         Background="{StaticResource BackgroundBrush}"
@@ -48,7 +48,7 @@
             </ScrollViewer>
         </Border>
 
-        <Button Grid.Row="2" x:Name="CloseButton" Style="{StaticResource FooterSaveButton}"
+        <Button Grid.Row="2" x:Name="CloseButton" Style="{StaticResource FooterSaveButton}" Width="Auto" MinWidth="180"
                 HorizontalAlignment="Right" Margin="20,16,20,20" Click="Close_Click" />
     </Grid>
     </Border>

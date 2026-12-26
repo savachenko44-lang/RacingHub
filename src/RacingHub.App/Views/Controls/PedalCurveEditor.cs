@@ -316,9 +316,9 @@ public sealed class PedalCurveEditor : FrameworkElement
         Rect plot = PlotRect();
         if (plot.Width <= 0 || plot.Height <= 0) return;
 
-        Brush gridBrush = ResourceBrush("GridBrush", Color.FromRgb(0x1C, 0x28, 0x2F));
-        Brush labelBrush = ResourceBrush("SecondaryTextBrush", Color.FromRgb(0xAA, 0xB9, 0xC0));
-        Brush axisBrush = ResourceBrush("TextBrush", Color.FromRgb(0xDD, 0xE5, 0xE9));
+        Brush gridBrush = ResourceBrush("GridBrush", Color.FromRgb(0x1B, 0x1E, 0x24));
+        Brush labelBrush = ResourceBrush("SecondaryTextBrush", Color.FromRgb(0xA6, 0xAE, 0xB9));
+        Brush axisBrush = ResourceBrush("TextBrush", Color.FromRgb(0xF0, 0xF2, 0xF5));
         EnsureRenderCache(gridBrush, labelBrush, axisBrush);
 
         for (int i = 0; i <= 4; i++)

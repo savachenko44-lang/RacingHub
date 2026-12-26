@@ -8,10 +8,10 @@ namespace RacingHub.App.Views.Controls;
 public readonly record struct FfbSample(DateTimeOffset Timestamp, double TorquePercent);
 
 /// <summary>
-/// FFB graph (mock 01): ±100% over a rolling 20 second window, peaks preserved per
-/// pixel column, positive values lime and negative red with translucent fill.
-/// Redrawn by the view model at up to ~30-60 FPS from a ring-buffer snapshot;
-/// telemetry input itself arrives at device rate on a background thread.
+/// FFB graph: ±100% over a rolling 20 second window, peaks preserved per pixel
+/// column. E1 visual styling: single accent curve (2 DIP) with soft static area
+/// fill, muted grid and a distinct zero line. History, sample intake and
+/// redraw behaviour are unchanged; redrawn from a ring-buffer snapshot.
 /// </summary>
 public sealed class FfbGraph : FrameworkElement
 {
@@ -102,17 +102,30 @@ public sealed class FfbGraph : FrameworkElement
         var borderBrush = (Brush)TryFindResource("BorderBrush")!;
         var secondaryBrush = (Brush)TryFindResource("SecondaryTextBrush")!;
         var accentBrush = (Brush)TryFindResource("AccentBrush")!;
-        var dangerBrush = (Brush)TryFindResource("DangerBrush")!;
+        var zeroBrush = TryFindResource("GraphZeroBrush") as Brush ?? borderBrush;
+        var fillBrush = TryFindResource("GraphFillBrush") as Brush ?? accentBrush;
 
-        double left = 44;
-        double right = w - 8;
+        EnsureRenderCache(gridBrush, borderBrush, secondaryBrush, accentBrush, zeroBrush, fillBrush);
+
+        // E3: derive the left margin from the widest percent label instead of
+        // reserving a fixed oversized gutter; the plot keeps a small, readable
+        // leading/gap and gains the reclaimed width. Drawing algorithm unchanged.
+        double maxLabelWidth = 0;
+        foreach (FormattedText label in _pctLabels!)
+        {
+            maxLabelWidth = Math.Max(maxLabelWidth, label.WidthIncludingTrailingWhitespace);
+        }
+
+        double left = Math.Max(30, Math.Ceiling(maxLabelWidth) + 6);
+        double right = w - 6;
         double top = 4;
         double bottom = h - 24;
 
         // Plot background only inside the plot area; axis labels sit on the panel background.
-        dc.DrawRectangle(graphBrush, null, new Rect(left, top, right - left, bottom - top));
-        double plotW = right - left;
-        double plotH = bottom - top;
+        var plotRect = new Rect(left, top, right - left, bottom - top);
+        dc.DrawRectangle(graphBrush, null, plotRect);
+        double plotW = plotRect.Width;
+        double plotH = plotRect.Height;
         if (plotW <= 0 || plotH <= 0)
         {
             return;
@@ -120,7 +133,6 @@ public sealed class FfbGraph : FrameworkElement
 
         double YFor(double percent) => top + (100 - Math.Clamp(percent, -100, 100)) / 200.0 * plotH;
 
-        EnsureRenderCache(gridBrush, borderBrush, secondaryBrush, accentBrush, dangerBrush);
         Pen gridPen = _gridPen!;
         Pen zeroPen = _zeroPen!;
         foreach (double pct in GridPercents)
@@ -157,16 +169,13 @@ public sealed class FfbGraph : FrameworkElement
 
         DateTimeOffset newest = _historyNewest;
         const double windowSeconds = 20.0;
-        Brush accentFill = _accentFill!;
-        Brush dangerFill = _dangerFill!;
-        Pen accentPen = _accentPen!;
-        Pen dangerPen = _dangerPen!;
         double zeroY = YFor(0);
 
         int columns = Math.Max(1, (int)Math.Floor(plotW));
         int col = 0;
         double min = double.PositiveInfinity;
         double max = double.NegativeInfinity;
+        var ranges = new List<ColumnRange>();
         foreach (FfbSample sample in _history)
         {
             if (col >= columns)
@@ -183,7 +192,7 @@ public sealed class FfbGraph : FrameworkElement
                     break;
                 }
 
-                FlushColumn(dc, col, min, max, left, top, plotH, zeroY, accentFill, dangerFill, accentPen, dangerPen);
+                CollectColumn(col, min, max, ranges);
                 min = double.PositiveInfinity;
                 max = double.NegativeInfinity;
                 col++;
@@ -207,35 +216,116 @@ public sealed class FfbGraph : FrameworkElement
 
         if (col < columns)
         {
-            FlushColumn(dc, col, min, max, left, top, plotH, zeroY, accentFill, dangerFill, accentPen, dangerPen);
+            CollectColumn(col, min, max, ranges);
+        }
+
+        if (ranges.Count == 0)
+        {
+            return;
+        }
+
+        // Blue gradient area fill between the signal and the zero line:
+        // strongest next to the curve and fading to transparent at zero.
+        // Positive and negative envelopes use the same gradient token (reversed
+        // for the lower half); frozen brushes and no blur/glow effects.
+        DrawAreaFill(dc, ranges, left, zeroY, YFor);
+
+        // One continuous accent curve over the column envelopes. Vertical
+        // segments inside a column preserve peaks exactly as before.
+        var line = new StreamGeometry();
+        using (StreamGeometryContext ctx = line.Open())
+        {
+            bool started = false;
+            for (int i = 0; i < ranges.Count; i++)
+            {
+                ColumnRange range = ranges[i];
+                double x = left + range.Column + 0.5;
+                var high = new Point(x, YFor(range.Hi));
+                if (!started)
+                {
+                    ctx.BeginFigure(high, false, false);
+                    started = true;
+                }
+                else
+                {
+                    ctx.LineTo(high, true, false);
+                }
+
+                if (range.Lo < range.Hi)
+                {
+                    ctx.LineTo(new Point(x, YFor(range.Lo)), true, false);
+                }
+            }
+        }
+
+        line.Freeze();
+        dc.DrawGeometry(null, _accentPen!, line);
+    }
+
+    private readonly record struct ColumnRange(int Column, double Lo, double Hi);
+
+    private void DrawAreaFill(
+        DrawingContext dc, List<ColumnRange> ranges, double left, double zeroY, Func<double, double> yFor)
+    {
+        Brush positiveFill = _accentFill!;
+        Brush negativeFill = _accentFillNegative!;
+        for (int i = 0; i < ranges.Count; i++)
+        {
+            ColumnRange a = ranges[i];
+            if (i + 1 < ranges.Count)
+            {
+                ColumnRange b = ranges[i + 1];
+                int span = b.Column - a.Column;
+                if (span <= 0)
+                {
+                    continue;
+                }
+
+                // Fill every pixel column between sample columns with the
+                // linearly interpolated envelope, matching the polyline above
+                // it (no gaps/stripes, no per-frame geometry allocation).
+                for (int column = a.Column; column < b.Column; column++)
+                {
+                    double t = (column - a.Column) / (double)span;
+                    double hi = a.Hi + (b.Hi - a.Hi) * t;
+                    double lo = a.Lo + (b.Lo - a.Lo) * t;
+                    DrawFillColumn(dc, column, lo, hi, left, zeroY, yFor, positiveFill, negativeFill);
+                }
+            }
+            else
+            {
+                DrawFillColumn(dc, a.Column, a.Lo, a.Hi, left, zeroY, yFor, positiveFill, negativeFill);
+            }
         }
     }
 
-    private static void FlushColumn(
-        DrawingContext dc, int col, double lo, double hi,
-        double left, double top, double plotH, double zeroY,
-        Brush accentFill, Brush dangerFill, Pen accentPen, Pen dangerPen)
+    private static void DrawFillColumn(
+        DrawingContext dc, int column, double lo, double hi,
+        double left, double zeroY, Func<double, double> yFor,
+        Brush positiveFill, Brush negativeFill)
+    {
+        double x = left + column;
+        if (hi > 0)
+        {
+            double yTop = yFor(hi);
+            dc.DrawRectangle(positiveFill, null, new Rect(x, yTop, 1, zeroY - yTop));
+        }
+
+        if (lo < 0)
+        {
+            double yBottom = yFor(lo);
+            dc.DrawRectangle(negativeFill, null, new Rect(x, zeroY, 1, yBottom - zeroY));
+        }
+    }
+
+    private static void CollectColumn(int col, double lo, double hi, List<ColumnRange> ranges)
     {
         if (double.IsInfinity(lo))
         {
             return;
         }
 
-        double YFor(double percent) => top + (100 - Math.Clamp(percent, -100, 100)) / 200.0 * plotH;
-        double x = left + col + 0.5;
-        if (hi > 0)
-        {
-            double yTop = YFor(hi);
-            dc.DrawRectangle(accentFill, null, new Rect(x - 0.5, yTop, 1, zeroY - yTop));
-            dc.DrawLine(accentPen, new Point(x, yTop), new Point(x, zeroY));
-        }
-
-        if (lo < 0)
-        {
-            double yBot = YFor(lo);
-            dc.DrawRectangle(dangerFill, null, new Rect(x - 0.5, zeroY, 1, yBot - zeroY));
-            dc.DrawLine(dangerPen, new Point(x, zeroY), new Point(x, yBot));
-        }
+        ranges.Add(new ColumnRange(col, lo, hi));
     }
 
     // E10 П-2 / E22.2 D22-12: pens/fills/label texts are immutable between
@@ -249,13 +339,13 @@ public sealed class FfbGraph : FrameworkElement
     private Pen? _gridPen;
     private Pen? _zeroPen;
     private Pen? _accentPen;
-    private Pen? _dangerPen;
     private Brush? _accentFill;
-    private Brush? _dangerFill;
+    private Brush? _accentFillNegative;
     private Brush? _cGrid;
     private Brush? _cBorder;
     private Brush? _cAccent;
-    private Brush? _cDanger;
+    private Brush? _cZero;
+    private Brush? _cFill;
     private FormattedText[]? _pctLabels;
     private FormattedText[]? _timeLabels;
     private Brush? _cSecondary;
@@ -263,21 +353,25 @@ public sealed class FfbGraph : FrameworkElement
     private double _cDpi = double.NaN;
     private string? _cSecondUnit;
 
-    private void EnsureRenderCache(Brush gridBrush, Brush borderBrush, Brush secondaryBrush, Brush accentBrush, Brush dangerBrush)
+    private void EnsureRenderCache(
+        Brush gridBrush, Brush borderBrush, Brush secondaryBrush,
+        Brush accentBrush, Brush zeroBrush, Brush fillBrush)
     {
         double dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
         string secondUnit = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "ru" ? "с" : "s";
-        EnsurePensCache(gridBrush, borderBrush, accentBrush, dangerBrush);
+        EnsurePensCache(gridBrush, borderBrush, accentBrush, zeroBrush, fillBrush);
         EnsureLabelCache(secondaryBrush, dpi, secondUnit);
     }
 
-    private void EnsurePensCache(Brush gridBrush, Brush borderBrush, Brush accentBrush, Brush dangerBrush)
+    private void EnsurePensCache(
+        Brush gridBrush, Brush borderBrush, Brush accentBrush, Brush zeroBrush, Brush fillBrush)
     {
         if (_gridPen is not null
             && ReferenceEquals(_cGrid, gridBrush)
             && ReferenceEquals(_cBorder, borderBrush)
             && ReferenceEquals(_cAccent, accentBrush)
-            && ReferenceEquals(_cDanger, dangerBrush))
+            && ReferenceEquals(_cZero, zeroBrush)
+            && ReferenceEquals(_cFill, fillBrush))
         {
             return;
         }
@@ -285,19 +379,45 @@ public sealed class FfbGraph : FrameworkElement
         _cGrid = gridBrush;
         _cBorder = borderBrush;
         _cAccent = accentBrush;
-        _cDanger = dangerBrush;
+        _cZero = zeroBrush;
+        _cFill = fillBrush;
 
         _gridPen = Frozen(new Pen(gridBrush, 1));
-        _zeroPen = Frozen(new Pen(borderBrush, 1));
-        _accentPen = Frozen(new Pen(accentBrush, 1));
-        _dangerPen = Frozen(new Pen(dangerBrush, 1));
+        _zeroPen = Frozen(new Pen(zeroBrush, 1.2));
+        _accentPen = Frozen(new Pen(accentBrush, 2)
+        {
+            LineJoin = PenLineJoin.Round,
+            StartLineCap = PenLineCap.Round,
+            EndLineCap = PenLineCap.Round,
+        });
 
-        var accentFill = (Brush)accentBrush.Clone();
-        accentFill.Opacity = 0.35;
-        _accentFill = Frozen(accentFill);
-        var dangerFill = (Brush)dangerBrush.Clone();
-        dangerFill.Opacity = 0.35;
-        _dangerFill = Frozen(dangerFill);
+        _accentFill = FrozenBrush(fillBrush);
+        if (fillBrush is LinearGradientBrush gradient)
+        {
+            // Positive columns run top(line) -> bottom(zero); negative columns
+            // run top(zero) -> bottom(line), so reuse the token with reversed
+            // endpoints. The Brush class treats (0,0)-(0,1) as the rect bounds.
+            var reversed = gradient.Clone();
+            reversed.StartPoint = gradient.EndPoint;
+            reversed.EndPoint = gradient.StartPoint;
+            _accentFillNegative = FrozenBrush(reversed);
+        }
+        else
+        {
+            _accentFillNegative = _accentFill;
+        }
+    }
+
+    private static Brush FrozenBrush(Brush brush)
+    {
+        if (brush.IsFrozen)
+        {
+            return brush;
+        }
+
+        Brush clone = brush.Clone();
+        clone.Freeze();
+        return clone;
     }
 
     private void EnsureLabelCache(Brush secondaryBrush, double dpi, string secondUnit)

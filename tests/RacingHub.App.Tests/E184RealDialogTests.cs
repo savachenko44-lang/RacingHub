@@ -45,58 +45,11 @@ public sealed class E184RealDialogTests
         Action<PresetPowerLimitConsentDialog> action,
         int timeoutMs = 5000)
     {
-        bool handled = false;
-        bool timedOut = false;
-        Exception? actionFailure = null;
-        DateTime deadline = DateTime.UtcNow.AddMilliseconds(timeoutMs);
-
-        var timer = new DispatcherTimer(DispatcherPriority.Normal, Dispatcher.CurrentDispatcher)
-        {
-            Interval = TimeSpan.FromMilliseconds(25),
-        };
-        timer.Tick += (_, _) =>
-        {
-            try
-            {
-                if (!handled && dialog.IsLoaded)
-                {
-                    handled = true;
-                    action(dialog);
-                }
-
-                if (DateTime.UtcNow > deadline && dialog.IsLoaded)
-                {
-                    timedOut = true;
-                    timer.Stop();
-                    dialog.Close();
-                }
-            }
-            catch (Exception ex)
-            {
-                actionFailure = ex;
-                timer.Stop();
-                try { if (dialog.IsLoaded) dialog.Close(); } catch { }
-            }
-        };
-
-        timer.Start();
-        try
-        {
-            dialog.ShowDialog();
-        }
-        catch (Exception ex)
-        {
-            actionFailure ??= ex;
-        }
-        finally
-        {
-            timer.Stop();
-            try { if (dialog.IsLoaded) dialog.Close(); } catch { }
-        }
-
-        Assert.Null(actionFailure);
-        Assert.False(timedOut, "modal consent dialog did not close within timeout (buttons/shortcuts broken)");
-        return new ModalOutcome(dialog.Consented, dialog.DialogResult, timedOut);
+        ModalTestGuard.Result result = ModalTestGuard.ShowModal(dialog, action, timeoutMs);
+        Assert.Null(result.Failure);
+        Assert.False(result.TimedOut,
+            "modal consent dialog did not close within timeout (buttons/shortcuts broken)");
+        return new ModalOutcome(dialog.Consented, dialog.DialogResult, result.TimedOut);
     }
 
     private static void Click(PresetPowerLimitConsentDialog dialog, string buttonName)

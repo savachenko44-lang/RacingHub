@@ -1,100 +1,168 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Threading;
 using RacingHub.App.ViewModels;
+using RacingHub.App.Views.Controls;
 
 namespace RacingHub.App.Views;
 
-/// <summary>Main page: wheel, FFB/Power/Motion panels, graph (E8.6 editable).
-/// The MotionRange number box is the shared NumericValueBox (fix6); this
-/// code-behind only hosts the torque settings dialog and forwards quick-preset
-/// selection to the view model (choosing alone never writes — see E9 flow).</summary>
+/// <summary>
+/// Main page (E3): raster wheel, live angle/center, rotation range, quick
+/// preset list and the full-width FFB graph. All commands and state live in
+/// MainViewModel; the view no longer hosts the torque dialog or syncs a
+/// ComboBox selection.
+/// </summary>
 public partial class MainPage : UserControl
 {
-    private MainViewModel? _viewModel;
-
     public MainPage()
     {
         InitializeComponent();
-        DataContextChanged += OnDataContextChanged;
-        Loaded += OnLoaded;
     }
 
-    private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
+    /// <summary>E6 accessibility: keyboard navigation for the virtualized quick
+    /// preset ListBox. Arrows/Home/End/Page keys move focus to the matching
+    /// realized row button (scrolling it into view first), Enter/Space activates
+    /// the selected preset through the existing command, and Tab enters/leaves
+    /// the list as a single tab stop.</summary>
+    private void QuickPresetList_PreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (_viewModel is not null)
-        {
-            _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
-        }
-
-        _viewModel = DataContext as MainViewModel;
-        if (_viewModel is not null)
-        {
-            _viewModel.PropertyChanged += OnViewModelPropertyChanged;
-            SyncQuickComboToDisplay();
-        }
-    }
-
-    private void OnLoaded(object sender, RoutedEventArgs e) => SyncQuickComboToDisplay();
-
-    private void OnViewModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
-    {
-        if (e.PropertyName is nameof(MainViewModel.QuickSelectedPreset) or nameof(MainViewModel.QuickDisplayRevision))
-        {
-            SyncQuickComboToDisplay();
-        }
-    }
-
-    /// <summary>E9-fix2: the factual preset display is synced imperatively, not only
-    /// via binding — after a cancelled candidate selection the VM value is usually
-    /// unchanged (neutral), so no binding push happens and the ComboBox would keep
-    /// displaying the cancelled candidate (and could never re-select it). Setting
-    /// SelectedItem here always reverts the control to the factual item; the
-    /// resulting SelectionChanged is harmless (sentinel, or the already-displayed
-    /// factual preset, both exit the VM handler immediately).</summary>
-    private void SyncQuickComboToDisplay()
-    {
-        if (_viewModel?.QuickSelectedPreset is not { } display)
+        if (sender is not ListBox list || DataContext is not MainViewModel vm)
         {
             return;
         }
 
-        // RefreshQuickPresetState can run on a session/background thread
-        // (E9-fix2 diagnosis): WPF controls are thread-affine, so marshal the
-        // selection assignment to the combo's dispatcher instead of touching
-        // SelectedItem cross-thread.
-        if (!QuickPresetCombo.Dispatcher.CheckAccess())
+        if (e.Key is Key.Enter or Key.Space)
         {
-            QuickPresetCombo.Dispatcher.BeginInvoke(new Action(SyncQuickComboToDisplay));
+            if (CurrentQuickPresetItem(list) is { } item
+                && vm.SelectQuickPresetCommand.CanExecute(item))
+            {
+                vm.SelectQuickPresetCommand.Execute(item);
+                e.Handled = true;
+            }
             return;
         }
 
-        QuickPresetCombo.SelectedItem = display;
-    }
-
-    private void TorqueSettings_Click(object sender, RoutedEventArgs e)
-    {
-        if (DataContext is not MainViewModel vm)
+        if (list.Items.Count == 0)
         {
             return;
         }
 
-        var dialog = new TorqueDialog(vm.MotorMaxTorqueNm)
+        int current = CurrentQuickPresetIndex(list);
+        int page = Math.Max(1, (int)(list.ActualHeight / 44));
+        int next = e.Key switch
         {
-            Owner = Window.GetWindow(this),
+            Key.Down => current < 0 ? 0 : Math.Min(list.Items.Count - 1, current + 1),
+            Key.Up => current <= 0 ? 0 : current - 1,
+            Key.Home => 0,
+            Key.End => list.Items.Count - 1,
+            Key.PageDown => current < 0 ? Math.Min(list.Items.Count - 1, page - 1) : Math.Min(list.Items.Count - 1, current + page),
+            Key.PageUp => current < 0 ? 0 : Math.Max(0, current - page),
+            _ => -1,
         };
-        if (dialog.ShowDialog() == true)
+        if (next < 0)
         {
-            vm.MotorMaxTorqueNm = dialog.Value;
+            return;
         }
+
+        FocusQuickPresetIndex(list, next);
+        e.Handled = true;
     }
 
-    private void PresetCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private static int CurrentQuickPresetIndex(ListBox list)
     {
-        if (DataContext is MainViewModel vm
-            && sender is ComboBox combo
-            && combo.SelectedItem is PresetListItemViewModel item)
+        if (Keyboard.FocusedElement is DependencyObject focused)
         {
-            vm.HandleQuickPresetSelection(item);
+            for (DependencyObject? node = focused; node is not null; node = VisualTreeHelper.GetParent(node))
+            {
+                if (node is ListBoxItem item)
+                {
+                    int index = list.ItemContainerGenerator.IndexFromContainer(item);
+                    if (index >= 0)
+                    {
+                        return index;
+                    }
+                }
+            }
         }
+
+        return list.SelectedIndex;
+    }
+
+    private static PresetListItemViewModel? CurrentQuickPresetItem(ListBox list)
+    {
+        int index = CurrentQuickPresetIndex(list);
+        if (index >= 0 && index < list.Items.Count && list.Items[index] is PresetListItemViewModel indexed)
+        {
+            return indexed;
+        }
+
+        if (Keyboard.FocusedElement is FrameworkElement { DataContext: PresetListItemViewModel focusedItem })
+        {
+            return focusedItem;
+        }
+
+        return list.SelectedItem as PresetListItemViewModel;
+    }
+
+    private void FocusQuickPresetIndex(ListBox list, int index)
+    {
+        if (list.Items.Count == 0)
+        {
+            return;
+        }
+
+        index = Math.Clamp(index, 0, list.Items.Count - 1);
+        list.SelectedIndex = index;
+        object item = list.Items[index]!;
+        list.ScrollIntoView(item);
+        list.UpdateLayout();
+        if (TryFocusQuickPresetButton(list, index))
+        {
+            return;
+        }
+
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+        {
+            if (list.IsLoaded)
+            {
+                list.ScrollIntoView(item);
+                list.UpdateLayout();
+                TryFocusQuickPresetButton(list, index);
+            }
+        }));
+    }
+
+    private static bool TryFocusQuickPresetButton(ListBox list, int index)
+    {
+        if (list.ItemContainerGenerator.ContainerFromIndex(index) is not DependencyObject container)
+        {
+            return false;
+        }
+
+        NavButton? button = FindDescendant<NavButton>(container);
+        return button is not null && button.Focus();
+    }
+
+    private static T? FindDescendant<T>(DependencyObject root) where T : DependencyObject
+    {
+        int count = VisualTreeHelper.GetChildrenCount(root);
+        for (int i = 0; i < count; i++)
+        {
+            DependencyObject child = VisualTreeHelper.GetChild(root, i);
+            if (child is T match)
+            {
+                return match;
+            }
+
+            T? nested = FindDescendant<T>(child);
+            if (nested is not null)
+            {
+                return nested;
+            }
+        }
+
+        return null;
     }
 }

@@ -779,14 +779,14 @@ public sealed class E11StaTests
         {
             string dir = Path.Combine(Path.GetTempPath(), "RacingHubVerification-E11");
             Directory.CreateDirectory(dir);
-            string[] pages = ["main", "effects", "engineering", "periphery", "presets", "diagnostics", "about"];
+            string[] pages = ["main", "base-settings", "periphery", "profiles", "diagnostics", "about"];
 
             foreach (string lang in new[] { "ru", "en" })
             {
                 foreach ((int w, int h) in new[] { (1280, 720), (1600, 900) })
                 {
                     var loc = new LocalizationService(lang);
-                    var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, null, 15.0, _ => { });
+                    var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, null);
                     var window = new MainWindow { DataContext = vm, Width = w, Height = h };
                     window.Show();
                     try
@@ -799,8 +799,9 @@ public sealed class E11StaTests
 
                             // Footer Save button must stay inside the client area.
                             var save = Descendants<Button>(window)
-                                .FirstOrDefault(b => Equals(b.Content, vm.SaveButtonText));
+                                .FirstOrDefault(b => Equals(b.Command, vm.SavePendingCommand));
                             Assert.NotNull(save);
+                            Assert.Contains(Descendants<TextBlock>(save!), tb => tb.Text == vm.SaveButtonText);
                             Point bottomRight = save!.TranslatePoint(
                                 new Point(save.ActualWidth, save.ActualHeight), window);
                             Assert.True(bottomRight.Y <= h + 1 && bottomRight.X <= w + 1,
@@ -838,14 +839,18 @@ public sealed class E11StaTests
                 "pack://application:,,,/RacingHub;component/Resources/ColorsHC.xaml", UriKind.Absolute);
 
             var loc = new LocalizationService("ru");
-            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, null, 15.0, _ => { });
+            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, null);
             var window = new MainWindow { DataContext = vm, Width = 1280, Height = 720 };
             window.Show();
             try
             {
-                foreach (string page in new[] { "main", "effects" })
+                foreach (string page in new[] { "main", "base-settings" })
                 {
                     vm.NavigateCommand.Execute(page);
+                    if (page == "base-settings")
+                    {
+                        vm.SelectBaseTabCommand.Execute("effects");
+                    }
                     PumpMs(300);
                     RenderToPng(window, 1280, 720, Path.Combine(dir, $"e11-hc-{page}-1280x720.png"));
                 }

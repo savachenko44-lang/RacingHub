@@ -76,7 +76,7 @@ public sealed class CountdownRing : FrameworkElement
         double cx = ActualWidth / 2, cy = ActualHeight / 2;
         double thick = 8;
         double r = Math.Max(1, (d - 2 * (thick / 2 + 3)) / 2);
-        var trackPen = new Pen(CalibrationDrawing.Resource("BorderBrush", Color.FromRgb(0x40, 0x53, 0x5E)), thick);
+        var trackPen = new Pen(CalibrationDrawing.Resource("BorderBrush", Color.FromRgb(0x2F, 0x34, 0x3C)), thick);
         dc.DrawEllipse(null, trackPen, new Point(cx, cy), r, r);
 
         if (_active && _totalMs > 0)
@@ -103,7 +103,7 @@ public sealed class CountdownRing : FrameworkElement
                 }, geo);
             }
 
-            var textBrush = CalibrationDrawing.Resource("TextBrush", Color.FromRgb(0xDD, 0xE5, 0xE9));
+            var textBrush = CalibrationDrawing.Resource("TextBrush", Color.FromRgb(0xF0, 0xF2, 0xF5));
             string caption = (_remainingMs / 1000.0).ToString("0.0", CultureInfo.CurrentCulture);
             var main = CalibrationDrawing.Text(caption, Math.Max(16, d * 0.19), textBrush, FontWeights.Bold);
             var unit = CalibrationDrawing.Text(UnitText, Math.Max(9, d * 0.075), textBrush, FontWeights.Bold);
@@ -197,9 +197,9 @@ public sealed class AttemptStripControl : FrameworkElement
         if (diameter < 6) diameter = Math.Max(6, ActualHeight - 4);
         double spacing = _total > 1 ? Math.Max(diameter, (ActualWidth - diameter) / (_total - 1)) : 0;
         double y = ActualHeight / 2;
-        var borderBrush = CalibrationDrawing.Resource("BorderBrush", Color.FromRgb(0x40, 0x53, 0x5E));
-        var successBrush = CalibrationDrawing.Resource("AccentBrush", Color.FromRgb(0xA7, 0xF6, 0x17));
-        var dangerBrush = CalibrationDrawing.Resource("DangerBrush", Color.FromRgb(0xFF, 0, 0));
+        var borderBrush = CalibrationDrawing.Resource("BorderBrush", Color.FromRgb(0x2F, 0x34, 0x3C));
+        var successBrush = CalibrationDrawing.Resource("SuccessBrush", Color.FromRgb(0x35, 0xD0, 0x7F));
+        var dangerBrush = CalibrationDrawing.Resource("DangerBrush", Color.FromRgb(0xFF, 0x6B, 0x7A));
 
         for (int i = 0; i < _total; i++)
         {
@@ -209,7 +209,7 @@ public sealed class AttemptStripControl : FrameworkElement
             if (done)
             {
                 dc.DrawEllipse(successBrush, null, center, diameter / 2, diameter / 2);
-                var checkPen = new Pen(CalibrationDrawing.Resource("BackgroundBrush", Color.FromRgb(2, 5, 8)), 2)
+                var checkPen = new Pen(CalibrationDrawing.Resource("BackgroundBrush", Color.FromRgb(0x08, 0x13, 0x21)), 2)
                 {
                     StartLineCap = PenLineCap.Round,
                     EndLineCap = PenLineCap.Round,
@@ -242,7 +242,7 @@ public sealed class AttemptStripControl : FrameworkElement
             }
             else
             {
-                dc.DrawEllipse(new SolidColorBrush(Color.FromArgb(38, 0x40, 0x53, 0x5E)),
+                dc.DrawEllipse(new SolidColorBrush(Color.FromArgb(38, 0x2F, 0x34, 0x3C)),
                     new Pen(borderBrush, 1.5), center, diameter / 2, diameter / 2);
             }
         }
@@ -269,7 +269,7 @@ public sealed class CalBarControl : FrameworkElement
         double w = ActualWidth, h = Math.Min(ActualHeight - 2, 14);
         if (w < 4 || h < 2) return;
         double y = (ActualHeight - h) / 2;
-        var track = CalibrationDrawing.Resource("GridBrush", Color.FromRgb(0x1C, 0x28, 0x2F));
+        var track = CalibrationDrawing.Resource("GridBrush", Color.FromRgb(0x1B, 0x1E, 0x24));
         dc.DrawRoundedRectangle(track, null, new Rect(0, y, w, h), h / 2, h / 2);
         int v = Math.Clamp(Value, 0, 100);
         if (v > 0)
@@ -303,8 +303,8 @@ public sealed class PedalArtControl : FrameworkElement
         dc.PushTransform(new MatrixTransform(matrix));
         try
         {
-            var panel = CalibrationDrawing.Resource("PanelBrush", Color.FromRgb(0x0D, 0x16, 0x1C));
-            var textBrush = CalibrationDrawing.Resource("TextBrush", Color.FromRgb(0xDD, 0xE5, 0xE9));
+            var panel = CalibrationDrawing.Resource("PanelBrush", Color.FromRgb(0x11, 0x13, 0x17));
+            var textBrush = CalibrationDrawing.Resource("TextBrush", Color.FromRgb(0xF0, 0xF2, 0xF5));
 
             // Base plate (mock coordinates in a 126x150 box).
             dc.DrawRoundedRectangle(AccentBrush, null, new Rect(17, 125, 92, 12), 4, 4);

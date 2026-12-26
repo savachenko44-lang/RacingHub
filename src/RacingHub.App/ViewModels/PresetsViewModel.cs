@@ -163,14 +163,48 @@ public partial class PresetsViewModel : ObservableObject, IDisposable
 
     public ObservableCollection<PresetListItemViewModel> Items { get; } = [];
 
+    /// <summary>E6: search-filtered view of <see cref="Items"/>. The full
+    /// library, quick selector and active-match rule always use Items.</summary>
+    public ObservableCollection<PresetListItemViewModel> FilteredItems { get; } = [];
+
     /// <summary>Quick-selector items: the neutral custom item followed by the library.</summary>
     public ObservableCollection<PresetListItemViewModel> QuickItems { get; } = [];
 
     public ObservableCollection<PresetCompareRowViewModel> Rows { get; } = [];
 
+    /// <summary>Raised after a committed library replacement/update so the
+    /// Games page can refresh its inline preset selector without a write.</summary>
+    public event EventHandler? PresetsChanged;
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSelection), nameof(SelectedNameText))]
     private PresetListItemViewModel? _selectedItem;
+
+    /// <summary>E6: ListBox-facing selection. Programmatic filtering may push
+    /// null through the TwoWay binding when the selected item is hidden; the
+    /// setter ignores null so <see cref="SelectedItem"/> (the comparison target)
+    /// is never cleared by a filter change.</summary>
+    public PresetListItemViewModel? FilteredSelectedItem
+    {
+        get => SelectedItem is not null && FilteredItems.Contains(SelectedItem) ? SelectedItem : null;
+        set
+        {
+            if (value is not null)
+            {
+                SelectedItem = value;
+            }
+        }
+    }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSearchText))]
+    private string _searchText = string.Empty;
+
+    public bool HasSearchText => !string.IsNullOrWhiteSpace(SearchText);
+
+    public bool IsLibraryEmpty => Items.Count == 0;
+
+    public bool HasNoSearchResults => Items.Count > 0 && FilteredItems.Count == 0;
 
     [ObservableProperty] private bool _storeLoadFailed;
 
@@ -178,8 +212,6 @@ public partial class PresetsViewModel : ObservableObject, IDisposable
 
     /// <summary>"ok" (accent) / "error" (red) / "neutral" — same kinds as the footer.</summary>
     [ObservableProperty] private string _statusKind = "neutral";
-
-    [ObservableProperty] private string _differingText = string.Empty;
 
     [ObservableProperty] private string _clampNoteText = string.Empty;
 
@@ -271,8 +303,10 @@ public partial class PresetsViewModel : ObservableObject, IDisposable
         SelectedItem = previousId is { } id
             ? Items.FirstOrDefault(i => i.Id == id)
             : null;
+        RefreshFilter();
         ApplyGameBindings();
         RefreshComparison();
+        PresetsChanged?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>E17.3: updates the binding snapshot from the saved games model
@@ -310,6 +344,38 @@ public partial class PresetsViewModel : ObservableObject, IDisposable
         }
 
         RefreshComparison();
+        PresetsChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void RefreshFilter()
+    {
+        string query = SearchText.Trim();
+        FilteredItems.Clear();
+        foreach (PresetListItemViewModel item in Items)
+        {
+            if (query.Length == 0
+                || item.Name.Contains(query, StringComparison.OrdinalIgnoreCase))
+            {
+                FilteredItems.Add(item);
+            }
+        }
+
+        OnPropertyChanged(nameof(FilteredSelectedItem));
+        OnPropertyChanged(nameof(IsLibraryEmpty));
+        OnPropertyChanged(nameof(HasNoSearchResults));
+    }
+
+    partial void OnSearchTextChanged(string value)
+    {
+        RefreshFilter();
+        OnPropertyChanged(nameof(HasSearchText));
+    }
+
+    partial void OnStoreLoadFailedChanged(bool value)
+    {
+        OnPropertyChanged(nameof(IsLibraryEmpty));
+        OnPropertyChanged(nameof(HasNoSearchResults));
+        OnPropertyChanged(nameof(FilteredSelectedItem));
     }
 
     public bool NameExists(string candidate, Guid? exceptId = null)
@@ -405,7 +471,11 @@ public partial class PresetsViewModel : ObservableObject, IDisposable
         RefreshComparison();
     }
 
-    partial void OnSelectedItemChanged(PresetListItemViewModel? value) => RefreshComparison();
+    partial void OnSelectedItemChanged(PresetListItemViewModel? value)
+    {
+        OnPropertyChanged(nameof(FilteredSelectedItem));
+        RefreshComparison();
+    }
 
     partial void OnClampNoteTextChanged(string value) => OnPropertyChanged(nameof(HasClampNote));
 
@@ -455,7 +525,6 @@ public partial class PresetsViewModel : ObservableObject, IDisposable
             : null;
         CurrentPreflight = preflight;
 
-        int applicableDiffering = 0;
         var blockedLabels = new List<string>();
         foreach (PresetCompareRowViewModel row in Rows)
         {
@@ -468,10 +537,6 @@ public partial class PresetsViewModel : ObservableObject, IDisposable
             bool differing = decision?.Kind == PresetFieldKind.Write
                 || decision?.Kind == PresetFieldKind.Blocked && decision.CurrentValue is not null;
             row.IsDiffering = differing;
-            if (differing)
-            {
-                applicableDiffering++;
-            }
 
             if (decision?.Kind == PresetFieldKind.Blocked)
             {
@@ -489,12 +554,6 @@ public partial class PresetsViewModel : ObservableObject, IDisposable
             item.IsActive = ReferenceEquals(item, activeMatch);
         }
 
-        // E12.4 (D5): without a base snapshot the count is unknown — show a dash
-        // instead of a fabricated zero; it recomputes on (re)connect via ApplySnapshot.
-        DifferingText = preset is null
-            ? string.Empty
-            : string.Format(CultureInfo.InvariantCulture, _loc["Page_Presets_Differing"],
-                _snapshot is null ? "—" : applicableDiffering);
         ClampNoteText = preflight?.MotionRangeClamped == true
             ? _loc["Page_Presets_MotionClamped"]
             : string.Empty;

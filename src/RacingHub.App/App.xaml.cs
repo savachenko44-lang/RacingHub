@@ -160,6 +160,16 @@ public partial class App : Application
         });
         Resources.MergedDictionaries.Add(new ResourceDictionary
         {
+            Source = new Uri("pack://application:,,,/Resources/Styles/Icons.xaml", UriKind.Absolute),
+        });
+        var elevationUri = new Uri(
+            SystemParameters.HighContrast
+                ? "pack://application:,,,/Resources/ElevationHC.xaml"
+                : "pack://application:,,,/Resources/Elevation.xaml",
+            UriKind.Absolute);
+        Resources.MergedDictionaries.Add(new ResourceDictionary { Source = elevationUri });
+        Resources.MergedDictionaries.Add(new ResourceDictionary
+        {
             Source = new Uri("pack://application:,,,/Resources/Controls.xaml", UriKind.Absolute),
         });
 
@@ -297,8 +307,6 @@ public partial class App : Application
                 _firstRunPending,
                 mutate => TryUpdateSettings(mutate)),
             _session,
-            _settings.MotorMaxTorqueNm,
-            motorTorque => TryUpdateSettings(s => s.MotorMaxTorqueNm = motorTorque),
             pedalsSession: _pedalsSession,
             initialAppSettings: _settings,
             saveAppSetting: SaveAppSetting,
@@ -1581,6 +1589,8 @@ public partial class App : Application
         {
             _viewModel.Settings.PropertyChanged -= OnSettingsPropertyChanged;
             _viewModel.Games.EntriesChanged -= OnGamesEntriesChangedForWatcher;
+            _viewModel.Dispose();
+            _viewModel = null;
         }
 
         _rawKeyboardInput?.Dispose();

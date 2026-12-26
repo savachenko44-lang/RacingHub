@@ -2,16 +2,14 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
-using RacingHub.App.Settings;
 using RacingHub.App.ViewModels;
-using FFBeast.Core.Protocol;
 
 namespace RacingHub.App.Views;
 
-/// <summary>E9 presets page (mock 08): library on the left, Base/Preset comparison
-/// on the right. All logic lives in MainViewModel/PresetsViewModel.
-/// E17.3 adds the preset-card context menu (binding to games, rename,
-/// duplicate, delete) and right-click selection of an unselected card.</summary>
+/// <summary>E6 presets tab: library/search on the left, Base/Preset comparison
+/// on the right. All logic lives in MainViewModel/PresetsViewModel. The preset
+/// context menu contains only rename/duplicate/delete; game bindings live
+/// exclusively in the in-row controls on the Games tab.</summary>
 public partial class PresetsPage : UserControl
 {
     public PresetsPage() => InitializeComponent();
@@ -64,46 +62,11 @@ public partial class PresetsPage : UserControl
         }
 
         var loc = vm.Loc;
-        var games = vm.Games.Items;
-        IReadOnlyList<GameEntry> entries = [.. games.Select(g => g.Entry)];
-        int boundCount = vm.Presets.CountBoundGames(target.Id);
 
         foreach (MenuItem item in menu.Items.OfType<MenuItem>())
         {
             switch (item.Tag as string)
             {
-                case "bindToGame":
-                    item.Header = loc["Page_Presets_BindToGame"];
-                    item.Items.Clear();
-                    foreach (GameListItemViewModel game in games)
-                    {
-                        var child = new MenuItem
-                        {
-                            Header = GameBindingRules.GetMenuLabel(game.Entry, entries),
-                            IsCheckable = true,
-                            IsChecked = game.PresetId == target.Id,
-                            Command = vm.TogglePresetGameCommand,
-                            CommandParameter = new PresetGameBindingRequest(
-                                        target.Id,
-                                        target.Name,
-                                        game.Id,
-                                        target.Preset.GetValue(FieldId.PowerLimit) ?? 0),
-                            IsEnabled = vm.CanManagePresetGameBindings,
-                        };
-                        item.Items.Add(child);
-                    }
-
-                    item.IsEnabled = games.Count > 0 && vm.CanManagePresetGameBindings;
-                    break;
-
-                case "unbindAll":
-                    item.Header = loc["Page_Presets_UnbindAll"];
-                    item.Command = vm.UnbindAllPresetGamesCommand;
-                    item.CommandParameter = target;
-                    item.Visibility = boundCount > 0 ? Visibility.Visible : Visibility.Collapsed;
-                    item.IsEnabled = boundCount > 0 && vm.CanManagePresetGameBindings;
-                    break;
-
                 case "rename":
                     item.Header = loc["Page_Presets_Rename"];
                     item.Command = vm.RenamePresetCommand;
@@ -125,14 +88,6 @@ public partial class PresetsPage : UserControl
                     item.IsEnabled = vm.CanDeletePreset;
                     break;
             }
-        }
-    }
-
-    private void MenuHeader_SubmenuOpened(object sender, RoutedEventArgs e)
-    {
-        if (sender is MenuItem item)
-        {
-            ContextMenuSupport.ScheduleSubmenuPlacement(item);
         }
     }
 

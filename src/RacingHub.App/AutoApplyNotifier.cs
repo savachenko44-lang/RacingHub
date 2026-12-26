@@ -37,7 +37,7 @@ internal sealed class AutoApplyNotifier
         _loc = loc;
     }
 
-    public const string ApplicationName = "Racing Hub";
+    public const string ApplicationName = "FFBeast Racing Hub";
 
     /// <summary>Returns true only when the notification was actually handed
     /// to the tray presenter. Never throws.</summary>
@@ -58,7 +58,7 @@ internal sealed class AutoApplyNotifier
         }
     }
 
-    /// <summary>Localized notification body (title is always "Racing Hub").</summary>
+    /// <summary>Localized notification body (title is always "FFBeast Racing Hub").</summary>
     public static string FormatBody(LocalizationService loc, AutoPresetAppliedInfo info)
     {
         var builder = new StringBuilder();

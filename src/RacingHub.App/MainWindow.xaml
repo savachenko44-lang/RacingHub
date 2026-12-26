@@ -3,15 +3,77 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:controls="clr-namespace:RacingHub.App.Views.Controls"
         xmlns:views="clr-namespace:RacingHub.App.Views"
         mc:Ignorable="d"
-        Title="Racing Hub"
+        Title="FFBeast Racing Hub"
         Icon="RacingHub.ico"
         MinWidth="{StaticResource MinWindowWidth}"
         MinHeight="{StaticResource MinWindowHeight}"
         Background="{StaticResource BackgroundBrush}"
         Foreground="{StaticResource TextBrush}"
         FontFamily="Segoe UI">
+    <Window.Resources>
+        <!-- Sidebar icon inherits the button foreground, including the selected
+             white state. The existing RH mark stays in BrandLogoSlot so the E10
+             asset swap does not require a layout change. -->
+        <Style x:Key="NavIconPath" TargetType="Path" BasedOn="{StaticResource IconPath}">
+            <Setter Property="Margin" Value="0,0,9,0" />
+            <Setter Property="Stroke" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+        </Style>
+        <DataTemplate x:Key="NavItemTemplate">
+            <controls:NavButton Style="{StaticResource NavButton}"
+                    AutomationProperties.Name="{Binding Title}"
+                    FontSize="{Binding DataContext.MenuFontSize, RelativeSource={RelativeSource AncestorType=Window}}"
+                    Command="{Binding DataContext.NavigateCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                    CommandParameter="{Binding Key}" IsEnabled="{Binding IsEnabled}">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Path>
+                        <Path.Style>
+                            <Style TargetType="Path" BasedOn="{StaticResource NavIconPath}">
+                                <Setter Property="Data" Value="{StaticResource HomeGeometry}" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Key}" Value="base-settings">
+                                        <Setter Property="Data" Value="{StaticResource EngineeringGeometry}" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Key}" Value="periphery">
+                                        <Setter Property="Data" Value="{StaticResource PeripheryGeometry}" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Key}" Value="profiles">
+                                        <Setter Property="Data" Value="{StaticResource PresetsGeometry}" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Key}" Value="pedals">
+                                        <Setter Property="Data" Value="{StaticResource PedalsGeometry}" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Key}" Value="settings">
+                                        <Setter Property="Data" Value="{StaticResource SettingsGeometry}" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Key}" Value="diagnostics">
+                                        <Setter Property="Data" Value="{StaticResource DiagnosticsGeometry}" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Key}" Value="about">
+                                        <Setter Property="Data" Value="{StaticResource InfoGeometry}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Path.Style>
+                    </Path>
+                    <TextBlock Text="{Binding Title}" VerticalAlignment="Center"
+                               TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+            </controls:NavButton>
+        </DataTemplate>
+        <Style x:Key="HeaderStatusChip" TargetType="Border">
+            <Setter Property="Background" Value="{StaticResource SurfaceRaisedBrush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource GridBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="10,5" />
+            <Setter Property="Margin" Value="0,0,10,0" />
+            <Setter Property="SnapsToDevicePixels" Value="True" />
+        </Style>
+    </Window.Resources>
+
     <Grid x:Name="RootGrid">
         <Grid.RowDefinitions>
             <RowDefinition Height="62" />
@@ -23,59 +85,70 @@
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
 
-        <!-- Header -->
-        <Border Grid.Row="0" Grid.ColumnSpan="2" Background="{StaticResource PanelBrush}">
-            <Border.BorderBrush>
-                <SolidColorBrush Color="#1C282F" />
-            </Border.BorderBrush>
-            <Border.BorderThickness>0,0,0,1</Border.BorderThickness>
-            <Grid>
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="24,0,0,0">
-                    <TextBlock Text="RACING" FontSize="34" FontWeight="Bold" Foreground="{StaticResource TextBrush}" />
-                    <TextBlock Text=" HUB" FontSize="34" FontWeight="Bold" Foreground="{StaticResource AccentBrush}" />
+        <!-- Header: existing RH mark in a replaceable slot + application name;
+             existing connection indicators stay functional and readable. -->
+        <Border Grid.Row="0" Grid.ColumnSpan="2" Background="{StaticResource HeaderBrush}"
+                BorderBrush="{StaticResource GridBrush}" BorderThickness="0,0,0,1">
+            <Grid Margin="24,0,20,0">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <ContentControl x:Name="BrandLogoSlot" Width="32" Height="32" Margin="0,0,12,0"
+                                    VerticalAlignment="Center" Focusable="False" IsTabStop="False">
+                        <Viewbox Width="28" Height="28" Stretch="Uniform">
+                            <Path Data="{StaticResource RhLogoGeometry}" Fill="{StaticResource AccentBrush}"
+                                  Width="320" Height="320" Stretch="Uniform" />
+                        </Viewbox>
+                    </ContentControl>
+                    <TextBlock Text="FFBeast Racing Hub" FontFamily="Segoe UI" FontSize="24" FontWeight="Bold"
+                               Foreground="{StaticResource TextBrush}" VerticalAlignment="Center" />
                 </StackPanel>
 
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                     <!-- Pedals indicator (E10/Q15): hidden until first discovery this session. -->
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,28,0"
-                                Visibility="{Binding IsPedalsEverVisible, Converter={StaticResource BoolToVisibilityConverter}}">
-                        <Ellipse Width="8" Height="8" VerticalAlignment="Center">
-                            <Ellipse.Style>
-                                <Style TargetType="Ellipse">
-                                    <Setter Property="Fill" Value="{StaticResource BorderBrush}" />
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding IsPedalsLinkConnected}" Value="True">
-                                            <Setter Property="Fill" Value="{StaticResource AccentBrush}" />
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Ellipse.Style>
-                        </Ellipse>
-                        <TextBlock Text="Racing Pedals" Margin="8,0,0,0" Style="{StaticResource BodyText}" FontSize="17" />
-                    </StackPanel>
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,28,0">
-                        <Ellipse Width="8" Height="8" VerticalAlignment="Center">
-                            <Ellipse.Style>
-                                <Style TargetType="Ellipse">
-                                    <!-- Default fill lives in the style (not a local value),
-                                         so the connected-state trigger can override it. -->
-                                    <Setter Property="Fill" Value="{StaticResource BorderBrush}" />
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding IsDeviceConnected}" Value="True">
-                                            <Setter Property="Fill" Value="{StaticResource AccentBrush}" />
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Ellipse.Style>
-                        </Ellipse>
-                        <TextBlock Text="FFBeast" Margin="8,0,0,0" Style="{StaticResource BodyText}" FontSize="17" />
-                    </StackPanel>
+                    <Border Style="{StaticResource HeaderStatusChip}"
+                            Visibility="{Binding IsPedalsEverVisible, Converter={StaticResource BoolToVisibilityConverter}}">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Ellipse Width="8" Height="8" VerticalAlignment="Center">
+                                <Ellipse.Style>
+                                    <Style TargetType="Ellipse">
+                                        <Setter Property="Fill" Value="{StaticResource BorderBrush}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsPedalsLinkConnected}" Value="True">
+                                                <Setter Property="Fill" Value="{StaticResource SuccessBrush}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Ellipse.Style>
+                            </Ellipse>
+                            <TextBlock Text="Racing Pedals" Margin="8,0,0,0" Foreground="{StaticResource TextBrush}"
+                                       FontSize="14" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource HeaderStatusChip}" Margin="0">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Ellipse Width="8" Height="8" VerticalAlignment="Center">
+                                <Ellipse.Style>
+                                    <Style TargetType="Ellipse">
+                                        <!-- Default fill lives in the style so the connected trigger can override it. -->
+                                        <Setter Property="Fill" Value="{StaticResource BorderBrush}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsDeviceConnected}" Value="True">
+                                                <Setter Property="Fill" Value="{StaticResource SuccessBrush}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Ellipse.Style>
+                            </Ellipse>
+                            <TextBlock Text="FFBeast" Margin="8,0,0,0" Foreground="{StaticResource TextBrush}"
+                                       FontSize="14" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Border>
                 </StackPanel>
             </Grid>
         </Border>
 
-        <!-- Menu: main pages on top, diagnostics/about pinned directly above the footer. -->
-        <Border Grid.Row="1" Grid.Column="0" Background="{StaticResource PanelBrush}">
+        <!-- Menu: main pages on top; diagnostics/settings/about pinned above the footer. -->
+        <Border Grid.Row="1" Grid.Column="0" Background="{StaticResource NavigationBrush}"
+                BorderBrush="{StaticResource GridBrush}" BorderThickness="0,0,1,0">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="*" />
@@ -83,45 +156,16 @@
                 </Grid.RowDefinitions>
                 <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel>
-                        <TextBlock Style="{StaticResource MenuSectionText}" Margin="20,18,0,10"
+                        <TextBlock Style="{StaticResource MenuSectionText}" Margin="20,16,16,8"
                                    Text="{Binding Loc[Menu_BaseSection]}" />
-                        <ItemsControl ItemsSource="{Binding MainPages}">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <StackPanel>
-                                        <!-- E10-fix1: separator above Pedals (existing menu separator style);
-                                             hidden together with the item because it lives in its template. -->
-                                        <Border Height="1" Background="{StaticResource GridBrush}" Margin="16,10,16,12">
-                                            <Border.Style>
-                                                <Style TargetType="Border">
-                                                    <Setter Property="Visibility" Value="Collapsed" />
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding Key}" Value="pedals">
-                                                            <Setter Property="Visibility" Value="Visible" />
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </Border.Style>
-                                        </Border>
-                                        <Button Style="{StaticResource NavButton}" Content="{Binding Title}" FontSize="{Binding DataContext.MenuFontSize, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                Command="{Binding DataContext.NavigateCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                                CommandParameter="{Binding Key}" IsEnabled="{Binding IsEnabled}" />
-                                    </StackPanel>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
+                        <ItemsControl ItemsSource="{Binding MainPages}" ItemTemplate="{StaticResource NavItemTemplate}" />
                     </StackPanel>
                 </ScrollViewer>
                 <StackPanel Grid.Row="1">
-                    <Border Height="1" Background="{StaticResource GridBrush}" Margin="16,10,16,12" />
-                    <!-- E12.2/E15.1: update notification above the whole bottom group
-                         (Settings, Diagnostics, About), per owner correction 2026-12-17. Collapsed
-                         when no update is known, so the menu geometry is unchanged;
-                         the bottom group is anchored, hence Diagnostics/About and the
-                         footer never move when the block appears (the scrolling main
-                         list above shrinks instead). Latched for the whole session. -->
+                    <Border Height="1" Background="{StaticResource GridBrush}" Margin="16,8,16,10" />
+                    <!-- E12.2/E15.1: update notification above the whole bottom group. -->
                     <Button x:Name="UpdateNotificationButton" Style="{StaticResource UpdateNotificationButton}"
-                            Margin="16,0,16,8" HorizontalAlignment="Stretch"
+                            Margin="12,0,12,8" HorizontalAlignment="Stretch"
                             Visibility="{Binding HasUpdateAvailable, Converter={StaticResource BoolToVisibilityConverter}}"
                             Command="{Binding ShowUpdateDialogCommand}"
                             AutomationProperties.Name="{Binding AvailableUpdateText}">
@@ -132,16 +176,8 @@
                                        Foreground="{StaticResource AccentBrush}" />
                         </StackPanel>
                     </Button>
-                    <ItemsControl ItemsSource="{Binding BottomPages}">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Button Style="{StaticResource NavButton}" Content="{Binding Title}" FontSize="{Binding DataContext.MenuFontSize, RelativeSource={RelativeSource AncestorType=Window}}"
-                                        Command="{Binding DataContext.NavigateCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                        CommandParameter="{Binding Key}" IsEnabled="{Binding IsEnabled}" />
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                    <Border Height="12" />
+                    <ItemsControl ItemsSource="{Binding BottomPages}" ItemTemplate="{StaticResource NavItemTemplate}" />
+                    <Border Height="10" />
                 </StackPanel>
             </Grid>
         </Border>
@@ -160,30 +196,18 @@
                 </Style>
             </views:MainPage.Style>
         </views:MainPage>
-        <views:EffectsPage Grid.Row="1" Grid.Column="1">
-            <views:EffectsPage.Style>
-                <Style TargetType="views:EffectsPage">
+        <views:BaseSettingsPage Grid.Row="1" Grid.Column="1">
+            <views:BaseSettingsPage.Style>
+                <Style TargetType="views:BaseSettingsPage">
                     <Setter Property="Visibility" Value="Collapsed" />
                     <Style.Triggers>
-                        <DataTrigger Binding="{Binding SelectedPageKey}" Value="effects">
+                        <DataTrigger Binding="{Binding SelectedPageKey}" Value="base-settings">
                             <Setter Property="Visibility" Value="Visible" />
                         </DataTrigger>
                     </Style.Triggers>
                 </Style>
-            </views:EffectsPage.Style>
-        </views:EffectsPage>
-        <views:EngineeringPage Grid.Row="1" Grid.Column="1">
-            <views:EngineeringPage.Style>
-                <Style TargetType="views:EngineeringPage">
-                    <Setter Property="Visibility" Value="Collapsed" />
-                    <Style.Triggers>
-                        <DataTrigger Binding="{Binding SelectedPageKey}" Value="engineering">
-                            <Setter Property="Visibility" Value="Visible" />
-                        </DataTrigger>
-                    </Style.Triggers>
-                </Style>
-            </views:EngineeringPage.Style>
-        </views:EngineeringPage>
+            </views:BaseSettingsPage.Style>
+        </views:BaseSettingsPage>
         <views:PeripheryPage Grid.Row="1" Grid.Column="1">
             <views:PeripheryPage.Style>
                 <Style TargetType="views:PeripheryPage">
@@ -196,18 +220,18 @@
                 </Style>
             </views:PeripheryPage.Style>
         </views:PeripheryPage>
-        <views:PresetsPage Grid.Row="1" Grid.Column="1">
-            <views:PresetsPage.Style>
-                <Style TargetType="views:PresetsPage">
+        <views:ProfilesPage Grid.Row="1" Grid.Column="1">
+            <views:ProfilesPage.Style>
+                <Style TargetType="views:ProfilesPage">
                     <Setter Property="Visibility" Value="Collapsed" />
                     <Style.Triggers>
-                        <DataTrigger Binding="{Binding SelectedPageKey}" Value="presets">
+                        <DataTrigger Binding="{Binding SelectedPageKey}" Value="profiles">
                             <Setter Property="Visibility" Value="Visible" />
                         </DataTrigger>
                     </Style.Triggers>
                 </Style>
-            </views:PresetsPage.Style>
-        </views:PresetsPage>
+            </views:ProfilesPage.Style>
+        </views:ProfilesPage>
         <views:PedalsPage Grid.Row="1" Grid.Column="1">
             <views:PedalsPage.Style>
                 <Style TargetType="views:PedalsPage">
@@ -257,9 +281,8 @@
             </views:AboutPage.Style>
         </views:AboutPage>
 
-        <!-- Footer: 48 DIP content height; the 1 DIP separator overlays the top edge
-             instead of consuming layout space, so the button keeps exact 8 DIP pads. -->
-        <Border Grid.Row="2" Grid.ColumnSpan="2" Background="{StaticResource PanelBrush}">
+        <!-- Footer: 48 DIP content height; the 1 DIP separator overlays the top edge. -->
+        <Border Grid.Row="2" Grid.ColumnSpan="2" Background="{StaticResource FooterBrush}">
             <Grid>
                 <Rectangle Height="1" VerticalAlignment="Top" Fill="{StaticResource GridBrush}" />
                 <TextBlock Text="{Binding FooterStatusText}" Style="{StaticResource SecondaryText}"
@@ -268,15 +291,30 @@
                            VerticalAlignment="Center" Margin="24,0,0,0" />
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                     <TextBlock Text="{Binding SaveStatusText}" Style="{StaticResource SecondaryText}"
-                               Foreground="{Binding SaveStatusKind, Converter={StaticResource StatusBrushConverter}}" VerticalAlignment="Center" Margin="0,0,16,0" />
-                    <Button Style="{StaticResource FooterSaveButton}" Content="{Binding SaveButtonText}"
+                               Foreground="{Binding SaveStatusKind, Converter={StaticResource StatusBrushConverter}}"
+                               VerticalAlignment="Center" Margin="0,0,16,0" />
+                    <Button Style="{StaticResource FooterGraphiteButton}"
                             Command="{Binding SavePendingCommand}"
-                            IsEnabled="{Binding SaveEnabled}" Margin="0,8,16,8" VerticalAlignment="Center" />
-                    <!-- No explicit IsEnabled binding: command CanExecute is the sole driver
-                         (post-audit fix: a binding to the plain computed CanRebootDevice
-                         froze at its pre-connect value and disabled the button forever). -->
-                    <Button Style="{StaticResource FooterRebootButton}" Content="{Binding Loc[Footer_Reboot]}"
-                            Command="{Binding RebootDeviceCommand}" Margin="0,8,22,8" VerticalAlignment="Center" />
+                            IsEnabled="{Binding SaveEnabled}" Margin="0,8,16,8" VerticalAlignment="Center"
+                            AutomationProperties.Name="{Binding SaveButtonText}">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Path Style="{StaticResource IconPath}" Width="16" Height="16" Margin="0,0,8,0"
+                                  Data="{StaticResource SaveGeometry}"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                            <TextBlock Text="{Binding SaveButtonText}" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <!-- No explicit IsEnabled binding: command CanExecute is the sole driver. -->
+                    <Button Style="{StaticResource FooterGraphiteButton}"
+                            Command="{Binding RebootDeviceCommand}" Margin="0,8,22,8" VerticalAlignment="Center"
+                            AutomationProperties.Name="{Binding Loc[Footer_Reboot]}">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Path Style="{StaticResource IconPath}" Width="16" Height="16" Margin="0,0,8,0"
+                                  Data="{StaticResource RebootGeometry}"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                            <TextBlock Text="{Binding Loc[Footer_Reboot]}" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
                 </StackPanel>
             </Grid>
         </Border>

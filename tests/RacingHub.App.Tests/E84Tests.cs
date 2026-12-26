@@ -136,7 +136,7 @@ public sealed class E84Tests
 
             string report = vm.BuildFullReport();
 
-            Assert.Contains("Racing Hub started", report);
+            Assert.Contains("FFBeast Racing Hub started", report);
             Assert.Contains("Device disconnected", report);
         });
     }
@@ -222,15 +222,15 @@ public sealed class E84Tests
             UpdateCheckService.HandlerOverride = null;
         }
         Assert.StartsWith("v", RacingHub.App.AppVersion.DisplayText);
-        // SemVer single source (fix6-fix3): E12.5 in development = 0.4.0.
-        Assert.Equal("0.4.0", RacingHub.App.AppVersion.Version);
-        Assert.Equal("v0.4.0", RacingHub.App.AppVersion.DisplayText);
+        // SemVer single source: 0.5.0 release.
+        Assert.Equal("0.5.0", RacingHub.App.AppVersion.Version);
+        Assert.Equal("v0.5.0", RacingHub.App.AppVersion.DisplayText);
 
         // E8.6 PRO ranges/units: units live in the existing parameter labels
         // (no new elements next to editors); no duplication where labels or
         // values already carry them (SPI µs, axis (%) labels, samples/pairs words).
         var en = new LocalizationService("en");
-        Assert.Contains("°", en["Page_Effects_MotionRange"]);
+        Assert.Equal("Rotation range", en["Page_Main_RotationRange"]);
         Assert.Contains("°", en["Page_Effects_SoftStopRange"]);
         Assert.Contains("(%)", en["Page_Main_TotalFfb"]);
         Assert.Contains("(%)", en["Page_Eng_PositionSmoothing"]);
@@ -239,7 +239,7 @@ public sealed class E84Tests
         Assert.Contains("(µs)", en["Page_Periph_SpiLatchDelay"]);
         Assert.Contains("(%)", en["Page_Periph_SmoothingPct"]); // pre-existing, not duplicated
         var ru = new LocalizationService("ru");
-        Assert.Contains("°", ru["Page_Effects_MotionRange"]);
+        Assert.Equal("Диапазон вращения", ru["Page_Main_RotationRange"]);
         Assert.Contains("(%)", ru["Page_Main_TotalFfb"]);
         Assert.Contains("(имп/об)", ru["Page_Eng_EncoderCpr"]);
         Assert.Contains("(отсч.)", ru["Page_Periph_LowerDeadZone"]);
@@ -254,9 +254,9 @@ public sealed class E84Tests
             var loc = new LocalizationService("en");
             var vm = TestVms.Create(
                 loc, "main", _ => { }, _ => { },
-                session: null, motorMaxTorqueNm: 15.0, saveMotorTorque: _ => { });
+                session: null);
 
-            Assert.Contains(vm.Diagnostics.VisibleEntries, e => e.Message == "Racing Hub started");
+            Assert.Contains(vm.Diagnostics.VisibleEntries, e => e.Message == "FFBeast Racing Hub started");
             vm.ShowSnapshot(Snapshot());
             Assert.Equal("RC.26.1.1", vm.Diagnostics.FirmwareText);
         });

@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 
 namespace RacingHub.App.Views.Controls;
 
@@ -51,6 +52,8 @@ public partial class ToggleField : UserControl
     public ToggleField()
     {
         InitializeComponent();
+        Focusable = true;
+        IsTabStop = true;
         UpdateCornerRadius();
         ApplyState();
         // E8.6: the switch is interactive — clicking the pill toggles Value
@@ -61,6 +64,18 @@ public partial class ToggleField : UserControl
             {
                 Value = !Value;
             }
+        };
+        // Keyboard accessibility: the switch is reachable by Tab and toggled
+        // with Space/Enter without changing the approved visual appearance.
+        PreviewKeyDown += (_, e) =>
+        {
+            if (!IsEnabled || e.Key is not (Key.Space or Key.Enter) || Keyboard.Modifiers != ModifierKeys.None)
+            {
+                return;
+            }
+
+            Value = !Value;
+            e.Handled = true;
         };
     }
 
@@ -107,7 +122,7 @@ public partial class ToggleField : UserControl
         if (IsDisconnected || IsUnknown)
         {
             if (Application.Current?.Resources["InputBrush"] is System.Windows.Media.Brush inputBrush
-                && Application.Current.Resources["BorderBrush"] is System.Windows.Media.Brush borderBrush
+                && Application.Current.Resources["InputBorderBrush"] is System.Windows.Media.Brush borderBrush
                 && Application.Current.Resources["SecondaryTextBrush"] is System.Windows.Media.Brush secondaryBrush)
             {
                 TrackRect.Fill = inputBrush;
@@ -123,13 +138,15 @@ public partial class ToggleField : UserControl
 
         DashTextBlock.Visibility = Visibility.Collapsed;
         bool on = Value;
-        if (Application.Current?.Resources["AccentBrush"] is System.Windows.Media.Brush accent
+        if (Application.Current?.Resources["ActiveSurfaceBrush"] is System.Windows.Media.Brush active
+            && Application.Current.Resources["AccentBrush"] is System.Windows.Media.Brush accent
             && Application.Current.Resources["InputBrush"] is System.Windows.Media.Brush input
             && Application.Current.Resources["OnAccentBrush"] is System.Windows.Media.Brush onAccent
-            && Application.Current.Resources["SecondaryTextBrush"] is System.Windows.Media.Brush secondary)
+            && Application.Current.Resources["SecondaryTextBrush"] is System.Windows.Media.Brush secondary
+            && Application.Current.Resources["InputBorderBrush"] is System.Windows.Media.Brush border)
         {
-            TrackRect.Fill = on ? accent : input;
-            TrackRect.Stroke = on ? accent : secondary;
+            TrackRect.Fill = on ? active : input;
+            TrackRect.Stroke = on ? accent : border;
             ThumbEllipse.Fill = on ? onAccent : secondary;
         }
 

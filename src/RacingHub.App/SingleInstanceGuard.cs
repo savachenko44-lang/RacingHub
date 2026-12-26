@@ -51,7 +51,7 @@ public static class ExistingInstanceFinder
                         continue; // exited between enumeration and query
                     }
                     if (handle == IntPtr.Zero
-                        || !string.Equals(title, "Racing Hub", StringComparison.Ordinal))
+                        || !IsRacingHubWindowTitle(title))
                     {
                         continue;
                     }
@@ -75,6 +75,14 @@ public static class ExistingInstanceFinder
         }
         return false;
     }
+
+    /// <summary>
+    /// E10: the displayed product name is FFBeast Racing Hub; accept the legacy
+    /// Racing Hub title as well so older running builds can still be activated.
+    /// </summary>
+    internal static bool IsRacingHubWindowTitle(string? title) =>
+        string.Equals(title, "FFBeast Racing Hub", StringComparison.Ordinal)
+        || string.Equals(title, "Racing Hub", StringComparison.Ordinal);
 }
 
 /// <summary>

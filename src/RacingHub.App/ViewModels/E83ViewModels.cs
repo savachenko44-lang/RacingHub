@@ -64,6 +64,15 @@ public static class PeripheryAvailability
             || snapshot.GetValue(FieldId.SpiMode) is not null
             || snapshot.GetValue(FieldId.AdcMinDeadZone, 0) is not null;
     }
+
+    public static bool HasGenericButton(SettingsSnapshot? snapshot)
+        => snapshot is not null && Enumerable.Range(0, 8).Any(i => snapshot.GetValue(FieldId.PinMode, i) == 1);
+
+    public static bool HasAnalogAxis(SettingsSnapshot? snapshot)
+        => snapshot is not null && Enumerable.Range(0, 10).Any(i => snapshot.GetValue(FieldId.PinMode, i) == 2);
+
+    public static bool HasCustomShiftRegister(SettingsSnapshot? snapshot)
+        => snapshot?.GetValue(FieldId.ExtensionMode) == 1;
 }
 
 /// <summary>Display texts for periphery enum values (official Setup names; raw fallback).</summary>
@@ -509,9 +518,9 @@ public partial class PeripheryViewModel : ObservableObject
         ResetCenterZ0Editable = _snapshot is not null && !_snapshot.IsRegistered && !_editorsLocked;
         bool proEditable = _snapshot is not null && _snapshot.IsRegistered && !_editorsLocked;
         SettingsSnapshot? avail = _confirmedSnapshot ?? _snapshot;
-        bool hasGeneric = Enumerable.Range(0, 8).Any(i => avail?.GetValue(FieldId.PinMode, i) == 1);
-        bool hasAnalog = Enumerable.Range(0, 10).Any(i => avail?.GetValue(FieldId.PinMode, i) == 2);
-        bool spiCustom = avail?.GetValue(FieldId.ExtensionMode) == 1;
+        bool hasGeneric = PeripheryAvailability.HasGenericButton(avail);
+        bool hasAnalog = PeripheryAvailability.HasAnalogAxis(avail);
+        bool spiCustom = PeripheryAvailability.HasCustomShiftRegister(avail);
         bool gpioButtonsEditable = proEditable && hasGeneric;
         bool shiftRegisterEditable = proEditable && spiCustom;
         bool axesEditable = proEditable && hasAnalog;
@@ -674,9 +683,9 @@ public partial class PeripheryViewModel : ObservableObject
         // Availability from the Confirmed (device-applied) snapshot only:
         // deferred staging (Desired) must not flip sections before Save.
         SettingsSnapshot? avail = _confirmedSnapshot ?? snapshot;
-        bool hasGeneric = Enumerable.Range(0, 8).Any(i => avail?.GetValue(FieldId.PinMode, i) == 1);
-        bool hasAnalog = Enumerable.Range(0, 10).Any(i => avail?.GetValue(FieldId.PinMode, i) == 2);
-        bool spiCustom = avail?.GetValue(FieldId.ExtensionMode) == 1;
+        bool hasGeneric = PeripheryAvailability.HasGenericButton(avail);
+        bool hasAnalog = PeripheryAvailability.HasAnalogAxis(avail);
+        bool spiCustom = PeripheryAvailability.HasCustomShiftRegister(avail);
         ButtonsTabAvailable = hasGeneric || spiCustom;
         AnalogTabAvailable = hasAnalog;
         GpioButtonsActive = hasGeneric;

@@ -464,12 +464,10 @@ public sealed class E17BindingUiTests
         UiHarness? harness = null;
         var vm = TestVms.Create(
             loc,
-            "presets",
+            "profiles",
             _ => { },
             _ => { },
             session,
-            15.0,
-            _ => { },
             presetStore: store,
             initialAppSettings: initial,
             saveGames: games =>
@@ -629,6 +627,12 @@ public sealed class E17BindingUiTests
     private static MenuItem ItemByTag(ContextMenu menu, string tag)
         => menu.Items.OfType<MenuItem>().Single(i => (i.Tag as string) == tag);
 
+    private static ComboBox FindPresetCombo(FrameworkElement row)
+        => FindAll<ComboBox>(row).Single(c => c.Name == "GamePresetCombo");
+
+    private static PresetBindingOption PresetChoice(ComboBox combo, Guid? presetId)
+        => combo.Items.OfType<PresetBindingOption>().Single(o => o.Id == presetId && !o.IsUnknown);
+
     [Fact]
     public void GameMenu_BindingReplacement_CancelError_CheckmarksMatchSavedModel()
     {
@@ -641,49 +645,43 @@ public sealed class E17BindingUiTests
             using UiHarness h = CreateVm(new VmOptions([p1, p2], [bound, free]));
             MainViewModel vm = h.Vm;
 
-            var page = new SettingsPage { DataContext = vm };
+            var page = new GamesPage { DataContext = vm };
             var window = new Window { Width = 1280, Height = 720, Content = page };
             window.Show();
             PumpMs(250);
 
             FrameworkElement row = FindGameRowFor(page, "G1");
-            page.GameRow_ContextMenuOpening(row, null!);
-            ContextMenu menu = row.ContextMenu!;
-            MenuItem choose = ItemByTag(menu, "choosePreset");
-            MenuItem[] presets = choose.Items.OfType<MenuItem>().ToArray();
-            Assert.Equal(["P1", "P2"], presets.Select(p => p.Header?.ToString()).ToArray());
-            Assert.True(presets[0].IsChecked);
-            Assert.False(presets[1].IsChecked);
+            ComboBox combo = FindPresetCombo(row);
+            Assert.Equal(p1.Id, ((PresetBindingOption)combo.SelectedItem!).Id);
+            Assert.Equal(["P1", "P2"], combo.Items.OfType<PresetBindingOption>().Select(o => o.Name).ToArray());
 
-            // Cancel replacement: model and checkmarks stay unchanged.
+            // Cancel replacement through the inline selector: model and
+            // displayed selection stay on P1, no write, no extra dialog.
             h.ConfirmResult = false;
-            presets[1].Command!.Execute(presets[1].CommandParameter);
+            combo.SelectedItem = PresetChoice(combo, p2.Id);
+            PumpMs(60);
             Assert.Equal(p1.Id, vm.Games.Items.Single(i => i.Name == "G1").PresetId);
             Assert.Empty(h.SavedGames);
             Assert.False(vm.Games.HasStatus);
-            page.GameRow_ContextMenuOpening(row, null!);
-            presets = choose.Items.OfType<MenuItem>().ToArray();
-            Assert.True(presets[0].IsChecked);
-            Assert.False(presets[1].IsChecked);
+            Assert.Equal(p1.Id, ((PresetBindingOption)combo.SelectedItem!).Id);
 
-            // Save failure: error is shown on the Settings page; checks stay as saved.
+            // Save failure: error is shown on the Games page; selection reverts.
             h.ConfirmResult = true;
             h.SaveOk = false;
-            presets[1].Command!.Execute(presets[1].CommandParameter);
+            combo.SelectedItem = PresetChoice(combo, p2.Id);
+            PumpMs(60);
             Assert.Equal(p1.Id, vm.Games.Items.Single(i => i.Name == "G1").PresetId);
             Assert.Equal("error", vm.Games.StatusKind);
             Assert.Equal(vm.Loc["Settings_Games_BindingSaveFailed"], vm.Games.StatusText);
             Assert.True(vm.Games.HasStatus);
             Assert.Equal(string.Empty, vm.Presets.StatusText);
             Assert.Single(h.SavedGames);
-            page.GameRow_ContextMenuOpening(row, null!);
-            presets = choose.Items.OfType<MenuItem>().ToArray();
-            Assert.True(presets[0].IsChecked);
-            Assert.False(presets[1].IsChecked);
+            Assert.Equal(p1.Id, ((PresetBindingOption)combo.SelectedItem!).Id);
 
             // Success saves and updates both pages without a success text.
             h.SaveOk = true;
-            presets[1].Command!.Execute(presets[1].CommandParameter);
+            combo.SelectedItem = PresetChoice(combo, p2.Id);
+            PumpMs(60);
             GameListItemViewModel gameRow = vm.Games.Items.Single(i => i.Name == "G1");
             Assert.Equal(p2.Id, gameRow.PresetId);
             Assert.Contains("Preset: P2", gameRow.StateText, StringComparison.Ordinal);
@@ -693,18 +691,15 @@ public sealed class E17BindingUiTests
             Assert.Equal(string.Empty, vm.Presets.StatusText);
             PumpMs(150);
             row = FindGameRowFor(page, "G1");
-            page.GameRow_ContextMenuOpening(row, null!);
-            choose = ItemByTag(row.ContextMenu!, "choosePreset");
-            presets = choose.Items.OfType<MenuItem>().ToArray();
-            Assert.False(presets[0].IsChecked);
-            Assert.True(presets[1].IsChecked);
+            combo = FindPresetCombo(row);
+            Assert.Equal(p2.Id, ((PresetBindingOption)combo.SelectedItem!).Id);
 
             window.Close();
         });
     }
 
     [Fact]
-    public void PresetMenu_BindingToggle_CancelError_Success_UnbindAll_ErrorsOnPresetsPage()
+    public void BindingAndUnbind_UseOnlyGameRowControls_PresetMenuHasOnlyPresetCommands()
     {
         StaTestHost.Run(() =>
         {
@@ -715,73 +710,72 @@ public sealed class E17BindingUiTests
             using UiHarness h = CreateVm(new VmOptions([p1, p2], [g1, g2]));
             MainViewModel vm = h.Vm;
 
-            var page = new PresetsPage { DataContext = vm };
-            var window = new Window { Width = 1280, Height = 720, Content = page };
-            window.Show();
+            var presetsPage = new PresetsPage { DataContext = vm };
+            var presetsWindow = new Window { Width = 1280, Height = 720, Content = presetsPage };
+            presetsWindow.Show();
             PumpMs(250);
-            ListBox list = (ListBox)page.FindName("PresetList")!;
+            ListBox list = (ListBox)presetsPage.FindName("PresetList")!;
             list.SelectedItem = vm.Presets.Items.Single(p => p.Id == p2.Id);
-            page.PresetList_ContextMenuOpening(list, null!);
-            ContextMenu menu = list.ContextMenu!;
-            MenuItem bind = ItemByTag(menu, "bindToGame");
-            MenuItem[] games = bind.Items.OfType<MenuItem>().ToArray();
-            Assert.Equal(2, games.Length);
-            Assert.False(games[0].IsChecked); // G1 is bound to P1, not P2
-            Assert.False(games[1].IsChecked);
-            Assert.Equal(Visibility.Collapsed, ItemByTag(menu, "unbindAll").Visibility);
+            presetsPage.PresetList_ContextMenuOpening(list, null!);
+            ContextMenu presetMenu = list.ContextMenu!;
+            Assert.Equal(["rename", "duplicate", "delete"],
+                presetMenu.Items.OfType<MenuItem>().Select(i => i.Tag as string).ToArray());
+            Assert.DoesNotContain(presetMenu.Items.OfType<MenuItem>(),
+                i => (i.Tag as string) is "bindToGame" or "unbindAll");
 
-            // Cancelling replacement leaves model and P2's submenu unchecked.
+            var gamesPage = new GamesPage { DataContext = vm };
+            var gamesWindow = new Window { Width = 1280, Height = 720, Content = gamesPage };
+            gamesWindow.Show();
+            PumpMs(250);
+
+            // Replace binding through the in-row selector: cancel, save failure, success.
+            FrameworkElement row = FindGameRowFor(gamesPage, "G1");
+            ComboBox combo = FindPresetCombo(row);
             h.ConfirmResult = false;
-            games[0].Command!.Execute(games[0].CommandParameter);
+            combo.SelectedItem = PresetChoice(combo, p2.Id);
+            PumpMs(60);
             Assert.Equal(p1.Id, vm.Games.Items.Single(i => i.Name == "G1").PresetId);
             Assert.Empty(h.SavedGames);
-            page.PresetList_ContextMenuOpening(list, null!);
-            games = bind.Items.OfType<MenuItem>().ToArray();
-            Assert.False(games[0].IsChecked);
-            Assert.Equal(string.Empty, vm.Presets.StatusText);
+            Assert.Equal(p1.Id, ((PresetBindingOption)combo.SelectedItem!).Id);
 
-            // Save failure: error shown on Presets page, not Settings.
             h.ConfirmResult = true;
             h.SaveOk = false;
-            games[0].Command!.Execute(games[0].CommandParameter);
+            combo.SelectedItem = PresetChoice(combo, p2.Id);
+            PumpMs(60);
             Assert.Equal(p1.Id, vm.Games.Items.Single(i => i.Name == "G1").PresetId);
-            Assert.Equal("error", vm.Presets.StatusKind);
-            Assert.Equal(vm.Loc["Settings_Games_BindingSaveFailed"], vm.Presets.StatusText);
-            Assert.False(vm.Games.HasStatus);
-            page.PresetList_ContextMenuOpening(list, null!);
-            games = bind.Items.OfType<MenuItem>().ToArray();
-            Assert.False(games[0].IsChecked);
+            Assert.Equal("error", vm.Games.StatusKind);
+            Assert.Equal(vm.Loc["Settings_Games_BindingSaveFailed"], vm.Games.StatusText);
+            Assert.True(vm.Games.HasStatus);
+            Assert.Equal(string.Empty, vm.Presets.StatusText);
+            Assert.Single(h.SavedGames);
+            Assert.Equal(p1.Id, ((PresetBindingOption)combo.SelectedItem!).Id);
 
-            // Success: P2 now owns G1; error status is cleared; no success text.
             h.SaveOk = true;
-            games[0].Command!.Execute(games[0].CommandParameter);
+            combo.SelectedItem = PresetChoice(combo, p2.Id);
+            PumpMs(60);
             Assert.Equal(p2.Id, vm.Games.Items.Single(i => i.Name == "G1").PresetId);
             Assert.Equal(string.Empty, vm.Presets.StatusText);
             Assert.False(vm.Games.HasStatus);
             Assert.Contains("G1", vm.Presets.Items.Single(p => p.Id == p2.Id).BoundGamesText, StringComparison.Ordinal);
             Assert.DoesNotContain("G1", vm.Presets.Items.Single(p => p.Id == p1.Id).BoundGamesText, StringComparison.Ordinal);
-            page.PresetList_ContextMenuOpening(list, null!);
-            games = bind.Items.OfType<MenuItem>().ToArray();
-            Assert.True(games[0].IsChecked);
-            Assert.False(games[1].IsChecked);
-            Assert.Equal(Visibility.Visible, ItemByTag(menu, "unbindAll").Visibility);
 
-            // Unbind all requires confirmation (cancel -> unchanged).
-            h.ConfirmResult = false;
-            ItemByTag(menu, "unbindAll").Command!.Execute(ItemByTag(menu, "unbindAll").CommandParameter);
-            Assert.Equal(p2.Id, vm.Games.Items.Single(i => i.Name == "G1").PresetId);
+            // Unlink through the separate row button uses the existing unbind flow,
+            // removes only G1's binding and keeps the library/game entry intact.
+            PumpMs(150);
+            row = FindGameRowFor(gamesPage, "G1");
             int savedBefore = h.SavedGames.Count;
-            page.PresetList_ContextMenuOpening(list, null!);
-            Assert.Equal(Visibility.Visible, ItemByTag(menu, "unbindAll").Visibility);
-
-            h.ConfirmResult = true;
-            ItemByTag(menu, "unbindAll").Command!.Execute(ItemByTag(menu, "unbindAll").CommandParameter);
+            Button unlink = FindAll<Button>(row).Single(b => b.Name == "UnlinkPresetButton");
+            Assert.True(unlink.IsEnabled);
+            unlink.Command!.Execute(unlink.CommandParameter);
             Assert.Null(vm.Games.Items.Single(i => i.Name == "G1").PresetId);
             Assert.Equal(savedBefore + 1, h.SavedGames.Count);
+            Assert.Equal(2, vm.Games.Items.Count);
+            Assert.Equal(2, vm.Presets.Items.Count);
             Assert.Equal(string.Empty, vm.Presets.StatusText);
-            page.PresetList_ContextMenuOpening(list, null!);
-            Assert.Equal(Visibility.Collapsed, ItemByTag(menu, "unbindAll").Visibility);
-            window.Close();
+            Assert.False(vm.Games.HasStatus);
+
+            presetsWindow.Close();
+            gamesWindow.Close();
         });
     }
 
@@ -798,17 +792,16 @@ public sealed class E17BindingUiTests
             MainViewModel vm = h.Vm;
             int writesBefore = h.Channel!.SentWrites.Count;
 
-            var settings = new SettingsPage { DataContext = vm };
+            var settings = new GamesPage { DataContext = vm };
             var mainWindow = new Window { Width = 1280, Height = 720, Content = settings };
             mainWindow.Show();
             PumpMs(250);
 
             FrameworkElement row = FindGameRowFor(settings, "Same"); // first row
-            settings.GameRow_ContextMenuOpening(row, null!);
-            MenuItem choose = ItemByTag(row.ContextMenu!, "choosePreset");
-            MenuItem[] presets = choose.Items.OfType<MenuItem>().ToArray();
-            Assert.Equal(["P1", "P2"], presets.Select(p => p.Header?.ToString()).ToArray());
-            presets[0].Command!.Execute(presets[0].CommandParameter);
+            ComboBox combo = FindPresetCombo(row);
+            Assert.Equal(["P1", "P2"], combo.Items.OfType<PresetBindingOption>().Select(o => o.Name).ToArray());
+            combo.SelectedItem = PresetChoice(combo, p1.Id);
+            PumpMs(60);
 
             GameListItemViewModel rowVm = vm.Games.Items.Single(i => i.Id == g1.Id);
             Assert.Equal(p1.Id, rowVm.PresetId);
@@ -826,13 +819,16 @@ public sealed class E17BindingUiTests
             Assert.Contains(FindAll<TextBlock>(presetsPage), t => t.Text == "Same");
             Assert.Contains(FindAll<TextBlock>(presetsPage), t => t.Text.Contains("540°", StringComparison.Ordinal));
 
-            // Preset menu submenu shows disambiguated labels for duplicate names.
+            // Preset menu contains only preset management commands; game binding
+            // is not duplicated there (single path is the in-row game control).
             ListBox list = (ListBox)presetsPage.FindName("PresetList")!;
             list.SelectedItem = vm.Presets.Items.Single(p => p.Id == p1.Id);
             presetsPage.PresetList_ContextMenuOpening(list, null!);
-            MenuItem bind = ItemByTag(list.ContextMenu!, "bindToGame");
-            string[] labels = bind.Items.OfType<MenuItem>().Select(i => i.Header?.ToString() ?? string.Empty).ToArray();
-            Assert.Equal(["Same (ac)", "Same (ac2)"], labels);
+            ContextMenu presetMenu = list.ContextMenu!;
+            Assert.Equal(["rename", "duplicate", "delete"],
+                presetMenu.Items.OfType<MenuItem>().Select(i => i.Tag as string).ToArray());
+            Assert.DoesNotContain(presetMenu.Items.OfType<MenuItem>(),
+                i => (i.Tag as string) is "bindToGame" or "unbindAll");
             Assert.Equal(writesBefore, h.Channel.SentWrites.Count);
 
             presetsWindow.Close();
@@ -942,8 +938,8 @@ public sealed class E17BindingUiTests
             ContextMenu menu = list.ContextMenu!;
             Assert.Same(second, ItemByTag(menu, "rename").CommandParameter);
             Assert.Same(second, ItemByTag(menu, "delete").CommandParameter);
-            MenuItem bind = ItemByTag(menu, "bindToGame");
-            Assert.Equal(second.Id, ((PresetGameBindingRequest)bind.Items.OfType<MenuItem>().First().CommandParameter!).PresetId);
+            Assert.DoesNotContain(menu.Items.OfType<MenuItem>(),
+                i => (i.Tag as string) is "bindToGame" or "unbindAll");
             Assert.Equal(writesBefore, h.Channel.SentWrites.Count);
             window.Close();
         });
@@ -987,36 +983,18 @@ public sealed class E17BindingUiTests
             ContextMenu menu = list.ContextMenu!;
             MenuItem[] topItems = menu.Items.OfType<MenuItem>().ToArray();
             Assert.Equal(
-                ["Bind to game", "Unbind all", "Rename", "Duplicate", "Delete"],
+                ["Rename", "Duplicate", "Delete"],
                 topItems.Select(i => i.Header?.ToString()).ToArray());
-            Assert.IsType<Separator>(menu.Items[2]);
+            Assert.DoesNotContain(menu.Items.OfType<MenuItem>(),
+                i => (i.Tag as string) is "bindToGame" or "unbindAll");
 
             menu.IsOpen = true;
             PumpMs(150);
             Assert.Contains(FindAll<ScrollViewer>(menu), v => v.Name == "Scroll" && v.MaxHeight == 360);
             Assert.Contains(FindAll<Border>(menu), b => b.Name == "Bd");
 
-            MenuItem bind = ItemByTag(menu, "bindToGame");
-            Assert.Equal(8, bind.Items.Count);
-            Popup popup = (Popup)bind.Template.FindName("PART_Popup", bind);
-            Assert.NotNull(popup);
-            bind.IsSubmenuOpen = true;
-            PumpMs(300);
-            Assert.True(popup.IsOpen);
-            FrameworkElement submenuRoot = (FrameworkElement)popup.Child;
-            Assert.Contains(FindAll<ScrollViewer>(submenuRoot), v => v.Name == "Scroll"
-                && v.MaxHeight == 220
-                && v.VerticalScrollBarVisibility == ScrollBarVisibility.Auto);
-            ScrollViewer submenuScroll = FindAll<ScrollViewer>(submenuRoot).Single(v => v.Name == "Scroll");
-            Assert.True(submenuScroll.ScrollableHeight > 0,
-                $"long submenu should scroll: extent={submenuScroll.ExtentHeight}, viewport={submenuScroll.ViewportHeight}");
-
-            // Checked menu item shows the checkmark; its template has dark parts.
-            MenuItem firstChild = bind.Items.OfType<MenuItem>().First();
-            Assert.True(firstChild.IsChecked);
-            Assert.Contains(FindAll<Border>(submenuRoot), b => b.Name == "Bd");
             Color[] forbidden = [Color.FromRgb(0xF1, 0xF1, 0xF1), Color.FromRgb(0xE2, 0xE3, 0xE3), Colors.White];
-            foreach (DependencyObject element in FindAll<DependencyObject>(menu).Concat(FindAll<DependencyObject>(submenuRoot)))
+            foreach (DependencyObject element in FindAll<DependencyObject>(menu))
             {
                 Color? fill = FillColor(element);
                 if (fill is { } color && forbidden.Contains(color))
@@ -1025,33 +1003,27 @@ public sealed class E17BindingUiTests
                 }
             }
 
-            bind.IsSubmenuOpen = false;
             menu.IsOpen = false;
             presetWindow.Close();
 
-            // Game row submenu likewise lists all 8 presets in a bounded scroller.
-            var settingsPage = new SettingsPage { DataContext = vm };
+            // Game row inline selector lists all 8 real presets (no "No preset"
+            // option); unbind/permission are inline controls, and the context
+            // menu contains only edit/delete.
+            var settingsPage = new GamesPage { DataContext = vm };
             var settingsWindow = new Window { Width = 1280, Height = 720, Content = settingsPage };
             settingsWindow.Show();
             PumpMs(250);
             FrameworkElement row = FindGameRowFor(settingsPage, "Game 1");
+            ComboBox combo = FindPresetCombo(row);
+            Assert.Equal(8, combo.Items.OfType<PresetBindingOption>().Count());
             settingsPage.GameRow_ContextMenuOpening(row, null!);
             ContextMenu gameMenu = row.ContextMenu!;
             gameMenu.IsOpen = true;
             PumpMs(150);
-            MenuItem choose = ItemByTag(gameMenu, "choosePreset");
-            Assert.Equal(8, choose.Items.Count);
-            Popup choosePopup = (Popup)choose.Template.FindName("PART_Popup", choose);
-            Assert.NotNull(choosePopup);
-            choose.IsSubmenuOpen = true;
-            PumpMs(300);
-            FrameworkElement gameSubmenuRoot = (FrameworkElement)choosePopup.Child;
-            ScrollViewer gameScroll = FindAll<ScrollViewer>(gameSubmenuRoot).Single(v => v.Name == "Scroll");
-            Assert.Equal(220, gameScroll.MaxHeight);
-            Assert.Equal(ScrollBarVisibility.Auto, gameScroll.VerticalScrollBarVisibility);
-            Assert.True(gameScroll.ScrollableHeight > 0,
-                $"long preset submenu should scroll: extent={gameScroll.ExtentHeight}, viewport={gameScroll.ViewportHeight}");
-            choose.IsSubmenuOpen = false;
+            Assert.Equal(["edit", "delete"],
+                gameMenu.Items.OfType<MenuItem>().Select(i => i.Tag as string).ToArray());
+            Assert.DoesNotContain(gameMenu.Items.OfType<MenuItem>(),
+                i => (i.Tag as string) is "choosePreset" or "unbind" or "permission");
             gameMenu.IsOpen = false;
             settingsWindow.Close();
         });
@@ -1080,7 +1052,6 @@ public sealed class E17BindingUiTests
             var page = new PresetsPage { DataContext = vm };
             var window = new Window { Width = 1280, Height = 720, Content = page };
             window.Show();
-            window.Activate();
             PumpMs(250);
             ListBox list = (ListBox)page.FindName("PresetList")!;
             list.SelectedItem = vm.Presets.Items[0];
@@ -1088,18 +1059,12 @@ public sealed class E17BindingUiTests
             ContextMenu menu = list.ContextMenu!;
             menu.IsOpen = true;
             PumpMs(200);
-            MenuItem bind = ItemByTag(menu, "bindToGame");
-            bind.Focus();
+            Assert.Equal(["rename", "duplicate", "delete"],
+                menu.Items.OfType<MenuItem>().Select(i => i.Tag as string).ToArray());
+            MenuItem first = menu.Items.OfType<MenuItem>().First();
+            first.Focus();
             PumpMs(100);
-            RaiseKey(bind, Key.Right);
-            PumpMs(200);
-            Assert.True(bind.IsSubmenuOpen, "Right arrow should open the submenu");
-            MenuItem child = bind.Items.OfType<MenuItem>().First();
-            RaiseKey(child, Key.Escape);
-            PumpMs(200);
-            Assert.False(bind.IsSubmenuOpen);
-            Assert.True(menu.IsOpen);
-            RaiseKey(bind, Key.Escape);
+            RaiseKey(first, Key.Escape);
             PumpMs(200);
             Assert.False(menu.IsOpen);
             window.Close();
@@ -1140,8 +1105,8 @@ public sealed class E17BindingUiTests
             Assert.NotNull(boundContainer);
             Assert.NotNull(unboundContainer);
 
-            Border boundCard = FindAll<Border>(boundContainer).First(b => b.Name == "Card");
-            Border unboundCard = FindAll<Border>(unboundContainer).First(b => b.Name == "Card");
+            Border boundCard = FindAll<Border>(boundContainer).First(b => b.Name == "Chrome");
+            Border unboundCard = FindAll<Border>(unboundContainer).First(b => b.Name == "Chrome");
 
             // Cards have no fixed Height (auto height with a minimum).
             Assert.True(double.IsNaN(boundCard.Height));
@@ -1174,10 +1139,12 @@ public sealed class E17BindingUiTests
             Assert.DoesNotContain(unboundVisibleTexts, t => t.Contains("Assetto", StringComparison.Ordinal));
             Assert.DoesNotContain(FindAll<System.Windows.Shapes.Path>(unboundContainer), p => p.IsVisible);
 
-            // The bound-games menu action is unchanged.
+            // Bound-game information stays on the card; binding management is
+            // not duplicated in the preset context menu.
             list.SelectedItem = boundItem;
             page.PresetList_ContextMenuOpening(list, null!);
-            Assert.Equal("Unbind all", ItemByTag(list.ContextMenu!, "unbindAll").Header?.ToString());
+            Assert.Equal(["rename", "duplicate", "delete"],
+                list.ContextMenu!.Items.OfType<MenuItem>().Select(i => i.Tag as string).ToArray());
             window.Close();
         });
     }
@@ -1226,7 +1193,7 @@ public sealed class E17BindingUiTests
             MainViewModel vm = h.Vm;
             int writesBefore = h.Channel!.SentWrites.Count;
 
-            var settingsPage = new SettingsPage { DataContext = vm };
+            var settingsPage = new GamesPage { DataContext = vm };
             var settingsWindow = new Window { Width = 1280, Height = 720, Content = settingsPage };
             settingsWindow.Show();
             PumpMs(250);
@@ -1270,10 +1237,10 @@ public sealed class E17BindingUiTests
         {
             using UiHarness h = CreateVm(new VmOptions([FullPreset("P1")], [Game("G1", @"C:\Games\g1.exe")]));
             MainViewModel vm = h.Vm;
-            var page = new SettingsPage { DataContext = vm };
+            var page = new GamesPage { DataContext = vm };
             var window = new Window { Width = 1280, Height = 720, Content = page };
             window.Show();
-            window.Activate();
+            UiTestSupport.EnsureWindowActiveForWpf(window);
             PumpMs(250);
 
             FrameworkElement rowElement = FindGameRowFor(page, "G1");
@@ -1288,7 +1255,10 @@ public sealed class E17BindingUiTests
             RaiseKey(row, Key.Apps);
             PumpMs(200);
             Assert.True(row.ContextMenu!.IsOpen, "Menu key should open the game-row context menu");
-            Assert.Equal("P1", ItemByTag(row.ContextMenu, "choosePreset").Items.OfType<MenuItem>().Single().Header?.ToString());
+            Assert.Equal(["edit", "delete"],
+                row.ContextMenu.Items.OfType<MenuItem>().Select(i => i.Tag as string).ToArray());
+            Assert.DoesNotContain(row.ContextMenu.Items.OfType<MenuItem>(),
+                i => (i.Tag as string) is "choosePreset" or "unbind" or "permission");
             row.ContextMenu.IsOpen = false;
             PumpMs(100);
 
@@ -1310,10 +1280,10 @@ public sealed class E17BindingUiTests
             GameEntry g2 = Game("G2", @"C:\Games\g2.exe");
             using UiHarness h = CreateVm(new VmOptions([p1], [g1, g2], Connect: true));
             MainViewModel vm = h.Vm;
-            var page = new SettingsPage { DataContext = vm };
+            var page = new GamesPage { DataContext = vm };
             var window = new Window { Width = 1280, Height = 720, Content = page };
             window.Show();
-            window.Activate();
+            UiTestSupport.EnsureWindowActiveForWpf(window);
             PumpMs(250);
 
             int writesBefore = h.Channel!.SentWrites.Count;
@@ -1326,23 +1296,25 @@ public sealed class E17BindingUiTests
 
             Border SelectionBorder(Grid row) =>
                 FindAll<Border>(row).First(b => b.Name == "RowSelectionBorder");
-            StackPanel RowContent(Grid row) =>
-                FindAll<StackPanel>(row).First(s => s.Name == "GameRowContent");
+            FrameworkElement RowContent(Grid row) =>
+                FindAll<FrameworkElement>(row).First(s => s.Name == "GameRowContent");
 
-            Assert.Equal(new Thickness(10, 4, 10, 4), RowContent(row1).Margin);
-            Assert.Equal(new Thickness(10, 4, 10, 4), RowContent(row2).Margin);
+            Assert.Equal(new Thickness(10, 8, 10, 8), RowContent(row1).Margin);
+            Assert.Equal(new Thickness(10, 8, 10, 8), RowContent(row2).Margin);
             TextBlock text2 = FindAll<TextBlock>(RowContent(row2)).First();
             double textXBefore = text2.TranslatePoint(new Point(0, 0), row2).X;
             double rowHeightBefore = row2.ActualHeight;
             Assert.Equal(Colors.Transparent, ((SolidColorBrush)SelectionBorder(row1).BorderBrush).Color);
 
+            UiTestSupport.EnsureWindowActiveForWpf(window);
             page.GameRow_PreviewMouseLeftButtonDown(
                 row2, new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left));
-            PumpMs(100);
+            UiTestSupport.PumpUntil(() => row2.IsKeyboardFocused, "row2 receives keyboard focus after selection");
             Assert.True(item2.IsSelected);
             Assert.False(item1.IsSelected);
             Assert.True(row2.IsKeyboardFocused);
-            Assert.Equal(Color.FromRgb(0xA7, 0xF6, 0x17), ((SolidColorBrush)SelectionBorder(row2).BorderBrush).Color);
+            Color accent = ((SolidColorBrush)Application.Current!.FindResource("AccentBrush")).Color;
+            Assert.Equal(accent, ((SolidColorBrush)SelectionBorder(row2).BorderBrush).Color);
             Assert.Equal(new Thickness(2), SelectionBorder(row2).BorderThickness);
             Assert.Equal(textXBefore, text2.TranslatePoint(new Point(0, 0), row2).X, precision: 3);
             Assert.Equal(rowHeightBefore, row2.ActualHeight, precision: 3);
@@ -1352,11 +1324,12 @@ public sealed class E17BindingUiTests
             PumpMs(100);
             Assert.True(item1.IsSelected);
             Assert.False(item2.IsSelected);
-            Assert.Equal(Color.FromRgb(0xA7, 0xF6, 0x17), ((SolidColorBrush)SelectionBorder(row1).BorderBrush).Color);
+            Assert.Equal(accent, ((SolidColorBrush)SelectionBorder(row1).BorderBrush).Color);
             Assert.Equal(Colors.Transparent, ((SolidColorBrush)SelectionBorder(row2).BorderBrush).Color);
 
+            UiTestSupport.EnsureWindowActiveForWpf(window);
             Assert.True(row2.Focus());
-            PumpMs(100);
+            UiTestSupport.PumpUntil(() => row2.IsKeyboardFocused && item2.IsSelected, "row2 keyboard focus selects row2");
             Assert.True(item2.IsSelected);
             Assert.False(item1.IsSelected);
             Assert.Single(vm.Games.Items, i => i.IsSelected);
@@ -1380,7 +1353,7 @@ public sealed class E17BindingUiTests
                 [Game("G1", @"C:\Games\g1.exe"), Game("G2", @"C:\Games\g2.exe"), Game("G3", @"C:\Games\g3.exe")],
                 Connect: true));
             MainViewModel vm = h.Vm;
-            var page = new SettingsPage { DataContext = vm };
+            var page = new GamesPage { DataContext = vm };
             var window = new Window { Width = 1280, Height = 720, Content = page };
             window.Show();
             PumpMs(250);

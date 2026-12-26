@@ -34,7 +34,7 @@ public sealed class ProductionChainTests
         try
         {
             var loc = new LocalizationService("en");
-            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session, 15.0, _ => { });
+            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, session);
             body(new Harness(channel, session, vm));
         }
         finally
@@ -232,7 +232,7 @@ public sealed class ProductionChainTests
     }
 
     [Fact]
-    public void CenterAndSegment_CommandsReachFakeHid()
+    public void CenterAndMotionRange_CommandsReachFakeHid()
     {
         RunOnSta(registered: false, h =>
         {
@@ -241,9 +241,9 @@ public sealed class ProductionChainTests
             PumpUntil(() => h.Channel.GenericCommands.Contains(0x04), "ResetCenter packet 0x04 sent");
             Assert.Contains(h.Vm.Diagnostics.VisibleEntries, e => e.MessageKey == "Diag_MsgCenterSent");
 
-            h.Vm.SetMotionRangeSegmentCommand.Execute("720");
+            h.Vm.Effects.MotionRange = 720;
             PumpUntil(() => h.Channel.SentWrites.Any(w => w.Field == FieldId.MotionRange && w.Value == 720),
-                "segment MotionRange packet");
+                "MotionRange packet");
             PumpMs(1200);
             Assert.Equal(720, h.Vm.Effects.MotionRange);
             Assert.Equal(720, h.Vm.MotionRangeValue);
@@ -364,10 +364,11 @@ public sealed class ProductionChainTests
             Assert.True(vm.Periphery.ResetCenterZ0On);
             Assert.Equal(2, vm.Engineering.SpeedBufferSize);
 
-            // Page switches must not lose or revert anything.
-            vm.NavigateCommand.Execute("effects");
+            // Page/tab switches must not lose or revert anything.
+            vm.NavigateCommand.Execute("base-settings");
+            vm.SelectBaseTabCommand.Execute("effects");
             PumpMs(200);
-            vm.NavigateCommand.Execute("engineering");
+            vm.SelectBaseTabCommand.Execute("engineering");
             PumpMs(200);
             vm.NavigateCommand.Execute("main");
             PumpMs(200);
@@ -469,7 +470,7 @@ public sealed class ProductionChainTests
 
             var session2 = new FFBeastSession(new FakeHidTransport(h.Channel));
             var vm2 = TestVms.Create(new LocalizationService("en"), "main",
-                _ => { }, _ => { }, session2, 15.0, _ => { });
+                _ => { }, _ => { }, session2);
             h.Channel.ReconnectAsNewGeneration();
             int writesBeforeConnect = h.Channel.SentWrites.Count;
             Assert.True(Task.Run(() => session2.Connect()).Result);
@@ -636,9 +637,14 @@ public sealed class ProductionChainTests
             window.Show();
             PumpMs(400);
 
-            var box = FindByName<TextBox>(page, "MotionRangeTextBox")!;
+            var field = FindByName<RacingHub.App.Views.Controls.SliderField>(page, "MainMotionRangeField");
+            Assert.NotNull(field);
+            var box = FindByName<TextBox>(field!, "ValueTextBox")!;
+            var slider = FindByName<Slider>(field!, "ValueSlider")!;
             Assert.NotNull(box);
+            Assert.NotNull(slider);
             Assert.Equal("540", box!.Text);
+            Assert.Equal(540, slider.Value);
 
             long[] MotionPackets() => h.Channel.SentWrites
                 .Where(w => w.Field == FieldId.MotionRange).Select(w => w.Value).ToArray();
@@ -659,16 +665,19 @@ public sealed class ProductionChainTests
             Assert.Equal("720", box.Text);
             Assert.Single(MotionPackets(), v => v == 720);
 
-            // Binding liveness (audit experiment): programmatic + segment
+            // Binding liveness (audit experiment): programmatic + real slider
             // changes must keep moving the number after the manual commit.
             EditExpectApplied(h, () => h.Vm.Effects.MotionRange = 540, FieldId.MotionRange, 0, 540,
                 () => h.Vm.Effects.MotionRange);
             PumpMs(300);
             Assert.Equal("540", box.Text);
 
-            h.Vm.SetMotionRangeSegmentCommand.Execute("360");
+            // Genuine slider interaction (not a VM call) updates the field and
+            // reaches the device through the same writer path.
+            slider.Value = 360;
             PumpUntil(() => MotionPackets().Contains(360), "MotionRange 360 packet");
             PumpMs(1200);
+            Assert.Equal(360, h.Vm.Effects.MotionRange);
             Assert.Equal("360", box.Text);
 
             // Invalid manual entry: silent rollback, no packet, no journal noise.
@@ -815,13 +824,12 @@ public sealed class ProductionChainTests
             EditExpectApplied(h, () => vm.Effects.MotionRange = 2700,
                 FieldId.MotionRange, 0, 2700, () => vm.Effects.MotionRange);
 
-            var page = new RacingHub.App.Views.EffectsPage { DataContext = vm };
-            var window = new Window { Content = page, Width = 1200, Height = 800 };
+            var page = new RacingHub.App.Views.MainPage { DataContext = vm };
+            var window = new Window { Content = page, Width = 1280, Height = 720 };
             window.Show();
             PumpMs(500);
 
-            var field = (RacingHub.App.Views.Controls.SliderField)
-                FindAllOfType(page, typeof(RacingHub.App.Views.Controls.SliderField))[0];
+            var field = (RacingHub.App.Views.Controls.SliderField)page.FindName("MainMotionRangeField")!;
             var slider = FindByName<Slider>(field, "ValueSlider")!;
             var box = FindByName<TextBox>(field, "ValueTextBox")!;
             Assert.Equal(2700, field.Value);
@@ -867,13 +875,12 @@ public sealed class ProductionChainTests
             MainViewModel vm = h.Vm;
             Assert.Equal(1080, vm.Effects.MotionRangeMaximum);
 
-            var page = new RacingHub.App.Views.EffectsPage { DataContext = vm };
-            var window = new Window { Content = page, Width = 1200, Height = 800 };
+            var page = new RacingHub.App.Views.MainPage { DataContext = vm };
+            var window = new Window { Content = page, Width = 1280, Height = 720 };
             window.Show();
             PumpMs(500);
 
-            var field = (RacingHub.App.Views.Controls.SliderField)
-                FindAllOfType(page, typeof(RacingHub.App.Views.Controls.SliderField))[0];
+            var field = (RacingHub.App.Views.Controls.SliderField)page.FindName("MainMotionRangeField")!;
             var box = FindByName<TextBox>(field, "ValueTextBox")!;
             Assert.Equal(1080, ((RacingHub.App.Views.Controls.NumericValueBox)box).Maximum);
 
@@ -1291,7 +1298,7 @@ public sealed class ProductionChainTests
             var channel = new FakeHidChannel(registered: true);
             using var session = new FFBeastSession(new FakeHidTransport(channel));
             Assert.True(Task.Run(() => session.Connect()).Result);
-            var vm = TestVms.Create(new LocalizationService("ru"), "main", _ => { }, _ => { }, session, 15.0, _ => { });
+            var vm = TestVms.Create(new LocalizationService("ru"), "main", _ => { }, _ => { }, session);
             Guid generation = session.CurrentGeneration;
             var shown = new List<(string Title, string Message, string Apply, string Cancel)>();
             vm.ConfirmationDialogOverride = (title, message, apply, cancel) =>
@@ -1431,10 +1438,11 @@ public sealed class ProductionChainTests
             Assert.Equal("Will apply after Save & reboot", vm.SaveStatusText);
 
             // Tab switches must not lose the warning.
-            vm.NavigateCommand.Execute("effects");
+            vm.NavigateCommand.Execute("base-settings");
+            vm.SelectBaseTabCommand.Execute("effects");
             PumpMs(300);
             Assert.Equal("Will apply after Save & reboot", vm.SaveStatusText);
-            vm.NavigateCommand.Execute("engineering");
+            vm.SelectBaseTabCommand.Execute("engineering");
             PumpMs(300);
             Assert.Equal("Will apply after Save & reboot", vm.SaveStatusText);
             vm.NavigateCommand.Execute("main");
@@ -1680,6 +1688,10 @@ internal static class StaTestHost
             try { job(); } catch { /* jobs capture their own failures */ }
             finally
             {
+                // Release only input tracked as pressed by this test helper and
+                // clear WPF capture/focus while the test window may still exist;
+                // never emit unconditional global cleanup events.
+                try { UiTestSupport.CleanupAfterTest(); } catch { }
                 // Never leak test windows when an assertion fails before the
                 // test's own Close() (E18.4: observed leftover Settings windows).
                 try
@@ -1688,7 +1700,12 @@ internal static class StaTestHost
                     {
                         foreach (Window window in Application.Current.Windows.Cast<Window>().ToArray())
                         {
-                            try { window.Close(); } catch { }
+                            try
+                            {
+                                window.Topmost = false;
+                                window.Close();
+                            }
+                            catch { }
                         }
                     }
                 }
@@ -1714,6 +1731,8 @@ internal static class StaTestHost
             "pack://application:,,,/RacingHub;component/Resources/Colors.xaml",
             "pack://application:,,,/RacingHub;component/Resources/Typography.xaml",
             "pack://application:,,,/RacingHub;component/Resources/Geometry.xaml",
+            "pack://application:,,,/RacingHub;component/Resources/Styles/Icons.xaml",
+            "pack://application:,,,/RacingHub;component/Resources/Elevation.xaml",
             "pack://application:,,,/RacingHub;component/Resources/Controls.xaml",
         })
         {

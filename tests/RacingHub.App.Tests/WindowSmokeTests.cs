@@ -59,12 +59,16 @@ public sealed class WindowSmokeTests
             UserControl[] pages =
             [
                 new MainPage { DataContext = vm },
+                new BaseSettingsPage { DataContext = vm },
                 new EffectsPage { DataContext = vm },
                 new EngineeringPage { DataContext = vm },
+                new BackupPage { DataContext = vm },
                 new PeripheryPage { DataContext = vm },
                 new DiagnosticsPage { DataContext = vm },
                 new AboutPage { DataContext = vm },
+                new ProfilesPage { DataContext = vm },
                 new PresetsPage { DataContext = vm },
+                new GamesPage { DataContext = vm },
                 new SettingsPage { DataContext = vm },
                 new PedalsPage { DataContext = vm },
             ];
@@ -126,7 +130,7 @@ public sealed class WindowSmokeTests
     }
 
     [Fact]
-    public void MainWindow_StandardFrame_BrandLogo34_AndNoCustomCaptionButtons()
+    public void MainWindow_StandardFrame_BrandHeader_AndNoCustomCaptionButtons()
     {
         StaTestHost.Run(() =>
         {
@@ -136,6 +140,7 @@ public sealed class WindowSmokeTests
 
             Assert.Null(System.Windows.Shell.WindowChrome.GetWindowChrome(window));
             Assert.Null(window.FindName("MaximizeRestoreButton"));
+            Assert.NotNull(window.FindName("BrandLogoSlot"));
             window.Show();
             PumpMs(150);
 
@@ -158,10 +163,10 @@ public sealed class WindowSmokeTests
             }
 
             var brand = Descendants<TextBlock>(window)
-                .Where(t => t.Text is "RACING" or " HUB")
+                .Where(t => t.Text == "FFBeast Racing Hub")
                 .ToList();
-            Assert.Equal(2, brand.Count);
-            Assert.All(brand, t => Assert.Equal(34, t.FontSize));
+            Assert.Single(brand);
+            Assert.True(brand[0].FontSize >= 22, $"Brand font size {brand[0].FontSize}");
             Assert.Contains(Descendants<TextBlock>(window), t => t.Text == "Racing Pedals");
             Assert.Contains(Descendants<TextBlock>(window), t => t.Text == "FFBeast");
 
@@ -285,22 +290,15 @@ public sealed class WindowSmokeTests
 
             var dialog = new WelcomeDialog { DataContext = vm, Owner = main };
             var closed = false;
-            var timer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher.CurrentDispatcher)
+            ModalTestGuard.Result result = ModalTestGuard.ShowModal(dialog, d =>
             {
-                Interval = TimeSpan.FromMilliseconds(300),
-            };
-            timer.Tick += (_, _) =>
-            {
-                timer.Stop();
-                var cancel = (Button)dialog.FindName("CancelButton")!;
+                var cancel = (Button)d.FindName("CancelButton")!;
                 cancel.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 closed = true;
-            };
-            timer.Start();
+            });
 
-            dialog.ShowDialog();
-            timer.Stop();
-
+            Assert.Null(result.Failure);
+            Assert.False(result.TimedOut, "welcome dialog did not close within timeout");
             Assert.True(closed);
             Assert.False(dialog.DialogResult == true);
             Assert.False(dialog.IsVisible);
@@ -550,13 +548,17 @@ public sealed class WindowSmokeTests
 
             var loc = new LocalizationService("ru");
             MainViewModel MakeVm(FFBeast.Core.Session.FFBeastSession? session)
-                => TestVms.Create(loc, "main", _ => { }, _ => { }, session, 15.0, _ => { });
+                => TestVms.Create(loc, "main", _ => { }, _ => { }, session);
 
-            void Render(MainViewModel vm, string pageKey, string fileName)
+            void Render(MainViewModel vm, string pageKey, string fileName, string? baseTab = null)
             {
                 var window = new MainWindow { DataContext = vm, Width = 1280, Height = 800 };
                 window.Show();
                 vm.NavigateCommand.Execute(pageKey);
+                if (baseTab is not null)
+                {
+                    vm.SelectBaseTabCommand.Execute(baseTab);
+                }
                 var frame = new DispatcherFrame();
                 var timer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher.CurrentDispatcher)
                 {
@@ -593,7 +595,7 @@ public sealed class WindowSmokeTests
             // Disconnected (no session/snapshot): dashes, grey disabled controls.
             Render(MakeVm(null), "main", "disconnected-main.png");
             var enLoc = new LocalizationService("en");
-            var enVm = TestVms.Create(enLoc, "main", _ => { }, _ => { }, null, 15.0, _ => { });
+            var enVm = TestVms.Create(enLoc, "main", _ => { }, _ => { }, null);
             Render(enVm, "main", "disconnected-en-main.png");
             Render(MakeVm(null), "periphery", "disconnected-periphery.png");
 
@@ -607,8 +609,8 @@ public sealed class WindowSmokeTests
                 var vm = MakeVm(session);
                 vm.ShowSnapshot(session.Snapshot);
                 Render(vm, "main", $"{tag}-main.png");
-                Render(vm, "effects", $"{tag}-effects.png");
-                Render(vm, "engineering", $"{tag}-engineering.png");
+                Render(vm, "base-settings", $"{tag}-effects.png", "effects");
+                Render(vm, "base-settings", $"{tag}-engineering.png", "engineering");
                 Render(vm, "periphery", $"{tag}-periphery.png");
                 Render(vm, "diagnostics", $"{tag}-diagnostics.png");
             }

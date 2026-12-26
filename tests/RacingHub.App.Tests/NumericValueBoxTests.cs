@@ -117,6 +117,50 @@ public sealed class NumericValueBoxTests
     }
 
     [Fact]
+    public void Enter_CommitAndInvalidRollback_ClearSelectionAndFocus_NoSecondWriteOnLostFocus()
+    {
+        StaTestHost.Run(() =>
+        {
+            var window = new Window();
+            SliderField field = ShowField(window, 0, 100, 50);
+            var textBox = FindByName<TextBox>(field, "ValueTextBox")!;
+            var valueChanges = new List<double>();
+            DependencyPropertyDescriptor dpd = DependencyPropertyDescriptor.FromProperty(
+                SliderField.ValueProperty, typeof(SliderField));
+            dpd.AddValueChanged(field, (_, _) => valueChanges.Add(field.Value));
+
+            textBox.Focus();
+            PumpMs(100);
+            textBox.Text = "72";
+            RaiseEnter(textBox);
+            Assert.Equal(72, field.Value);
+            Assert.Equal("72", textBox.Text);
+            Assert.False(textBox.IsKeyboardFocused, "Enter must clear keyboard focus");
+            Assert.Equal(0, textBox.SelectionLength);
+            Assert.Equal(1, valueChanges.Count(v => v == 72));
+
+            // Natural LostFocus after Enter must not write the value again.
+            RaiseLostFocus(textBox);
+            Assert.Equal(1, valueChanges.Count(v => v == 72));
+
+            // Invalid Enter rolls back, clears selection/focus and writes nothing.
+            int changesBeforeInvalid = valueChanges.Count;
+            textBox.Focus();
+            PumpMs(100);
+            textBox.Text = "9999";
+            RaiseEnter(textBox);
+            Assert.Equal(72, field.Value);
+            Assert.Equal("72", textBox.Text);
+            Assert.False(textBox.IsKeyboardFocused, "invalid Enter must also clear keyboard focus");
+            Assert.Equal(0, textBox.SelectionLength);
+            RaiseLostFocus(textBox);
+            Assert.Equal(changesBeforeInvalid, valueChanges.Count);
+
+            window.Close();
+        });
+    }
+
+    [Fact]
     public void SliderField_BindingLiveness_AfterLostFocusInvalidAndNoopCommits()
     {
         StaTestHost.Run(() =>
@@ -448,8 +492,10 @@ public sealed class NumericValueBoxTests
             // Fix6-fix1: native highlight transparent (it is drawn over glyphs);
             // the accent background is painted by the template rectangle and
             // verified by pixels below, glyphs keep the dark selection brush.
+            _ = StaTestHost.EnsureApplication();
+            Color TokenColor(string key) => ((SolidColorBrush)Application.Current!.FindResource(key)).Color;
             Assert.Equal(Brushes.Transparent, box.SelectionBrush);
-            Assert.Equal(Color.FromRgb(0x02, 0x05, 0x08),
+            Assert.Equal(TokenColor("OnAccentBrush"),
                 ((SolidColorBrush)box.SelectionTextBrush!).Color);
 
             static Color TopMiddlePixel(Window win, NumericValueBox b)
@@ -469,14 +515,14 @@ public sealed class NumericValueBoxTests
             }
 
             Color unfocused = TopMiddlePixel(window, box);
-            Assert.Equal(Color.FromRgb(0x40, 0x53, 0x5E), unfocused);
+            Assert.Equal(TokenColor("InputBorderBrush"), unfocused);
 
             box.Focus();
             PumpMs(300);
             Assert.True(box.IsFocused || box.IsKeyboardFocused);
             Assert.Equal(new Thickness(1), box.BorderThickness);
             Color focused = TopMiddlePixel(window, box);
-            Assert.Equal(Color.FromRgb(0xA7, 0xF6, 0x17), focused);
+            Assert.Equal(TokenColor("AccentBrush"), focused);
 
             // Actual pixels (fix6-fix1 acceptance): the selected number must
             // render as dark glyphs on a pure accent background — property
@@ -503,12 +549,12 @@ public sealed class NumericValueBoxTests
                 return count;
             }
 
-            int accentPixels = CountExact(Color.FromRgb(0xA7, 0xF6, 0x17));
-            int darkGlyphPixels = CountExact(Color.FromRgb(0x02, 0x05, 0x08));
+            int accentPixels = CountExact(TokenColor("ActiveSurfaceBrush"));
+            int selectedGlyphPixels = CountExact(TokenColor("OnAccentBrush"));
             Assert.True(accentPixels >= 400,
-                $"selection background/border pixels too few: {accentPixels}");
-            Assert.True(darkGlyphPixels >= 20,
-                $"selected glyphs must render in #020508, found {darkGlyphPixels} such pixels");
+                $"selection background pixels too few: {accentPixels}");
+            Assert.True(selectedGlyphPixels >= 20,
+                $"selected glyphs must render in OnAccentBrush, found {selectedGlyphPixels} such pixels");
 
             window.Close();
         });

@@ -448,14 +448,14 @@ public sealed class E17GamesUiTests
         var loc = new LocalizationService("en");
         var initial = new AppSettings { Language = "en", Games = [.. games] };
         return TestVms.Create(
-            loc, "settings", _ => { }, _ => { },
-            session, 15.0, _ => { },
+            loc, "profiles", _ => { }, _ => { },
+            session,
             initialAppSettings: initial,
             saveGames: saveGames);
     }
 
     [Fact]
-    public void SettingsPage_ThreeColumns_LanguageComboAndToggle_RendersSizes()
+    public void SettingsPage_NoGamesManagement_LanguageComboOnly_RendersSizes()
     {
         StaTestHost.Run(() =>
         {
@@ -483,22 +483,23 @@ public sealed class E17GamesUiTests
                 var combo = (ComboBox)page.FindName("LanguageCombo");
                 Assert.NotNull(combo);
                 Assert.Equal(1, combo.SelectedIndex); // en VM
-                ToggleField toggle = FindToggle(page, "Auto-apply presets")
-                    ?? throw new InvalidOperationException("auto-apply presets toggle not found");
-                Assert.True(toggle.IsEnabled); // E18.2: toggle activated
-                Assert.Equal("Auto-apply presets", toggle.LabelText);
+                Assert.Null(page.FindName("AutoProfilesToggle"));
+                Assert.Null(page.FindName("GamesStatusText"));
+                Assert.DoesNotContain(FindAll<FrameworkElement>(page),
+                    fe => fe is ComboBox && fe.Name == "GamePresetCombo");
+                Assert.DoesNotContain(FindAll<FrameworkElement>(page),
+                    fe => fe.ContextMenu is not null && fe.DataContext is GameListItemViewModel);
+                Assert.Null(FindByAutomationName(page, "+ Add game"));
 
                 string png = Render(window, tag);
                 Assert.True(File.Exists(png), png);
                 window.Close();
             }
-
-            vm.Games.Items.Clear();
         });
     }
 
     [Fact]
-    public void SettingsPage_AutoApplyPresets_RenamedWithPersistentHint_PinnedBottom_RuEn()
+    public void GamesPage_AutoApplyPresets_RenamedWithPersistentHint_AboveList_RuEn()
     {
         StaTestHost.Run(() =>
         {
@@ -517,12 +518,12 @@ public sealed class E17GamesUiTests
                     var initial = new AppSettings { Language = language, Games = [.. games] };
                     var vm = TestVms.Create(
                         loc, "settings", _ => { }, _ => { },
-                        null, 15.0, _ => { },
+                        null,
                         initialAppSettings: initial);
                     vm.WindowWidth = w;
                     vm.WindowHeight = h;
 
-                    var page = new SettingsPage { DataContext = vm };
+                    var page = new GamesPage { DataContext = vm };
                     var window = new Window { Width = w, Height = h, Content = page };
                     window.Show();
                     PumpMs(300);
@@ -545,7 +546,7 @@ public sealed class E17GamesUiTests
                     Assert.True(hint.IsVisible);
                     Assert.Equal(TextWrapping.Wrap, hint.TextWrapping);
                     Assert.Equal(
-                        Color.FromRgb(0xAA, 0xB9, 0xC0),
+                        ((SolidColorBrush)Application.Current!.FindResource("SecondaryTextBrush")).Color,
                         ((SolidColorBrush)hint.Foreground).Color);
 
                     Rect toggleRect = Bounds(toggle, page);
@@ -557,19 +558,19 @@ public sealed class E17GamesUiTests
                     Assert.True(hintRect.Bottom <= h - 1,
                         $"hint overflows bottom at {w}x{h} ({language})");
 
-                    // Only the games list scrolls; toggle + hint are pinned below it.
+                    // Only the games list scrolls; toggle + hint stay above it.
                     FrameworkElement row = FindAll<FrameworkElement>(page).First(fe =>
                         fe.ContextMenu is not null && fe.DataContext is GameListItemViewModel);
                     ScrollViewer listScroll = FindAncestor<ScrollViewer>(row)
                         ?? throw new InvalidOperationException("games list ScrollViewer not found");
                     Assert.Equal(ScrollBarVisibility.Auto, listScroll.VerticalScrollBarVisibility);
                     Rect scrollRect = Bounds(listScroll, page);
-                    Assert.True(scrollRect.Bottom <= toggleRect.Top + 1,
-                        $"games list overlaps fixed bottom block at {w}x{h} ({language})");
+                    Assert.True(scrollRect.Top >= hintRect.Bottom - 1,
+                        $"games list overlaps auto-apply block at {w}x{h} ({language})");
                     Assert.Null(FindAncestor<ScrollViewer>(toggle));
                     Assert.Null(FindAncestor<ScrollViewer>(hint));
 
-                    string png = Render(window, $"settings-auto-{language}-{tag}");
+                    string png = Render(window, $"games-auto-{language}-{tag}");
                     Assert.True(File.Exists(png), png);
                     window.Close();
                 }
@@ -615,7 +616,7 @@ public sealed class E17GamesUiTests
             ]);
             vm.ConfirmationDialogOverride = (_, _, _, _) => true;
 
-            var page = new SettingsPage { DataContext = vm };
+            var page = new GamesPage { DataContext = vm };
             var window = new Window { Width = 1280, Height = 720, Content = page };
             window.Show();
             PumpMs(300);
@@ -631,17 +632,13 @@ public sealed class E17GamesUiTests
             PumpMs(200);
 
             MenuItem[] items = row.ContextMenu.Items.OfType<MenuItem>().ToArray();
-            Assert.Equal(5, items.Length);
-            Assert.IsType<Separator>(row.ContextMenu.Items[3]);
-            Assert.Equal("Choose preset", items[0].Header?.ToString());
-            Assert.Equal("Unbind", items[1].Header?.ToString());
-            Assert.Equal("Power Limit permission", items[2].Header?.ToString());
-            Assert.False(items[2].IsEnabled); // no bound preset yet
-            Assert.Equal("Edit", items[3].Header?.ToString());
-            Assert.Equal("Delete", items[4].Header?.ToString());
+            Assert.Equal(2, items.Length);
+            Assert.Equal("Edit", items[0].Header?.ToString());
+            Assert.Equal("Delete", items[1].Header?.ToString());
+            Assert.DoesNotContain(items, i => (i.Tag as string) is "choosePreset" or "unbind" or "permission");
 
             // «Изменить» opens the inline editor for the row.
-            items[3].Command?.Execute(items[3].CommandParameter);
+            items[0].Command?.Execute(items[0].CommandParameter);
             Assert.True(vm.Games.Items[0].IsEditing);
             vm.Games.CancelEditGameCommand.Execute(vm.Games.Items[0]);
             Assert.False(vm.Games.Items[0].IsEditing);
@@ -652,14 +649,11 @@ public sealed class E17GamesUiTests
             PumpMs(200);
             page.GameRow_ContextMenuOpening(row, null!);
             PumpMs(100);
-            Assert.Equal("Выбрать пресет", items[0].Header?.ToString());
-            Assert.Equal("Снять привязку", items[1].Header?.ToString());
-            Assert.Equal("Разрешение Power Limit", items[2].Header?.ToString());
-            Assert.Equal("Изменить", items[3].Header?.ToString());
-            Assert.Equal("Удалить", items[4].Header?.ToString());
+            Assert.Equal("Изменить", items[0].Header?.ToString());
+            Assert.Equal("Удалить", items[1].Header?.ToString());
 
             // «Удалить» goes through the shared confirmation and removes the game.
-            items[4].Command?.Execute(items[4].CommandParameter);
+            items[1].Command?.Execute(items[1].CommandParameter);
             PumpMs(100);
             row.ContextMenu.IsOpen = false;
             Assert.Empty(vm.Games.Items);
@@ -680,7 +674,7 @@ public sealed class E17GamesUiTests
             saveGames: _ => saveOk);
             vm.GameEditDialogOverride = _ => new GameEditResult("New Game", @"C:\Games\new\new.exe");
 
-            var page = new SettingsPage { DataContext = vm };
+            var page = new GamesPage { DataContext = vm };
             var window = new Window { Width = 1280, Height = 720, Content = page };
             window.Show();
             PumpMs(300);
@@ -719,7 +713,7 @@ public sealed class E17GamesUiTests
                 new GameEntry { Id = Guid.NewGuid(), Name = "Assetto Corsa", ExecutablePath = @"C:\Games\ac\acs.exe" },
             ]);
 
-            var page = new SettingsPage { DataContext = vm };
+            var page = new GamesPage { DataContext = vm };
             var window = new Window { Width = 1280, Height = 720, Content = page };
             window.Show();
             PumpMs(300);
@@ -769,7 +763,7 @@ public sealed class E17GamesUiTests
             };
             var vm = TestVms.Create(
                 loc, "settings", _ => { }, _ => { },
-                null, 15.0, _ => { },
+                null,
                 initialAppSettings: initial);
             vm.Settings.SetWheelCenterControllerDeviceName("device-1", "Fanatec ClubSport Racing Wheel V2 Pro");
 
@@ -838,7 +832,7 @@ public sealed class E17GamesUiTests
                     };
                     var vm = TestVms.Create(
                         loc, "settings", _ => { }, _ => { },
-                        null, 15.0, _ => { },
+                        null,
                         initialAppSettings: initial);
                     vm.Settings.SetWheelCenterControllerDeviceName("device-1", controllerName);
                     vm.WindowWidth = w;
@@ -885,7 +879,7 @@ public sealed class E17GamesUiTests
                     };
                     var vm = TestVms.Create(
                         loc, "settings", _ => { }, _ => { },
-                        null, 15.0, _ => { },
+                        null,
                         initialAppSettings: initial);
                     vm.Settings.SetWheelCenterControllerDeviceName("device-1", controllerName);
                     vm.WindowWidth = w;
@@ -906,18 +900,8 @@ public sealed class E17GamesUiTests
                     Assert.True(textRect.Right <= buttonRect.Left + 0.5,
                         $"controller text overlaps «Назначить» at {w}x{h} ({language}): text right={textRect.Right}, button left={buttonRect.Left}");
                     Assert.True(buttonRect.Right <= w - 1,
-                        $"«Назначить» overflows the window at {w}x{h} ({language})");
+                        $"«Назначить» overflows the window at {w}x{h} ({language}): right={buttonRect.Right:0.0}, pageWidth={page.ActualWidth:0.0}, gridWidth={controllerGrid.ActualWidth:0.0}, textRight={textRect.Right:0.0}, buttonLeft={buttonRect.Left:0.0}");
 
-                    string addName = language == "ru" ? "+ Добавить игру" : "+ Add game";
-                    FrameworkElement addElement = FindByAutomationName(page, addName)
-                        ?? throw new InvalidOperationException($"add-game button not found ({addName})");
-                    Button add = (Button)addElement;
-                    Rect addRect = Bounds(add, page);
-                    Assert.True(addRect.Right <= w - 1,
-                        $"+ Добавить игру overflows the window at {w}x{h} ({language})");
-
-                    // Text must be inset inside the button (Padding is bound in the
-                    // template; previously it was ignored and text touched the edges).
                     string assignName = language == "ru" ? "Назначить" : "Assign";
                     foreach (Button namedAssign in FindAll<Button>(page).Where(button => AutomationProperties.GetName(button) == assignName))
                     {
@@ -930,12 +914,25 @@ public sealed class E17GamesUiTests
                             $"«Назначить» text touches the right edge at {w}x{h} ({language}): gap={buttonBounds.Right - textBounds.Right:0}");
                     }
 
+                    // Games management lives only on GamesPage now.
+                    var gamesPage = new GamesPage { DataContext = vm };
+                    var gamesWindow = new Window { Width = w, Height = h, Content = gamesPage };
+                    gamesWindow.Show();
+                    PumpMs(250);
+                    string addName = language == "ru" ? "+ Добавить игру" : "+ Add game";
+                    FrameworkElement addElement = FindByAutomationName(gamesPage, addName)
+                        ?? throw new InvalidOperationException($"add-game button not found ({addName})");
+                    Button add = (Button)addElement;
+                    Rect addRect = Bounds(add, gamesPage);
+                    Assert.True(addRect.Right <= w - 1,
+                        $"+ Добавить игру overflows the window at {w}x{h} ({language})");
                     TextBlock addText = Find<TextBlock>(add)!;
-                    Rect addTextRect = Bounds(addText, page);
+                    Rect addTextRect = Bounds(addText, gamesPage);
                     Assert.True(addTextRect.Left - addRect.Left >= 16,
                         $"+ Добавить игру text touches the left edge at {w}x{h} ({language}): gap={addTextRect.Left - addRect.Left:0}");
                     Assert.True(addRect.Right - addTextRect.Right >= 16,
                         $"+ Добавить игру text touches the right edge at {w}x{h} ({language}): gap={addRect.Right - addTextRect.Right:0}");
+                    gamesWindow.Close();
 
                     // Resize and re-check: no overlap, no overflow.
                     vm.WindowWidth = w + 240;
@@ -1040,13 +1037,13 @@ public sealed class E17GamesUiTests
 
             vm.WindowWidth = 1280;
             vm.WindowHeight = 720;
-            var page = new SettingsPage { DataContext = vm };
+            var page = new GamesPage { DataContext = vm };
             var window = new Window { Width = 1280, Height = 720, Content = page };
             window.Show();
             PumpMs(300);
 
             Assert.True(vm.Games.Items[1].IsEditing);
-            string png = Render(window, "settings-inline-edit");
+            string png = Render(window, "games-inline-edit");
             Assert.True(File.Exists(png), png);
             window.Close();
         });
@@ -1066,56 +1063,38 @@ public sealed class E17GamesUiTests
                 _ => true,
                 normalized => !normalized.Equals(@"C:\Games\taken.exe", StringComparison.OrdinalIgnoreCase),
                 () => picked);
-            // Shown modally (as in production): interactions run from a posted
-            // callback while ShowDialog pumps; all validation is synchronous.
-            // Callback failures are captured and rethrown so they cannot hang.
-            Exception? callbackError = null;
-            Dispatcher.CurrentDispatcher.BeginInvoke(() =>
+            // Shown modally (as in production) inside the shared bounded-timeout
+            // guard: interactions run once loaded and the dialog is always closed.
+            ModalTestGuard.Result modalResult = ModalTestGuard.ShowModal(dialog, d =>
             {
-                try
-                {
-                    var nameBox = (TextBox)dialog.FindName("NameBox");
-                    var pathBox = (TextBox)dialog.FindName("PathBox");
-                    var apply = (Button)dialog.FindName("ApplyButton");
-                    var browse = (Button)dialog.FindName("BrowseButton");
-                    var error = (TextBlock)dialog.FindName("ErrorText");
+                var nameBox = (TextBox)d.FindName("NameBox");
+                var pathBox = (TextBox)d.FindName("PathBox");
+                var apply = (Button)d.FindName("ApplyButton");
+                var browse = (Button)d.FindName("BrowseButton");
+                var error = (TextBlock)d.FindName("ErrorText");
 
-                    Assert.False(apply.IsEnabled);
+                Assert.False(apply.IsEnabled);
 
-                    nameBox.Text = "Assetto Corsa";
-                    pathBox.Text = @"C:\Games\taken.exe";
-                    Assert.False(apply.IsEnabled);
-                    Assert.Equal("duplicate path", error.Text);
+                nameBox.Text = "Assetto Corsa";
+                pathBox.Text = @"C:\Games\taken.exe";
+                Assert.False(apply.IsEnabled);
+                Assert.Equal("duplicate path", error.Text);
 
-                    browse.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                    Assert.Equal(picked, pathBox.Text);
-                    Assert.True(apply.IsEnabled);
+                browse.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Assert.Equal(picked, pathBox.Text);
+                Assert.True(apply.IsEnabled);
 
-                    nameBox.Text = "  ";
-                    Assert.False(apply.IsEnabled);
-                    Assert.Equal("bad name", error.Text);
+                nameBox.Text = "  ";
+                Assert.False(apply.IsEnabled);
+                Assert.Equal("bad name", error.Text);
 
-                    nameBox.Text = "Assetto Corsa";
-                    Assert.True(apply.IsEnabled);
-                    apply.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                }
-                catch (Exception ex)
-                {
-                    callbackError = ex;
-                }
-                finally
-                {
-                    if (!dialog.DialogResult.HasValue)
-                    {
-                        dialog.Close();
-                    }
-                }
+                nameBox.Text = "Assetto Corsa";
+                Assert.True(apply.IsEnabled);
+                apply.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             });
-            bool? dialogResult = dialog.ShowDialog();
-            if (callbackError is not null)
-            {
-                throw callbackError;
-            }
+            Assert.Null(modalResult.Failure);
+            Assert.False(modalResult.TimedOut, "game edit dialog did not close within timeout");
+            bool? dialogResult = modalResult.DialogResult;
 
             Assert.True(dialogResult);
             Assert.Equal("Assetto Corsa", dialog.EnteredName);

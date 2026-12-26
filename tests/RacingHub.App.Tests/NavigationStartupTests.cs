@@ -16,6 +16,10 @@ public sealed class NavigationStartupTests
     [InlineData("diagnostics")]
     [InlineData("about")]
     [InlineData("effects")]
+    [InlineData("engineering")]
+    [InlineData("presets")]
+    [InlineData("base-settings")]
+    [InlineData("profiles")]
     [InlineData("main")]
     [InlineData(null)]
     [InlineData("")]
@@ -53,9 +57,7 @@ public sealed class NavigationStartupTests
                 StartupNavigation.ResolveInitialPage(loaded.SelectedPage),
                 _ => { },
                 _ => { },
-                session: null,
-                motorMaxTorqueNm: loaded.MotorMaxTorqueNm,
-                saveMotorTorque: _ => { });
+                session: null);
             Assert.Equal("main", vm.SelectedPageKey);
 
             // ...while all other persisted settings are preserved.
@@ -90,9 +92,7 @@ public sealed class NavigationStartupTests
                 StartupNavigation.ResolveInitialPage(settings.SelectedPage),
                 _ => { },
                 _ => { },
-                session: null,
-                motorMaxTorqueNm: settings.MotorMaxTorqueNm,
-                saveMotorTorque: _ => { });
+                session: null);
             vm.NavigateCommand.Execute("diagnostics");
 
             // Nothing was written back: the file still holds the old (ignored) value.

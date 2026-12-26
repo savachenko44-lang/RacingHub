@@ -1,7 +1,7 @@
 <Window x:Class="RacingHub.App.Views.SupportDialog"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Racing Hub"
+        Title="FFBeast Racing Hub"
         Width="540" Height="435" ResizeMode="NoResize"
         WindowStartupLocation="CenterOwner"
         Background="{StaticResource BackgroundBrush}"
@@ -43,7 +43,7 @@
                 BorderBrush="{StaticResource GridBrush}" BorderThickness="1" Padding="24">
             <StackPanel VerticalAlignment="Center">
                 <TextBlock x:Name="BodyText" Style="{StaticResource BodyText}" FontSize="16" TextWrapping="Wrap" />
-                <Button x:Name="MonobankButton" Style="{StaticResource FooterSaveButton}" Width="240" Height="40"
+                <Button x:Name="MonobankButton" Style="{StaticResource FooterSaveButton}" Width="Auto" MinWidth="240" Height="40"
                         HorizontalAlignment="Center" Margin="0,20,0,0" Click="Monobank_Click"
                         AutomationProperties.Name="Monobank">
                     <StackPanel Orientation="Horizontal">
@@ -69,7 +69,7 @@
             </StackPanel>
         </Border>
 
-        <Button Grid.Row="2" x:Name="CloseButton" Style="{StaticResource SecondaryWideButton}" Width="180" Height="32"
+        <Button Grid.Row="2" x:Name="CloseButton" Style="{StaticResource SecondaryWideButton}" MinWidth="180" Height="32"
                 HorizontalAlignment="Right" Margin="20,16,20,20" Click="Close_Click" />
     </Grid>
     </Border>

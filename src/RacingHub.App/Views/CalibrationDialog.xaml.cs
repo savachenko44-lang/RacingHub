@@ -44,10 +44,11 @@ public partial class CalibrationDialog : Window
     private DateTimeOffset _liveAt;
 
     private Brush Accent => _isGas
-        ? (Brush)TryFindResource("AccentBrush")!
-        : (Brush)TryFindResource("DangerBrush")!;
+        ? (Brush)TryFindResource("GasBrush")!
+        : (Brush)TryFindResource("BrakeBrush")!;
     private Brush TextBrushRes => (Brush)TryFindResource("TextBrush")!;
     private Brush DangerBrushRes => (Brush)TryFindResource("DangerBrush")!;
+    private Brush SuccessBrushRes => (Brush)TryFindResource("SuccessBrush")!;
 
     private bool PreviewLocked => _stage is Stage.Preview or Stage.Saved or Stage.Refused or Stage.NotConfirmed;
 
@@ -279,8 +280,8 @@ public partial class CalibrationDialog : Window
         ShowScreen(2);
         SetButtons();
         PreviewMark.Cross = false;
-        PreviewMark.MarkBrush = (Brush)TryFindResource("AccentBrush")!;
-        PreviewTitle.Foreground = (Brush)TryFindResource("AccentBrush")!;
+        PreviewMark.MarkBrush = SuccessBrushRes;
+        PreviewTitle.Foreground = SuccessBrushRes;
         PreviewTitle.Text = L(_zeroKind ? "Cal_ResultZeroTitle" : "Cal_ResultMaxTitle");
         PreviewText.Text = _isMulti
             ? L("Cal_GasAllAccepted") + "\n" + L("Cal_ResultCheckText")
@@ -311,8 +312,8 @@ public partial class CalibrationDialog : Window
             _stage = Stage.Saved;
             SetButtons();
             PreviewMark.Cross = false;
-            PreviewMark.MarkBrush = (Brush)TryFindResource("AccentBrush")!;
-            PreviewTitle.Foreground = (Brush)TryFindResource("AccentBrush")!;
+            PreviewMark.MarkBrush = SuccessBrushRes;
+            PreviewTitle.Foreground = SuccessBrushRes;
             PreviewTitle.Text = L("Cal_Saved");
             _vm.StopCalibrationHeartbeat();
             _closeTimer?.Stop();
@@ -457,7 +458,7 @@ public partial class CalibrationDialog : Window
         {
             Ring.Reset();
             MeasureMark.Cross = rejected;
-            MeasureMark.MarkBrush = rejected ? DangerBrushRes : (Brush)TryFindResource("AccentBrush")!;
+            MeasureMark.MarkBrush = rejected ? DangerBrushRes : SuccessBrushRes;
             MeasureMark.Visibility = Visibility.Visible;
             Ring.Visibility = Visibility.Collapsed;
         }

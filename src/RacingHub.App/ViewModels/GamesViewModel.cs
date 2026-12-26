@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
 using System.IO;
+using System.Windows.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using RacingHub.App.Localization;
@@ -25,7 +26,7 @@ public sealed record GamePresetBindingRequest(
     GameListItemViewModel Game,
     Guid PresetId,
     string PresetName,
-    long PowerLimit);
+    long? PowerLimit);
 
 /// <summary>E17.3 preset-row context menu request: toggle a game in a preset submenu.</summary>
 public sealed record PresetGameBindingRequest(
@@ -41,7 +42,7 @@ public sealed record PresetGameBindingRequest(
 public sealed record PresetPowerLimitConsentRequest(
     GameEntry Game,
     string PresetName,
-    long PowerLimit,
+    long? PowerLimit,
     bool Rebinding,
     string? OldPresetName = null,
     bool InitialConsentChecked = false,
@@ -77,8 +78,32 @@ public enum GameBindingClearOutcome
     Failed,
 }
 
+/// <summary>E6: one entry of the inline game-row preset selector. Id == null
+/// is the explicit "no preset" option; IsUnknown carries a dangling stored
+/// preset id without rebinding it.</summary>
+public sealed class PresetBindingOption
+{
+    public PresetBindingOption(Guid? id, string name, long? powerLimit = null, bool isUnknown = false)
+    {
+        Id = id;
+        Name = name;
+        PowerLimit = powerLimit;
+        IsUnknown = isUnknown;
+    }
+
+    public Guid? Id { get; }
+
+    public string Name { get; }
+
+    public long? PowerLimit { get; }
+
+    public bool IsUnknown { get; }
+
+    public override string ToString() => Name;
+}
+
 /// <summary>One games-list row: entry data plus runtime-only display state
-/// (file presence, bound-preset text and inline edit state are never persisted).</summary>
+/// (file presence, bound-preset text, icon and inline edit state are never persisted).</summary>
 public partial class GameListItemViewModel : ObservableObject
 {
     private readonly LocalizationService _loc;
@@ -125,6 +150,59 @@ public partial class GameListItemViewModel : ObservableObject
 
     public Guid? PresetId => Entry.PresetId;
 
+    /// <summary>E6: current inline selector option (never persisted). Null
+    /// means unbound or a stored preset that is not in the library; the UI
+    /// then shows a non-editable placeholder instead of a selectable "No preset".</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSelectablePreset), nameof(PresetPlaceholderText))]
+    private PresetBindingOption? _selectedPresetOption;
+
+    public bool HasPresetBinding => Entry.PresetId is not null;
+
+    public bool HasSelectablePreset => SelectedPresetOption is not null;
+
+    public string PresetPlaceholderText => Entry.PresetId is null
+        ? _loc["Settings_Games_Unbound"]
+        : _loc["Settings_Games_PresetNotFound"];
+
+    /// <summary>E6: factual Power Limit permission state (existing consent
+    /// mechanism, never a separate permission model).</summary>
+    [ObservableProperty] private bool _isPowerLimitAllowed;
+
+    /// <summary>E6: toggle availability (bound to an existing preset and the
+    /// durable UI lock is not active).</summary>
+    [ObservableProperty] private bool _canEditPowerLimitConsent;
+
+    /// <summary>E6: runtime-only extracted EXE icon; null means the neutral
+    /// controller placeholder is shown.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasIcon))]
+    private ImageSource? _icon;
+
+    public bool HasIcon => Icon is not null;
+
+    internal long IconRequestGeneration { get; set; }
+
+    internal Func<Guid, (string Name, long? PowerLimit)?>? PresetInfoProvider { get; set; }
+
+    internal Func<GameListItemViewModel, bool>? ValidConsentProvider { get; set; }
+
+    internal bool VisualBlocked { get; set; }
+
+    internal void SetIcon(ImageSource? icon) => Icon = icon;
+
+    internal void SetSelectedPresetOption(PresetBindingOption? option) => SelectedPresetOption = option;
+
+    internal void RefreshPowerLimitConsentState(bool visualBlocked)
+    {
+        VisualBlocked = visualBlocked;
+        bool presetAvailable = Entry.PresetId is { } id
+            && PresetInfoProvider?.Invoke(id) is { PowerLimit: not null };
+        IsPowerLimitAllowed = Entry.PresetId is not null
+            && ValidConsentProvider?.Invoke(this) == true;
+        CanEditPowerLimitConsent = !visualBlocked && presetAvailable;
+    }
+
     /// <summary>True while the EXE file is not present on disk (runtime only;
     /// the entry and its binding are preserved).</summary>
     public bool IsMissing
@@ -167,6 +245,7 @@ public partial class GameListItemViewModel : ObservableObject
     internal void RefreshTexts()
     {
         OnPropertyChanged(nameof(StateText));
+        OnPropertyChanged(nameof(PresetPlaceholderText));
         OnPropertyChanged(nameof(RunningToolTip));
         OnPropertyChanged(nameof(EditAutomationName));
         OnPropertyChanged(nameof(DeleteAutomationName));
@@ -249,6 +328,7 @@ public partial class GamesViewModel : ObservableObject
 {
     private readonly LocalizationService _loc;
     private readonly Func<IReadOnlyList<GameEntry>, bool>? _saveGames;
+    private readonly Dictionary<Guid, PresetBindingOption> _presetOptionsById = [];
 
     public GamesViewModel(
         LocalizationService loc,
@@ -267,6 +347,18 @@ public partial class GamesViewModel : ObservableObject
     public LocalizationService Loc => _loc;
 
     public ObservableCollection<GameListItemViewModel> Items { get; } = [];
+
+    /// <summary>E6: shared real-preset choices for every inline game-row
+    /// selector. Unbound/dangling states are placeholders, not selectable items.</summary>
+    public ObservableCollection<PresetBindingOption> PresetOptions { get; } = [];
+
+    /// <summary>E6: existing consent validity check from MainViewModel
+    /// (HasValidPowerLimitConsent); no separate permission model.</summary>
+    internal Func<GameListItemViewModel, bool>? ValidConsentProvider { get; set; }
+
+    /// <summary>E6: background icon provider wired by MainViewModel; null in
+    /// isolated tests means the fallback controller icon is shown.</summary>
+    internal IGameIconProvider? IconProvider { get; set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsEmpty))]
@@ -306,7 +398,7 @@ public partial class GamesViewModel : ObservableObject
 
     /// <summary>E18.4: resolves a preset id to (name, PowerLimit) for the
     /// permission dialog of an existing binding (null when unknown).</summary>
-    internal Func<Guid, (string Name, long PowerLimit)?>? PresetInfoProvider { get; set; }
+    internal Func<Guid, (string Name, long? PowerLimit)?>? PresetInfoProvider { get; set; }
 
     /// <summary>Optional diagnostics journal sink (info key + format args).</summary>
     internal Action<string, object[]?>? JournalProvider { get; set; }
@@ -345,15 +437,22 @@ public partial class GamesViewModel : ObservableObject
     /// host's visual operation state changes (called from MainViewModel).</summary>
     internal void NotifyHostOperationStateChanged()
     {
+        OnPropertyChanged(nameof(CanMutateGames));
         AddGameCommand.NotifyCanExecuteChanged();
         SaveEditGameCommand.NotifyCanExecuteChanged();
         DeleteGameCommand.NotifyCanExecuteChanged();
         SelectGamePresetCommand.NotifyCanExecuteChanged();
         ManagePowerLimitConsentCommand.NotifyCanExecuteChanged();
         UnbindGamePresetCommand.NotifyCanExecuteChanged();
+        TogglePowerLimitConsentCommand.NotifyCanExecuteChanged();
+        foreach (GameListItemViewModel item in Items)
+        {
+            item.RefreshPowerLimitConsentState(IsVisualBlocked);
+        }
     }
 
     public bool CanMutateGames => !IsVisualBlocked;
+
 
         /// <summary>E18.4: consent dialog provider wired by MainViewModel; tests
     /// replace it. Returns null for cancel.</summary>
@@ -372,7 +471,7 @@ public partial class GamesViewModel : ObservableObject
         GameListItemViewModel? game,
         Guid presetId,
         string presetName,
-        long powerLimit,
+        long? powerLimit,
         bool allowConsent,
         Action<string, string>? externalErrorSink = null)
     {
@@ -473,10 +572,10 @@ public partial class GamesViewModel : ObservableObject
         }
 
         GameEntry updated = GameBindingRules.WithPresetId(current, presetId);
-        if (result.GrantConsent)
+        if (result.GrantConsent && powerLimit is { } grantedPowerLimit)
         {
             updated.PowerLimitConsentPresetId = presetId;
-            updated.PowerLimitConsentValue = powerLimit;
+            updated.PowerLimitConsentValue = grantedPowerLimit;
         }
         else
         {
@@ -541,7 +640,8 @@ public partial class GamesViewModel : ObservableObject
             return GameBindingOutcome.Unchanged;
         }
 
-        if (PresetInfoProvider?.Invoke(presetId) is not { } info)
+        if (PresetInfoProvider?.Invoke(presetId) is not { } info
+            || info.PowerLimit is not { } powerLimit)
         {
             return GameBindingOutcome.Unchanged;
         }
@@ -556,13 +656,13 @@ public partial class GamesViewModel : ObservableObject
         GameEntry current = candidate[index];
         bool valid = current.PresetId == presetId
             && current.PowerLimitConsentPresetId == presetId
-            && current.PowerLimitConsentValue == info.PowerLimit;
+            && current.PowerLimitConsentValue == powerLimit;
 
         ConsentDialogResult? result = ConsentDialogProvider?.Invoke(
             new PresetPowerLimitConsentRequest(
                 current,
                 info.Name,
-                info.PowerLimit,
+                powerLimit,
                 Rebinding: false,
                 OldPresetName: null,
                 InitialConsentChecked: valid,
@@ -597,7 +697,7 @@ public partial class GamesViewModel : ObservableObject
             ExecutablePath = current.ExecutablePath,
             PresetId = presetId,
             PowerLimitConsentPresetId = result.GrantConsent ? presetId : null,
-            PowerLimitConsentValue = result.GrantConsent ? info.PowerLimit : null,
+            PowerLimitConsentValue = result.GrantConsent ? powerLimit : null,
         };
         candidate[index] = updated;
         if (!TryCommit(
@@ -699,16 +799,36 @@ public partial class GamesViewModel : ObservableObject
             .Where(i => i.IsEditing && i.Id != endEditingId)
             .Select(i => new EditingState(i.Id, i.EditName, i.EditPath, i.HasEditError))];
 
+        Dictionary<Guid, (string Path, ImageSource? Icon)> existingIcons = Items.ToDictionary(
+            i => i.Id,
+            i => (i.ExecutablePath, i.Icon));
+
         Items.Clear();
         foreach (GameEntry entry in entries)
         {
             var item = new GameListItemViewModel(Clone(entry), _loc)
             {
                 PresetNameResolver = id => PresetNameResolver?.Invoke(id),
+                PresetInfoProvider = PresetInfoProvider,
+                ValidConsentProvider = ValidConsentProvider,
                 PathAvailabilityProvider = (normalized, exceptId) => IsPathAvailable(normalized, exceptId),
                 CanSaveEditChanged = () => SaveEditGameCommand.NotifyCanExecuteChanged(),
             };
+            if (item.Icon is null
+                && existingIcons.TryGetValue(entry.Id, out var previous)
+                && previous.Icon is not null
+                && string.Equals(previous.Path, item.ExecutablePath, StringComparison.OrdinalIgnoreCase))
+            {
+                item.SetIcon(previous.Icon);
+            }
             Items.Add(item);
+        }
+
+        foreach (GameListItemViewModel item in Items)
+        {
+            item.SetSelectedPresetOption(ResolveBindingOption(item.PresetId));
+            item.RefreshPowerLimitConsentState(IsVisualBlocked);
+            RequestIcon(item);
         }
 
         foreach (EditingState state in editing)
@@ -768,22 +888,105 @@ public partial class GamesViewModel : ObservableObject
         }
     }
 
-    /// <summary>Re-checks EXE file presence for every row (runtime only).</summary>
+    /// <summary>Re-checks EXE file presence for every row (runtime only) and
+    /// refreshes the bounded icon cache request for the current file identity.</summary>
     public void RefreshFilePresence()
     {
         foreach (GameListItemViewModel item in Items)
         {
             item.RefreshFilePresence();
+            RequestIcon(item);
         }
     }
 
-    /// <summary>Recomputes binding display texts (call after preset changes).</summary>
+    /// <summary>Recomputes binding display texts and factual Power Limit
+    /// permission states (call after preset/consent/language changes).</summary>
     public void RefreshBindingTexts()
     {
         foreach (GameListItemViewModel item in Items)
         {
+            item.PresetInfoProvider = PresetInfoProvider;
+            item.ValidConsentProvider = ValidConsentProvider;
             item.RefreshTexts();
+            item.RefreshPowerLimitConsentState(IsVisualBlocked);
         }
+
+        TogglePowerLimitConsentCommand.NotifyCanExecuteChanged();
+        UnbindGamePresetCommand.NotifyCanExecuteChanged();
+    }
+
+    /// <summary>E6: refreshes the shared inline selector options from the
+    /// current preset library and updates every row's selection without
+    /// invoking binding commands or persisting anything.</summary>
+    public void RefreshPresetOptions(IReadOnlyList<PresetListItemViewModel> presets)
+    {
+        _presetOptionsById.Clear();
+        PresetOptions.Clear();
+        foreach (PresetListItemViewModel preset in presets)
+        {
+            var option = new PresetBindingOption(
+                preset.Id,
+                preset.Name,
+                preset.Preset.GetValue(FFBeast.Core.Protocol.FieldId.PowerLimit));
+            _presetOptionsById[preset.Id] = option;
+            PresetOptions.Add(option);
+        }
+
+        foreach (GameListItemViewModel item in Items)
+        {
+            item.SetSelectedPresetOption(ResolveBindingOption(item.PresetId));
+        }
+
+        RefreshBindingTexts();
+    }
+
+    /// <summary>Returns the matching real library option, or null for an
+    /// unbound game / dangling preset id (the UI shows a non-selectable
+    /// placeholder "No preset" / "Preset not found" in both cases).</summary>
+    private PresetBindingOption? ResolveBindingOption(Guid? presetId)
+    {
+        if (presetId is not { } id)
+        {
+            return null;
+        }
+
+        return _presetOptionsById.TryGetValue(id, out PresetBindingOption? option)
+            ? option
+            : null;
+    }
+
+    private void RequestIcon(GameListItemViewModel item)
+    {
+        long generation = ++item.IconRequestGeneration;
+        if (IconProvider is null)
+        {
+            return;
+        }
+
+        string path = item.ExecutablePath;
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            item.SetIcon(null);
+            return;
+        }
+
+        // Row rebuilds/navigation get the known icon synchronously without a
+        // placeholder flicker or an extra background request.
+        if (IconProvider.TryGetCachedIcon(path, out ImageSource? cached))
+        {
+            item.SetIcon(cached);
+            return;
+        }
+
+        IconProvider.RequestIcon(path, icon =>
+        {
+            if (Items.Contains(item)
+                && item.IconRequestGeneration == generation
+                && string.Equals(item.ExecutablePath, path, StringComparison.Ordinal))
+            {
+                item.SetIcon(icon);
+            }
+        });
     }
 
     public void SetStatus(string locKey, string kind, params object[] args)
@@ -833,7 +1036,7 @@ public partial class GamesViewModel : ObservableObject
         bool reportToUi,
         string? journalKey)
     {
-        if (!GameBindingRules.ValidateForSave(candidate, out _))
+        if (!GameBindingRules.ValidateForSave(candidate, out string? validateError))
         {
             if (reportToUi)
             {
@@ -1338,10 +1541,42 @@ public partial class GamesViewModel : ObservableObject
         }
     }
 
+    /// <summary>E6 in-row Power Limit toggle: grants through the existing
+    /// Manage consent dialog or revokes through the existing revoke path.
+    /// Never applies a preset and never writes wheelbase parameters.</summary>
+    [RelayCommand(CanExecute = nameof(CanTogglePowerLimitConsent))]
+    private void TogglePowerLimitConsent(GameListItemViewModel? game)
+    {
+        if (game is null || RejectHostBusy() || !CanMutateGames
+            || game.PresetId is not { } presetId
+            || PresetInfoProvider?.Invoke(presetId) is not { PowerLimit: not null })
+        {
+            return;
+        }
+
+        if (game.IsPowerLimitAllowed)
+        {
+            RevokeGamePowerLimitConsent(game);
+        }
+        else
+        {
+            ManageGamePowerLimitConsent(game);
+        }
+    }
+
+    private bool CanTogglePowerLimitConsent(GameListItemViewModel? game)
+        => !IsVisualBlocked
+           && game?.PresetId is { } presetId
+           && PresetInfoProvider?.Invoke(presetId) is { PowerLimit: not null };
+
     private bool CanSaveEditGame(GameListItemViewModel? item)
         => item is not null && !IsVisualBlocked && item.CanSaveEdit;
     private bool CanDeleteGame(GameListItemViewModel? item) => !IsVisualBlocked;
     private bool CanSelectGamePreset(GamePresetBindingRequest? request) => !IsVisualBlocked;
-    private bool CanManagePowerLimitConsent(GameListItemViewModel? game) => !IsVisualBlocked;
-    private bool CanUnbindGamePreset(GameListItemViewModel? game) => !IsVisualBlocked;
+    private bool CanManagePowerLimitConsent(GameListItemViewModel? game)
+        => !IsVisualBlocked
+           && game?.PresetId is { } presetId
+           && PresetInfoProvider?.Invoke(presetId) is { PowerLimit: not null };
+    private bool CanUnbindGamePreset(GameListItemViewModel? game)
+        => !IsVisualBlocked && game?.PresetId is not null;
 }

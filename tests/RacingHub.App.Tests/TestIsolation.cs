@@ -117,15 +117,14 @@ internal static class TestVms
         Action<string> saveSelectedPage,
         Action<string> saveLanguage,
         FFBeastSession? session = null,
-        double motorMaxTorqueNm = 15.0,
-        Action<double>? saveMotorTorque = null,
         Func<bool>? confirmDfu = null,
         PresetStore? presetStore = null,
         PedalSession? pedalsSession = null,
         AppSettings? initialAppSettings = null,
         Func<string, bool, bool>? saveAppSetting = null,
         Func<string?, string?, int?, bool>? saveWheelCenterAssignments = null,
-        Func<IReadOnlyList<GameEntry>, bool>? saveGames = null)
+        Func<IReadOnlyList<GameEntry>, bool>? saveGames = null,
+        IGameIconProvider? gameIconProvider = null)
     {
         TestIsolation.EnsureUpdateCheckIsolated();
         string dir = TestIsolation.CreateTempDirectory("RacingHubTestVm");
@@ -141,8 +140,6 @@ internal static class TestVms
             saveSelectedPage,
             saveLanguage,
             session,
-            motorMaxTorqueNm,
-            saveMotorTorque,
             confirmDfu,
             store,
             pedalsSession,
@@ -151,7 +148,8 @@ internal static class TestVms
             saveWheelCenterAssignments,
             saveGames,
             brakePresetPath: brakePath,
-            gasPresetPath: gasPath);
+            gasPresetPath: gasPath,
+            gameIconProvider: gameIconProvider);
         // E18.4: never let a VM test open the real modal consent window; tests
         // that exercise binding/Power Limit consent override this fake.
         vm.ConsentDialogProvider = _ => new ConsentDialogResult(

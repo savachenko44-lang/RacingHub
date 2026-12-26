@@ -255,11 +255,11 @@ public sealed class SteeringWheel : FrameworkElement
     private CachedPens EnsureCache(Brush borderBrush, Brush gridBrush, Brush secondaryBrush, Brush textBrush, Brush accentBrush)
     {
         var key = (
-            SolidColor(borderBrush, Color.FromRgb(0x40, 0x53, 0x5E)),
-            SolidColor(gridBrush, Color.FromRgb(0x1C, 0x28, 0x2F)),
-            SolidColor(secondaryBrush, Color.FromRgb(0xAA, 0xB9, 0xC0)),
-            SolidColor(textBrush, Color.FromRgb(0xDD, 0xE5, 0xE9)),
-            SolidColor(accentBrush, Color.FromRgb(0xA7, 0xF6, 0x17)));
+            SolidColor(borderBrush, Color.FromRgb(0x2F, 0x34, 0x3C)),
+            SolidColor(gridBrush, Color.FromRgb(0x1B, 0x1E, 0x24)),
+            SolidColor(secondaryBrush, Color.FromRgb(0xA6, 0xAE, 0xB9)),
+            SolidColor(textBrush, Color.FromRgb(0xF0, 0xF2, 0xF5)),
+            SolidColor(accentBrush, Color.FromRgb(0x4D, 0xA3, 0xFF)));
         if (_hasCacheKey && _cache is not null && key.Equals(_cacheKey))
         {
             return _cache;

@@ -6,8 +6,8 @@ using System.Windows.Media;
 namespace RacingHub.App.Converters;
 
 /// <summary>Maps a status-kind token ("ok" / "error" / "warn" / "neutral") to the design
-/// brush: accent for confirmed/saved, danger red for errors/unconfirmed,
-/// warning yellow for unsaved session changes, secondary text brush otherwise.</summary>
+/// brush: success green for confirmed/saved, danger red for errors/unconfirmed,
+/// warning amber for unsaved session changes, secondary text brush otherwise.</summary>
 public sealed class StatusBrushConverter : IValueConverter
 {
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
@@ -15,7 +15,7 @@ public sealed class StatusBrushConverter : IValueConverter
         string kind = value as string ?? "neutral";
         string key = kind switch
         {
-            "ok" => "AccentBrush",
+            "ok" => "SuccessBrush",
             "error" => "DangerBrush",
             "warn" => "WarningBrush",
             _ => "SecondaryTextBrush",
@@ -23,7 +23,7 @@ public sealed class StatusBrushConverter : IValueConverter
         object? brush = Application.Current?.TryFindResource(key);
         return brush ?? kind switch
         {
-            "ok" => Brushes.Lime,
+            "ok" => Brushes.LimeGreen,
             "error" => Brushes.Red,
             "warn" => Brushes.Gold,
             _ => Brushes.Gray,

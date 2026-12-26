@@ -5,6 +5,6 @@
              ShutdownMode="OnExplicitShutdown">
     <Application.Resources>
         <!-- Dictionaries are merged in code (App.OnStartup) so High Contrast can
-             select ColorsHC.xaml before the window loads. -->
+             select ColorsHC.xaml and ElevationHC.xaml before the window loads. -->
     </Application.Resources>
 </Application>

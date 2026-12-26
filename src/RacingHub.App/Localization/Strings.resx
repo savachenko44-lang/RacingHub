@@ -6,7 +6,9 @@
   <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
   <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
   <data name="Menu_BaseSection" xml:space="preserve"><value>РУЛЕВАЯ БАЗА</value></data>
-  <data name="Nav_Main" xml:space="preserve"><value>Основные настройки</value></data>
+  <data name="Nav_Main" xml:space="preserve"><value>Главная</value></data>
+  <data name="Nav_BaseSettings" xml:space="preserve"><value>Настройки базы</value></data>
+  <data name="Nav_Profiles" xml:space="preserve"><value>Профили</value></data>
   <data name="Nav_Effects" xml:space="preserve"><value>Эффекты FFB</value></data>
   <data name="Nav_Engineering" xml:space="preserve"><value>Инженерные настройки</value></data>
   <data name="Nav_Periphery" xml:space="preserve"><value>Периферия</value></data>
@@ -82,25 +84,24 @@
   <data name="Caption_Restore" xml:space="preserve"><value>Восстановить</value></data>
   <data name="Caption_Close" xml:space="preserve"><value>Закрыть</value></data>
   <data name="Page_Main_Wheel" xml:space="preserve"><value>Руль</value></data>
-  <data name="Page_Main_Center" xml:space="preserve"><value>Center</value></data>
+  <data name="Page_Main_Center" xml:space="preserve"><value>Центрировать</value></data>
   <data name="Page_Main_TotalFfb" xml:space="preserve"><value>Общая сила FFB (%)</value></data>
   <data name="Page_Main_PowerLimit" xml:space="preserve"><value>Power Limit (%)</value></data>
   <data name="Page_Main_MotionRange" xml:space="preserve"><value>Угол поворота</value></data>
+  <data name="Page_Main_RotationRange" xml:space="preserve"><value>Диапазон вращения</value></data>
+  <data name="Page_Main_CurrentAngle" xml:space="preserve"><value>Текущий угол</value></data>
   <data name="Page_Main_PresetLabel" xml:space="preserve"><value>Пресет</value></data>
+  <data name="Page_Main_QuickPreset" xml:space="preserve"><value>Быстрый выбор пресета</value></data>
+  <data name="Page_Main_NoPresets" xml:space="preserve"><value>Пресетов пока нет</value></data>
+  <data name="Page_Main_ManagePresets" xml:space="preserve"><value>Управление пресетами</value></data>
   <data name="Page_Main_Ffb" xml:space="preserve"><value>FFB</value></data>
-  <data name="Unit_Nm" xml:space="preserve"><value>Н·м</value></data>
   <data name="Footer_LicensePro" xml:space="preserve"><value>PRO</value></data>
   <data name="Footer_LicenseLight" xml:space="preserve"><value>Light</value></data>
-  <data name="Dialog_Torque_Title" xml:space="preserve"><value>Настройка расчёта момента</value></data>
-  <data name="Dialog_Torque_Label" xml:space="preserve"><value>Максимальный момент двигателя</value></data>
-  <data name="Dialog_Torque_Hint" xml:space="preserve"><value>Укажите предполагаемый максимальный момент вашего двигателя при Power Limit 100%. Значение используется только для расчёта отображаемого момента и не влияет на работу рулевой базы.</value></data>
-  <data name="Dialog_Torque_Invalid" xml:space="preserve"><value>Недопустимое значение</value></data>
   <data name="Common_Cancel" xml:space="preserve"><value>Отмена</value></data>
   <data name="Common_Apply" xml:space="preserve"><value>Применить</value></data>
   <data name="Page_Effects_Main" xml:space="preserve"><value>Основные эффекты</value></data>
   <data name="Page_Effects_SoftStop" xml:space="preserve"><value>Мягкий упор</value></data>
   <data name="Page_Effects_DirectX" xml:space="preserve"><value>DirectX FFB</value></data>
-  <data name="Page_Effects_MotionRange" xml:space="preserve"><value>Угол поворота (°)</value></data>
   <data name="Page_Effects_IntegratedSpring" xml:space="preserve"><value>Встроенная пружина (%)</value></data>
   <data name="Page_Effects_StaticDampening" xml:space="preserve"><value>Статическое демпфирование (%)</value></data>
   <data name="Page_Effects_DynamicDampening" xml:space="preserve"><value>Динамическое демпфирование (%)</value></data>
@@ -158,9 +159,10 @@
   <data name="Footer_Reboot" xml:space="preserve"><value>Перезагрузка</value></data>
   <data name="Common_Close" xml:space="preserve"><value>Закрыть</value></data>
   <data name="Page_Eng_ServiceSection" xml:space="preserve"><value>Сервисные операции</value></data>
-  <data name="Page_Eng_DfuButton" xml:space="preserve"><value>Перейти в режим DFU</value></data>
+  <data name="Page_Eng_DfuButton" xml:space="preserve"><value>Перейти в DFU</value></data>
+  <data name="Dialog_Dfu_Title" xml:space="preserve"><value>Переход в DFU</value></data>
   <data name="Dialog_Dfu_Confirm" xml:space="preserve"><value>Перейти в DFU</value></data>
-  <data name="Page_Eng_DfuConfirmMessage" xml:space="preserve"><value>Контроллер перейдёт в режим DFU (загрузчик STM32) и исчезнет из приложения. Прошивка не изменяется. Для возврата полностью отключите питание (24 В и USB) и включите снова. Продолжить?</value></data>
+  <data name="Page_Eng_DfuConfirmMessage" xml:space="preserve"><value>Контроллер перейдёт в режим DFU (загрузчик STM32) и исчезнет из приложения. Прошивка не изменяется. Для возврата в обычный режим выключите и снова включите питание базы.&#xA;&#xA;Продолжить?</value></data>
   <data name="Diag_MsgDfuSent" xml:space="preserve"><value>Команда DFU отправлена: контроллер перешёл в загрузчик</value></data>
   <data name="Diag_MsgDfuFailed" xml:space="preserve"><value>Не удалось отправить команду DFU</value></data>
   <data name="Page_Diag_DeviceInfo" xml:space="preserve"><value>Информация об устройстве</value></data>
@@ -181,12 +183,14 @@
   <data name="Page_Diag_Clear" xml:space="preserve"><value>Очистить журнал</value></data>
   <data name="Page_Diag_Copy" xml:space="preserve"><value>Копировать</value></data>
   <data name="Page_Diag_ReportProblem" xml:space="preserve"><value>Сообщить о проблеме</value></data>
-  <data name="Diag_MsgAppStarted" xml:space="preserve"><value>Racing Hub запущен</value></data>
+  <data name="Diag_MsgAppStarted" xml:space="preserve"><value>FFBeast Racing Hub запущен</value></data>
   <data name="Diag_MsgDeviceDetected" xml:space="preserve"><value>Обнаружено устройство FFBeast Wheel</value></data>
   <data name="Diag_MsgUsbConnected" xml:space="preserve"><value>USB-соединение установлено</value></data>
   <data name="Diag_MsgSettingsRead" xml:space="preserve"><value>Настройки контроллера прочитаны</value></data>
   <data name="Diag_MsgTelemetryStarted" xml:space="preserve"><value>Получение телеметрии запущено</value></data>
   <data name="Diag_MsgDisconnected" xml:space="preserve"><value>Устройство отключено</value></data>
+  <data name="Diag_MsgUiPublicationFailed" xml:space="preserve"><value>Отложенная операция интерфейса завершилась ошибкой: {0}: {1}</value></data>
+  <data name="Diag_MsgUiDispatcherShutdown" xml:space="preserve"><value>Отложенная операция интерфейса пропущена из-за завершения диспетчера</value></data>
   <data name="Diag_MsgExpectedDisconnect" xml:space="preserve"><value>Штатное отключение после команды {0}</value></data>
   <data name="Diag_MsgExpectedReconnectTimeout" xml:space="preserve"><value>Контроллер не вернулся после перезапуска ({0})</value></data>
   <data name="Diag_MsgParseErrors" xml:space="preserve"><value>Ошибки разбора телеметрии</value></data>
@@ -195,7 +199,7 @@
   <data name="Diag_MsgPedalCalibration" xml:space="preserve"><value>Педали: калибровка: {0}</value></data>
   <data name="About_GitHub" xml:space="preserve"><value>GitHub</value></data>
   <data name="About_Support" xml:space="preserve"><value>Поддержать разработку</value></data>
-  <data name="About_SupportText" xml:space="preserve"><value>Racing Hub — бесплатное приложение с открытым исходным кодом.
+  <data name="About_SupportText" xml:space="preserve"><value>FFBeast Racing Hub — бесплатное приложение с открытым исходным кодом.
 
 Если приложение оказалось полезным, вы можете добровольно поддержать его разработку. Все функции доступны бесплатно.</value></data>
   <data name="About_SupportThanks" xml:space="preserve"><value>Спасибо за поддержку!</value></data>
@@ -229,7 +233,7 @@
 2. ПРОГРАММНОЕ ОБЕСПЕЧЕНИЕ ПРЕДОСТАВЛЯЕТСЯ «КАК ЕСТЬ», БЕЗ КАКИХ-ЛИБО ГАРАНТИЙ, ЯВНЫХ ИЛИ ПОДРАЗУМЕВАЕМЫХ, ВКЛЮЧАЯ, ПОМИМО ПРОЧЕГО, ГАРАНТИИ ТОВАРНОЙ ПРИГОДНОСТИ, СООТВЕТСТВИЯ КОНКРЕТНОЙ ЦЕЛИ И ОТСУТСТВИЯ НАРУШЕНИЙ. НИ В КОЕМ СЛУЧАЕ АВТОРЫ НЕ НЕСУТ ОТВЕТСТВЕННОСТИ ЗА КАКИЕ-ЛИБО ПРЕТЕНЗИИ, УБЫТКИ ИЛИ ИНУЮ ОТВЕТСТВЕННОСТЬ, БУДЬ ТО В РЕЗУЛЬТАТЕ ДОГОВОРА, ПРАВОНАРУШЕНИЯ ИЛИ ИНЫМ ОБРАЗОМ, ВОЗНИКШИЕ В СВЯЗИ С ПРОГРАММНЫМ ОБЕСПЕЧЕНИЕМ ИЛИ ЕГО ИСПОЛЬЗОВАНИЕМ.
 
 Полный официальный текст лицензии MIT (на английском языке) приведён в файле LICENSE в репозитории проекта.</value></data>
-  <data name="About_ThirdPartyText" xml:space="preserve"><value>Программное обеспечение Racing Hub использует следующие сторонние компоненты (распространяются в составе приложения, тексты лицензий доступны локально в установщике/репозитории):
+  <data name="About_ThirdPartyText" xml:space="preserve"><value>Программное обеспечение FFBeast Racing Hub использует следующие сторонние компоненты (распространяются в составе приложения, тексты лицензий доступны локально в установщике/репозитории):
 
 • HidSharp 2.6.4 — библиотека доступа к HID-устройствам. Лицензия Apache License 2.0.
 • System.IO.Ports 10.0.0 и System.Management 10.0.0 — доступ к COM-портам и обнаружение устройства педалей (Racing Pedals). Лицензия MIT (Microsoft).
@@ -238,7 +242,15 @@
 
 Тестовые библиотеки (xUnit v3) используются только для разработки и в приложение не входят.
 
-Racing Hub — независимый проект и не является официальным приложением FFBeast.</value></data>
+FFBeast Racing Hub — независимый проект и не является официальным приложением FFBeast.</value></data>
+<data name="Profiles_Tab_Presets" xml:space="preserve"><value>Пресеты</value></data>
+<data name="Profiles_Tab_Games" xml:space="preserve"><value>Игры</value></data>
+<data name="Page_Games_AllowPowerLimit" xml:space="preserve"><value>Разрешить изменение Power Limit</value></data>
+<data name="Page_Games_UnlinkPreset" xml:space="preserve"><value>Снять привязку</value></data>
+<data name="Page_Presets_Search" xml:space="preserve"><value>Поиск по названию</value></data>
+<data name="Page_Presets_SearchPlaceholder" xml:space="preserve"><value>Поиск пресетов</value></data>
+<data name="Page_Presets_Empty" xml:space="preserve"><value>Пресеты ещё не созданы.</value></data>
+<data name="Page_Presets_NoSearchResults" xml:space="preserve"><value>Ничего не найдено.</value></data>
 <data name="Page_Presets_My" xml:space="preserve"><value>Мои пресеты</value></data>
 <data name="Page_Presets_Create" xml:space="preserve"><value>+ Создать пресет</value></data>
 <data name="Page_Presets_Import" xml:space="preserve"><value>Импорт</value></data>
@@ -559,11 +571,81 @@ Racing Hub — независимый проект и не является оф
 <data name="Recovery_Exit" xml:space="preserve"><value>Выход</value></data>
 <data name="Recovery_Ok" xml:space="preserve"><value>Понятно</value></data>
 <data name="Recovery_UnknownError" xml:space="preserve"><value>неизвестная ошибка</value></data>
-<data name="Recovery_UnsupportedMessage" xml:space="preserve"><value>Файл настроек имеет более новую версию схемы и не поддерживается этой версией приложения.&#xA;&#xA;Файл не будет перезаписан. Обновите Racing Hub, чтобы получить доступ к настройкам.</value></data>
+<data name="Recovery_UnsupportedMessage" xml:space="preserve"><value>Файл настроек имеет более новую версию схемы и не поддерживается этой версией приложения.&#xA;&#xA;Файл не будет перезаписан. Обновите FFBeast Racing Hub, чтобы получить доступ к настройкам.</value></data>
 <data name="Recovery_ReadErrorMessage" xml:space="preserve"><value>Не удалось безопасно прочитать settings.json.&#xA;&#xA;Приложение работает с настройками по умолчанию (или резервной копией), но перезапись файла отключена, пока проблема не будет устранена вручную.</value></data>
 <data name="Recovery_RestoreSaveFailedMessage" xml:space="preserve"><value>Не удалось сохранить восстановленные настройки:&#xA;&#xA;Приложение работает с восстановленными настройками в памяти, но перезапись settings.json отключена.</value></data>
 <data name="Recovery_RestoreFailedMessage" xml:space="preserve"><value>Не удалось восстановить резервную копию:&#xA;{0}&#xA;&#xA;Приложение работает с резервными настройками в памяти, но перезапись settings.json отключена.</value></data>
 <data name="Recovery_DefaultsInstallFailedMessage" xml:space="preserve"><value>Не удалось записать настройки по умолчанию:&#xA;{0}&#xA;&#xA;Приложение работает с настройками по умолчанию в памяти, но перезапись settings.json отключена.</value></data>
 <data name="Footer_AutostartFailed" xml:space="preserve"><value>Не удалось обновить автозапуск. Подробности — в диагностике.</value></data>
 <data name="Diag_MsgAutostartFailed" xml:space="preserve"><value>Автозапуск: {0}</value></data>
+  <data name="Nav_Backup" xml:space="preserve"><value>Резервное копирование</value></data>
+  <data name="Page_Backup_CreateTitle" xml:space="preserve"><value>Создать резервную копию</value></data>
+  <data name="Page_Backup_CreateDescription" xml:space="preserve"><value>Сохранить доступные настройки подключённой базы в JSON-файл.</value></data>
+  <data name="Page_Backup_CurrentDeviceFormat" xml:space="preserve"><value>Текущая база: {0} · {1}</value></data>
+  <data name="Page_Backup_DeviceDisconnected" xml:space="preserve"><value>База не подключена</value></data>
+  <data name="Page_Backup_CreateButton" xml:space="preserve"><value>Создать резервную копию…</value></data>
+  <data name="Page_Backup_CreateSuccess" xml:space="preserve"><value>Резервная копия сохранена.</value></data>
+  <data name="Page_Backup_CreateError" xml:space="preserve"><value>Не удалось сохранить файл резервной копии.</value></data>
+  <data name="Page_Backup_RestoreTitle" xml:space="preserve"><value>Восстановить из резервной копии</value></data>
+  <data name="Page_Backup_PickFile" xml:space="preserve"><value>Выбрать файл…</value></data>
+  <data name="Page_Backup_NoFile" xml:space="preserve"><value>Файл не выбран</value></data>
+  <data name="Page_Backup_FileDate" xml:space="preserve"><value>Дата создания: {0}</value></data>
+  <data name="Page_Backup_FileModel" xml:space="preserve"><value>Модель: {0}</value></data>
+  <data name="Page_Backup_FileFirmware" xml:space="preserve"><value>Прошивка: {0}</value></data>
+  <data name="Page_Backup_SummaryFormat" xml:space="preserve"><value>К восстановлению: {0} · без изменений: {1} · недоступно: {2}</value></data>
+  <data name="Page_Backup_RestoreButton" xml:space="preserve"><value>Восстановить</value></data>
+  <data name="Page_Backup_Restoring" xml:space="preserve"><value>Выполняется восстановление…</value></data>
+  <data name="Page_Backup_RestoreSuccess" xml:space="preserve"><value>Настройки восстановлены.</value></data>
+  <data name="Page_Backup_RestorePartial" xml:space="preserve"><value>Восстановлено не полностью.</value></data>
+  <data name="Page_Backup_RestoreSuccessFormat" xml:space="preserve"><value>Подтверждено параметров: {0} из {1}.</value></data>
+  <data name="Page_Backup_RestorePartialFormat" xml:space="preserve"><value>Подтверждено параметров: {0} из {1}.</value></data>
+  <data name="Page_Backup_RestoreCancelled" xml:space="preserve"><value>Восстановление отменено.</value></data>
+  <data name="Page_Backup_IssueFormat" xml:space="preserve"><value>{0} — {1}</value></data>
+  <data name="Page_Backup_Error_Invalid" xml:space="preserve"><value>Недопустимый файл резервной копии.</value></data>
+  <data name="Page_Backup_Error_Unsupported" xml:space="preserve"><value>Неподдерживаемая версия формата файла.</value></data>
+  <data name="Page_Backup_Error_TooLarge" xml:space="preserve"><value>Файл слишком большой.</value></data>
+  <data name="Page_Backup_Error_Io" xml:space="preserve"><value>Не удалось прочитать файл.</value></data>
+  <data name="Page_Backup_Error_StateChanged" xml:space="preserve"><value>Состояние базы изменилось; восстановление не выполнено.</value></data>
+  <data name="Page_Backup_Error_PendingDeferred" xml:space="preserve"><value>Есть отложенные изменения базы; восстановление недоступно до их сохранения или отмены.</value></data>
+  <data name="Page_Backup_Error_Failed" xml:space="preserve"><value>Не удалось выполнить восстановление.</value></data>
+  <data name="Dialog_BackupRestore_Title" xml:space="preserve"><value>Восстановить настройки из резервной копии?</value></data>
+  <data name="Dialog_BackupRestore_Message" xml:space="preserve"><value>Восстановить доступные параметры из файла «{0}»?</value></data>
+  <data name="Dialog_BackupRestore_Meta" xml:space="preserve"><value>Создано: {0} · Модель: {1} · Прошивка: {2}</value></data>
+  <data name="Dialog_BackupRestore_Summary" xml:space="preserve"><value>К восстановлению: {0} · без изменений: {1} · недоступно: {2}.</value></data>
+  <data name="Dialog_BackupRestore_Includes" xml:space="preserve"><value>Восстановление включает Power Limit и инженерные настройки.</value></data>
+  <data name="Dialog_BackupRestore_PowerLimit" xml:space="preserve"><value>Power Limit: {0}% → {1}%.</value></data>
+  <data name="Dialog_BackupRestore_BrakingPwm" xml:space="preserve"><value>Pin 8 будет переключён в режим Braking PWM.</value></data>
+  <data name="Dialog_BackupRestore_FirmwareDiff" xml:space="preserve"><value>Версия прошивки в файле отличается от текущей; это не блокирует восстановление.</value></data>
+  <data name="Dialog_BackupRestore_Confirm" xml:space="preserve"><value>Восстановить</value></data>
+  <data name="Dialog_Backup_FileFilter" xml:space="preserve"><value>JSON-файлы (*.json)|*.json|Все файлы (*.*)|*.*</value></data>
+  <data name="Backup_Field_AmplifierGain" xml:space="preserve"><value>Amplifier Gain</value></data>
+  <data name="Backup_Field_PinMode" xml:space="preserve"><value>Режим пина</value></data>
+  <data name="Backup_Field_ButtonMode" xml:space="preserve"><value>Режим кнопки</value></data>
+  <data name="Backup_Field_Pin" xml:space="preserve"><value>Пин</value></data>
+  <data name="Backup_Field_Button" xml:space="preserve"><value>Кнопка</value></data>
+  <data name="Backup_Reason_DenyAlways" xml:space="preserve"><value>запрещено для записи</value></data>
+  <data name="Backup_Reason_Unavailable" xml:space="preserve"><value>недоступно для текущей базы или лицензии</value></data>
+  <data name="Backup_Reason_InvalidValue" xml:space="preserve"><value>недопустимое значение</value></data>
+  <data name="Backup_Reason_PeripheryUnavailable" xml:space="preserve"><value>группа периферии недоступна</value></data>
+  <data name="Backup_Reason_PinModeUnavailable" xml:space="preserve"><value>режим пина недоступен на текущей лицензии</value></data>
+  <data name="Backup_Reason_Deferred" xml:space="preserve"><value>отложенное поле: не подтверждено обратным чтением</value></data>
+  <data name="Backup_Reason_Denied" xml:space="preserve"><value>отклонено правилами записи</value></data>
+  <data name="Backup_Reason_NotApplied" xml:space="preserve"><value>контроллер не применил значение</value></data>
+  <data name="Backup_Reason_ReadbackMismatch" xml:space="preserve"><value>не подтверждено обратным чтением</value></data>
+  <data name="Backup_Reason_Disconnected" xml:space="preserve"><value>база отключена</value></data>
+  <data name="Backup_Reason_DeviceChanged" xml:space="preserve"><value>соединение изменилось</value></data>
+  <data name="Backup_Reason_LockedOut" xml:space="preserve"><value>запись заблокирована защитой</value></data>
+  <data name="Backup_Reason_Busy" xml:space="preserve"><value>выполняется другая операция</value></data>
+  <data name="Backup_Reason_StaleSnapshot" xml:space="preserve"><value>настройки базы изменились во время операции</value></data>
+  <data name="Backup_Reason_Incompatible" xml:space="preserve"><value>состояние базы несовместимо</value></data>
+  <data name="Backup_Reason_ConfirmationInvalidated" xml:space="preserve"><value>состояние изменилось после подтверждения</value></data>
+  <data name="Backup_Reason_Failed" xml:space="preserve"><value>ошибка записи</value></data>
+  <data name="Backup_Reason_Stopped" xml:space="preserve"><value>операция остановлена</value></data>
+  <data name="Backup_Reason_CurrentUnavailable" xml:space="preserve"><value>текущее значение недоступно</value></data>
+  <data name="Diag_MsgBackupCreated" xml:space="preserve"><value>Резервная копия настроек создана</value></data>
+  <data name="Diag_MsgBackupCreateFailed" xml:space="preserve"><value>Не удалось создать резервную копию настроек</value></data>
+  <data name="Diag_MsgBackupLoadFailed" xml:space="preserve"><value>Не удалось прочитать резервную копию настроек</value></data>
+  <data name="Diag_MsgBackupRestored" xml:space="preserve"><value>Настройки восстановлены: {0} из {1}</value></data>
+  <data name="Diag_MsgBackupRestorePartial" xml:space="preserve"><value>Восстановление неполное: {0} из {1}</value></data>
+  <data name="Diag_MsgBackupRestoreFailed" xml:space="preserve"><value>Ошибка восстановления настроек ({0})</value></data>
 </root>

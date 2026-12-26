@@ -28,6 +28,7 @@
   7. Compiles RacingHub-<Version>-win-x64-Setup.exe with Inno Setup 6.7.3
      (ISCC.exe) from the same staged folder, and writes its .sha256 file.
      Both artifacts therefore come from one and the same publish output.
+     SHA256SUMS.txt contains both artifact hashes for the release upload.
      The version is read from RacingHub.App.csproj (single source).
 #>
 [CmdletBinding()]
@@ -419,6 +420,11 @@ try {
     $runtimeVersion = [string]$coreFx.version
     Write-Host "Self-contained runtime: $($included.name -join ', ') @ $runtimeVersion"
 
+    # E10 shortcut icon: stage the existing approved RH ICO next to the EXE
+    # so shortcuts use a stable new icon path on upgrade (same file in ZIP
+    # and installer; the icon design itself is unchanged).
+    Copy-Item -LiteralPath $setupIcon -Destination (Join-Path $publishDir 'RacingHub.ico') -Force
+
     # FakeUpdateVersion test metadata is never set here: neither this script
     # nor the workflow passes -p:FakeUpdateVersion, and the property defaults
     # to empty (RacingHub.App.csproj). A binary substring scan would be a
@@ -454,7 +460,7 @@ try {
     foreach ($doc in $docFiles) {
         Copy-Item (Join-Path $SourceDir $doc) (Join-Path $zipRootDir $doc) -Force
     }
-    $required = @('RacingHub.exe', 'RacingHub.dll', 'LICENSE.txt', 'ThirdPartyNotices.txt',
+    $required = @('RacingHub.exe', 'RacingHub.dll', 'RacingHub.ico', 'LICENSE.txt', 'ThirdPartyNotices.txt',
                   'LICENSE-WindowsDesktop.txt') + $docFiles
     foreach ($req in $required) {
         if (-not (Test-Path (Join-Path $zipRootDir $req))) {
@@ -585,10 +591,29 @@ try {
         throw 'Installer SHA-256 recomputation mismatch.'
     }
 
+    # --- Combined SHA256SUMS.txt (ZIP + installer) ---------------------------
+    $sumsName = 'SHA256SUMS.txt'
+    $sumsPath = Join-Path $OutputDir $sumsName
+    $sumsLines = @(
+        "$hash  $zipName",
+        "$setupHash  $setupName"
+    )
+    [IO.File]::WriteAllLines($sumsPath, $sumsLines, (New-Object Text.UTF8Encoding($false)))
+    $sumsText = [IO.File]::ReadAllText($sumsPath, (New-Object Text.UTF8Encoding($false)))
+    foreach ($expectedLine in $sumsLines) {
+        if (-not $sumsText.Contains($expectedLine)) {
+            throw "SHA256SUMS.txt verification failed: missing '$expectedLine'."
+        }
+    }
+
     $gitHead = ''
     try {
-        $gitHead = (& git -C $SourceDir rev-parse HEAD 2>$null | Select-Object -First 1)
-        if ($LASTEXITCODE -ne 0) { $gitHead = '' }
+        # Do not pipe git into Select-Object -First 1: stopping the pipeline
+        # early makes git exit with a non-zero code in Windows PowerShell 5.1.
+        $gitLines = @(& git -C $SourceDir rev-parse HEAD 2>$null)
+        if ($LASTEXITCODE -eq 0 -and $gitLines.Count -gt 0) {
+            $gitHead = ([string]$gitLines[0]).Trim()
+        }
     } catch { $gitHead = '' }
     $info = @(
         "date=$((Get-Date).ToString('o'))",
@@ -597,6 +622,7 @@ try {
         "sha256=$hash",
         "installer=$setupName",
         "installer_sha256=$setupHash",
+        "sha256sums=$sumsName",
         "iscc=$script:IsccExe",
         "dotnet=$script:DotnetExe",
         "sdk=$pinnedSdk",
@@ -616,6 +642,7 @@ try {
     Write-Host "INSTALLER: $setupPath"
     Write-Host "SHA256:    $setupShaPath"
     Write-Host "HASH:      $setupHash"
+    Write-Host "SUMS:      $sumsPath"
     Write-Host "PUBLISH:   $publishDir"
 }
 finally {

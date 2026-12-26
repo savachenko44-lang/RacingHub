@@ -80,7 +80,7 @@ public sealed class PedalSwitchFlickerRegressionTests
             var transport = new AutoTransport();
             var session = new PedalSession(transport, () => null, _ => { });
             var loc = new LocalizationService("ru");
-            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, null, 15.0, _ => { }, pedalsSession: session);
+            var vm = TestVms.Create(loc, "main", _ => { }, _ => { }, null, pedalsSession: session);
             session.Start();
 
             Assert.True(session.Connect("COM3"));

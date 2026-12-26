@@ -1,0 +1,84 @@
+<UserControl x:Class="RacingHub.App.Views.BaseSettingsPage"
+             x:Name="Root"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:RacingHub.App.Views.Controls"
+             xmlns:views="clr-namespace:RacingHub.App.Views">
+    <UserControl.Resources>
+        <!-- Only the active tab view is instantiated: the hidden tab has no
+             visual tree and receives no binding/UI updates. Switching the
+             template recreates the view from the current view-model state. -->
+        <DataTemplate x:Key="EffectsTabTemplate">
+            <views:EffectsPage />
+        </DataTemplate>
+        <DataTemplate x:Key="EngineeringTabTemplate">
+            <views:EngineeringPage />
+        </DataTemplate>
+        <DataTemplate x:Key="BackupTabTemplate">
+            <views:BackupPage />
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <Grid Margin="{Binding ContentPadding}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <TextBlock Grid.Row="0" FontFamily="Segoe UI" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}"
+                   FontSize="{Binding PageTitleFontSize}" Text="{Binding Loc[Nav_BaseSettings]}" />
+
+        <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,8,0,0">
+            <controls:TabButton Style="{StaticResource FilledTabButtonStyle}"
+                                Content="{Binding Loc[Nav_Effects]}"
+                                AutomationProperties.Name="{Binding Loc[Nav_Effects]}"
+                                IsSelected="{Binding IsEffectsTabSelected, Mode=OneWay}"
+                                Command="{Binding SelectBaseTabCommand}" CommandParameter="effects" />
+            <controls:TabButton Style="{StaticResource FilledTabButtonStyle}"
+                                Content="{Binding Loc[Nav_Engineering]}"
+                                AutomationProperties.Name="{Binding Loc[Nav_Engineering]}"
+                                IsSelected="{Binding IsEngineeringTabSelected, Mode=OneWay}"
+                                Command="{Binding SelectBaseTabCommand}" CommandParameter="engineering" />
+            <controls:TabButton x:Name="BackupTabButton" Style="{StaticResource FilledTabButtonStyle}"
+                                Content="{Binding Loc[Nav_Backup]}"
+                                AutomationProperties.Name="{Binding Loc[Nav_Backup]}"
+                                IsSelected="{Binding IsBackupTabSelected, Mode=OneWay}"
+                                Command="{Binding SelectBaseTabCommand}" CommandParameter="backup" />
+        </StackPanel>
+
+        <ScrollViewer x:Name="TabScroll" Grid.Row="2" Margin="0,12,0,0"
+                      VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <ContentControl Content="{Binding}">
+                <ContentControl.Style>
+                    <Style TargetType="ContentControl">
+                        <Setter Property="ContentTemplate" Value="{x:Null}" />
+                        <Style.Triggers>
+                            <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions>
+                                    <Condition Binding="{Binding IsVisible, ElementName=Root}" Value="True" />
+                                    <Condition Binding="{Binding BaseSettingsTab}" Value="effects" />
+                                </MultiDataTrigger.Conditions>
+                                <Setter Property="ContentTemplate" Value="{StaticResource EffectsTabTemplate}" />
+                            </MultiDataTrigger>
+                            <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions>
+                                    <Condition Binding="{Binding IsVisible, ElementName=Root}" Value="True" />
+                                    <Condition Binding="{Binding BaseSettingsTab}" Value="engineering" />
+                                </MultiDataTrigger.Conditions>
+                                <Setter Property="ContentTemplate" Value="{StaticResource EngineeringTabTemplate}" />
+                            </MultiDataTrigger>
+                            <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions>
+                                    <Condition Binding="{Binding IsVisible, ElementName=Root}" Value="True" />
+                                    <Condition Binding="{Binding BaseSettingsTab}" Value="backup" />
+                                </MultiDataTrigger.Conditions>
+                                <Setter Property="ContentTemplate" Value="{StaticResource BackupTabTemplate}" />
+                            </MultiDataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </ContentControl.Style>
+            </ContentControl>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

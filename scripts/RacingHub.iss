@@ -1,11 +1,11 @@
-; Racing Hub installer script (Inno Setup 6.7.3).
+; FFBeast Racing Hub installer script (Inno Setup 6.7.3).
 ;
 ; Built by scripts/package-release.ps1 from the same staged folder
 ; (zip-root) as the portable ZIP, so both delivery variants share one
 ; Release build and the same files, documentation and runtime licenses.
 ;
 ; Required preprocessor defines (passed by the packaging script):
-;   /DVersion=<application version>        e.g. 0.4.0
+;   /DVersion=<application version>        e.g. 0.5.0
 ;   /DStageDir=<staged delivery folder>    publish + docs + runtime licenses
 ;   /DOutputDir=<artifacts folder>
 ;   /DOutputBaseFilename=<setup base name>
@@ -27,7 +27,12 @@
   #define SetupIcon "..\src\RacingHub.App\RacingHub.ico"
 #endif
 
-#define AppName "Racing Hub"
+; Installer artwork lives next to this script; SourcePath keeps the paths
+; relative to the script regardless of the compiler working directory (local
+; checkout or CI runner).
+#define InstallerAssetsDir SourcePath + "\assets\installer"
+
+#define AppName "FFBeast Racing Hub"
 #define AppExeName "RacingHub.exe"
 #define AppPublisher "Sava"
 
@@ -43,6 +48,12 @@ VersionInfoVersion={#Version}.0
 VersionInfoProductVersion={#Version}.0
 DefaultDirName={localappdata}\Programs\RacingHub
 DefaultGroupName={#AppName}
+; E10: on upgrade from 0.4.0 ("Racing Hub") do not reuse the old Start
+; menu folder; create the new FFBeast Racing Hub folder and clean up the
+; legacy shortcuts below via [InstallDelete].
+UsePreviousGroup=no
+DisableWelcomePage=no
+DisableDirPage=no
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
@@ -50,11 +61,19 @@ ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir={#OutputDir}
 OutputBaseFilename={#OutputBaseFilename}
 SetupIconFile={#SetupIcon}
-UninstallDisplayIcon={app}\{#AppExeName}
+UninstallDisplayIcon={app}\RacingHub.ico
 Compression=lzma2
 SolidCompression=yes
-WizardStyle=modern
-; Do not forcibly terminate a running Racing Hub: the app's own single-
+; Built-in Inno Setup dark wizard style with the standard pages, buttons and
+; progress bar. Graphite page/background color matches the FFBeast Racing Hub
+; theme; image variants cover 100-150% and 175-250% DPI scaling.
+WizardStyle=modern dark
+WizardBackColor=#0C0E11
+WizardImageBackColor=#0C0E11
+WizardSmallImageBackColor=none
+WizardImageFile={#InstallerAssetsDir}\RacingHub-Wizard-336x643.png,{#InstallerAssetsDir}\RacingHub-Wizard-534x1022.png
+WizardSmallImageFile={#InstallerAssetsDir}\RacingHub-WizardSmall-97x97.png,{#InstallerAssetsDir}\RacingHub-WizardSmall-159x159.png
+; Do not forcibly terminate a running FFBeast Racing Hub: the app's own single-
 ; instance mutex makes Setup ask the user to close it, and Restart Manager
 ; (CloseApplications) only requests a normal close for apps holding files.
 AppMutex=Local\RacingHub-SingleInstance
@@ -65,16 +84,34 @@ RestartApplications=no
 Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "russian"; MessagesFile: "compiler:Languages\Russian.isl"
 
+[Messages]
+; E10: keep the standard Welcome text, replacing only the recommendation to
+; close other applications with closing a running FFBeast Racing Hub. The
+; existing AppMutex running-app check is unchanged.
+english.WelcomeLabel2=This will install [name/ver] on your computer.%n%nBefore continuing with the installation, close FFBeast Racing Hub if it is running.
+russian.WelcomeLabel2=Программа установит [name/ver] на ваш компьютер.%n%nПеред продолжением установки закройте FFBeast Racing Hub, если приложение запущено.
+
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
+
+[InstallDelete]
+; E10: remove legacy 0.4.0 shortcuts left by an in-place upgrade. The old
+; Start menu folder is removed only when it becomes empty.
+Type: files; Name: "{userdesktop}\Racing Hub.lnk"
+Type: files; Name: "{userprograms}\Racing Hub\*.lnk"
+Type: dirifempty; Name: "{userprograms}\Racing Hub"
 
 [Files]
 Source: "{#StageDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{group}\{#AppName}"; Filename: "{app}\{#AppExeName}"
-Name: "{group}\{cm:UninstallProgram,{#AppName}}"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExeName}"; Tasks: desktopicon
+; E10: point shortcut/Apps icons at the installed RacingHub.ico file (the
+; same approved RH icon, staged next to the EXE). This gives Windows a new
+; icon path after the 0.4.0 -> 0.5.0 in-place upgrade instead of reusing a
+; stale shell cache entry for the old RacingHub.exe icon.
+Name: "{group}\{#AppName}"; Filename: "{app}\{#AppExeName}"; IconFilename: "{app}\RacingHub.ico"
+Name: "{group}\{cm:UninstallProgram,{#AppName}}"; Filename: "{uninstallexe}"; IconFilename: "{app}\RacingHub.ico"
+Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExeName}"; Tasks: desktopicon; IconFilename: "{app}\RacingHub.ico"
 
 ; No [Run] entry: the application is never started automatically after install.
 

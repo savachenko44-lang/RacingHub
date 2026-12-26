@@ -125,16 +125,22 @@ public partial class MainWindow : Window
     /// the OS does not support a given attribute).</summary>
     private static void ApplyDwmChrome(IntPtr hwnd)
     {
+        // High Contrast keeps the system caption/border colours untouched.
+        if (SystemParameters.HighContrast)
+        {
+            return;
+        }
+
         int dark = 1;
         if (DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, ref dark, sizeof(int)) != 0)
         {
             DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE_OLD, ref dark, sizeof(int));
         }
 
-        // COLORREF 0x00BBGGRR matching Racing Hub palette.
-        int caption = 0x00221C12; // PanelBrush #121C22
-        int border = 0x002F281C;  // header separator #1C282F
-        int text = 0x00E9E5DD;    // TextBrush #DDE5E9
+        // COLORREF 0x00BBGGRR matching the 0.5.0 dark palette.
+        int caption = 0x000C0907; // HeaderBrush #07090C
+        int border = 0x00241E1B;  // GridBrush #1B1E24
+        int text = 0x00F5F2F0;    // TextBrush #F0F2F5
         DwmSetWindowAttribute(hwnd, DWMWA_CAPTION_COLOR, ref caption, sizeof(int));
         DwmSetWindowAttribute(hwnd, DWMWA_BORDER_COLOR, ref border, sizeof(int));
         DwmSetWindowAttribute(hwnd, DWMWA_TEXT_COLOR, ref text, sizeof(int));

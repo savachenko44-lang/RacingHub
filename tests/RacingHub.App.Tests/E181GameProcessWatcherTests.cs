@@ -435,7 +435,7 @@ public sealed class E181GamesRunningUiTests
     }
 
     [Fact]
-    public void SettingsPage_RunningDot_VisibleOnlyForRunningGame_LongNameTrims()
+    public void GamesPage_RunningDot_VisibleOnlyForRunningGame_LongNameTrims()
     {
         StaTestHost.Run(() =>
         {
@@ -449,13 +449,13 @@ public sealed class E181GamesRunningUiTests
             var loc = new LocalizationService("en");
             var initial = new AppSettings { Language = "en", Games = games };
             MainViewModel vm = TestVms.Create(
-                loc, "settings", _ => { }, _ => { },
+                loc, "profiles", _ => { }, _ => { },
                 initialAppSettings: initial);
             vm.WindowWidth = 1280;
             vm.WindowHeight = 720;
             vm.Games.SetRunningGameIds([runningId]);
 
-            var page = new SettingsPage { DataContext = vm };
+            var page = new GamesPage { DataContext = vm };
             var window = new Window
             {
                 Width = 1280,

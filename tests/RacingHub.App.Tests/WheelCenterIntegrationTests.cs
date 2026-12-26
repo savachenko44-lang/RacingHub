@@ -49,9 +49,7 @@ public sealed class WheelCenterIntegrationTests
                 "main",
                 _ => { },
                 _ => { },
-                session,
-                15.0,
-                _ => { });
+                session);
             vm.CenterClockProvider = clock.Read;
             vm.HasBlockingDialogProvider = () => false;
             body(new Harness(channel, session, vm, clock));

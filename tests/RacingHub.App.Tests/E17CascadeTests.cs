@@ -74,12 +74,10 @@ public sealed class E17CascadeTests
 
             var vm = TestVms.Create(
                 loc,
-                "presets",
+                "profiles",
                 _ => { },
                 _ => { },
                 session,
-                15.0,
-                _ => { },
                 presetStore: store,
                 initialAppSettings: initialSettings,
                 saveGames: games =>
@@ -368,12 +366,10 @@ public sealed class E17CascadeTests
             var restartWrites = new List<IReadOnlyList<GameEntry>>();
             MainViewModel restart = TestVms.Create(
                 new LocalizationService(language),
-                "presets",
+                "profiles",
                 _ => { },
                 _ => { },
                 session: null,
-                15.0,
-                _ => { },
                 presetStore: restartStore,
                 initialAppSettings: loadedSettings.Settings,
                 saveGames: games =>

@@ -186,5 +186,6 @@ jobs:
             artifacts/release/*.exe.sha256
             artifacts/release/*.zip
             artifacts/release/*.zip.sha256
+            artifacts/release/SHA256SUMS.txt
           retention-days: 90
           if-no-files-found: error

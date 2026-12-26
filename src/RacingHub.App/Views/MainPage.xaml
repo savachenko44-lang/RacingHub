@@ -3,42 +3,96 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:controls="clr-namespace:RacingHub.App.Views.Controls">
     <UserControl.Resources>
-        <!-- Segmented MotionRange buttons: lime when the snapshot value matches (E8.2 read-only). -->
-        <Style x:Key="Segment360" TargetType="Button" BasedOn="{StaticResource SegmentButton}">
+        <!-- Quick preset row: active state is blue fill + check only; clicking
+             applies immediately, so the list keeps no selected state. The focus
+             ring stays inside the row bounds and follows the E1 NavButton
+             keyboard-only modality (never shown after a mouse click). -->
+        <Style x:Key="QuickPresetRowButton" TargetType="{x:Type controls:NavButton}">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+            <Setter Property="Padding" Value="10,7" />
+            <Setter Property="Margin" Value="2,0,2,4" />
+            <Setter Property="MinHeight" Value="38" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="IsTabStop" Value="False" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type controls:NavButton}">
+                        <Grid>
+                            <Border x:Name="Chrome" CornerRadius="6"
+                                    Background="{TemplateBinding Background}"
+                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="{TemplateBinding BorderThickness}"
+                                    Padding="{TemplateBinding Padding}"
+                                    SnapsToDevicePixels="True"
+                                    TextElement.Foreground="{Binding Foreground, RelativeSource={RelativeSource TemplatedParent}}">
+                                <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Center" />
+                            </Border>
+                            <Border x:Name="FocusRing" CornerRadius="6" Margin="0"
+                                    BorderBrush="{StaticResource FocusBrush}" BorderThickness="2"
+                                    Visibility="Collapsed" IsHitTestVisible="False" />
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Chrome" Property="Background" Value="{StaticResource SurfaceHoverBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Chrome" Property="Background" Value="{StaticResource SurfacePressedBrush}" />
+                            </Trigger>
+                            <DataTrigger Binding="{Binding IsActive}" Value="True">
+                                <Setter TargetName="Chrome" Property="Background" Value="{StaticResource ActiveSurfaceBrush}" />
+                                <Setter TargetName="Chrome" Property="BorderBrush" Value="{StaticResource ActiveSurfaceBrush}" />
+                                <Setter TargetName="FocusRing" Property="BorderBrush" Value="{StaticResource OnAccentBrush}" />
+                                <Setter Property="Foreground" Value="{StaticResource OnAccentBrush}" />
+                            </DataTrigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Chrome" Property="Opacity" Value="0.82" />
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocusVisible" Value="True">
+                                <Setter TargetName="FocusRing" Property="Visibility" Value="Visible" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Chrome" Property="Opacity" Value="0.45" />
+                                <Setter Property="Foreground" Value="{StaticResource SecondaryTextBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Secondary lines of a quick preset card stay muted on graphite
+             and switch to white on the active blue card. -->
+        <Style x:Key="QuickPresetSecondaryText" TargetType="TextBlock" BasedOn="{StaticResource SecondaryText}">
             <Style.Triggers>
-                <DataTrigger Binding="{Binding MotionRangeValue}" Value="360">
-                    <Setter Property="Background" Value="{StaticResource AccentBrush}" />
+                <DataTrigger Binding="{Binding IsActive}" Value="True">
                     <Setter Property="Foreground" Value="{StaticResource OnAccentBrush}" />
-                    <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+                    <Setter Property="Opacity" Value="0.85" />
                 </DataTrigger>
             </Style.Triggers>
         </Style>
-        <Style x:Key="Segment540" TargetType="Button" BasedOn="{StaticResource SegmentButton}">
-            <Style.Triggers>
-                <DataTrigger Binding="{Binding MotionRangeValue}" Value="540">
-                    <Setter Property="Background" Value="{StaticResource AccentBrush}" />
-                    <Setter Property="Foreground" Value="{StaticResource OnAccentBrush}" />
-                    <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
-                </DataTrigger>
-            </Style.Triggers>
-        </Style>
-        <Style x:Key="Segment720" TargetType="Button" BasedOn="{StaticResource SegmentButton}">
-            <Style.Triggers>
-                <DataTrigger Binding="{Binding MotionRangeValue}" Value="720">
-                    <Setter Property="Background" Value="{StaticResource AccentBrush}" />
-                    <Setter Property="Foreground" Value="{StaticResource OnAccentBrush}" />
-                    <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
-                </DataTrigger>
-            </Style.Triggers>
-        </Style>
-        <Style x:Key="Segment900" TargetType="Button" BasedOn="{StaticResource SegmentButton}">
-            <Style.Triggers>
-                <DataTrigger Binding="{Binding MotionRangeValue}" Value="900">
-                    <Setter Property="Background" Value="{StaticResource AccentBrush}" />
-                    <Setter Property="Foreground" Value="{StaticResource OnAccentBrush}" />
-                    <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
-                </DataTrigger>
-            </Style.Triggers>
+
+        <!-- E6 virtualization: ListBoxItem is only a virtualizing container;
+             the existing NavButton row owns selection/apply/focus visuals. -->
+        <Style x:Key="QuickPresetItemContainerStyle" TargetType="ListBoxItem">
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="IsTabStop" Value="False" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Margin" Value="0" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Stretch" />
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
     </UserControl.Resources>
 
@@ -51,191 +105,238 @@
             <RowDefinition Height="{Binding GraphPanelHeight, Converter={StaticResource DoubleToGridLengthConverter}}" />
         </Grid.RowDefinitions>
 
-        <!-- Title row + quick preset selector (disabled until E9). -->
-        <Grid Grid.Row="0">
-            <TextBlock FontFamily="Segoe UI" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}"
-                       FontSize="{Binding PageTitleFontSize}" Text="{Binding Loc[Nav_Main]}" VerticalAlignment="Center" />
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                <TextBlock Style="{StaticResource BodyText}" FontSize="{Binding BlockFontSize}"
-                           Text="{Binding Loc[Page_Main_PresetLabel]}" VerticalAlignment="Center" Margin="0,0,12,0" />
-                <!-- OneWay is load-bearing (E9-fix1): SelectedItem binds TwoWay by
-                     default, which would write the user's choice into the VM before
-                     SelectionChanged runs and trip the already-current guard. -->
-                <ComboBox x:Name="QuickPresetCombo" Width="{Binding PresetComboWidth}" Height="{Binding PresetComboHeight}"
-                          FontSize="{Binding PresetFontSize}" Style="{StaticResource WheelComboBox}"
-                          ItemsSource="{Binding Presets.QuickItems}"
-                          SelectedItem="{Binding QuickSelectedPreset, Mode=OneWay}"
-                          IsEnabled="{Binding QuickPresetEnabled}"
-                          SelectionChanged="PresetCombo_SelectionChanged">
-                    <ComboBox.ItemTemplate>
-                        <DataTemplate>
-                            <TextBlock Text="{Binding Name}" />
-                        </DataTemplate>
-                    </ComboBox.ItemTemplate>
-                </ComboBox>
-            </StackPanel>
-        </Grid>
+        <TextBlock Grid.Row="0" FontFamily="Segoe UI" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}"
+                   FontSize="{Binding PageTitleFontSize}" Text="{Binding Loc[Nav_Main]}" VerticalAlignment="Center" />
 
+        <!-- Upper area: wheel + range on the left, quick preset list on the right. -->
         <Grid Grid.Row="2">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="41*" />
+                <ColumnDefinition Width="57*" />
                 <ColumnDefinition Width="20" />
-                <ColumnDefinition Width="59*" />
+                <ColumnDefinition Width="43*" />
             </Grid.ColumnDefinitions>
 
-            <!-- Wheel panel: title overlays the wheel row (as in the approved mocks). -->
-            <Border Grid.Column="0" Background="{StaticResource PanelBrush}" CornerRadius="4" Padding="{Binding WheelPanelPadding}">
+            <!-- Left: raster wheel, live angle/center, rotation range. -->
+            <ContentControl x:Name="WheelCard" Style="{StaticResource PanelCard}" Grid.Column="0" Padding="{Binding WheelPanelPadding}">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="*" />
                         <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
-                    <TextBlock Grid.Row="0" FontFamily="Segoe UI" Foreground="{StaticResource TextBrush}"
-                               FontSize="{Binding BlockFontSize}" Text="{Binding Loc[Page_Main_Wheel]}"
-                               HorizontalAlignment="Left" VerticalAlignment="Top" Panel.ZIndex="1" />
-                    <controls:SteeringWheel Grid.Row="0" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                            Diameter="{Binding WheelDiameter}"
-                                            AngleDegrees="{Binding LiveAngleDegrees}"
-                                            MotionRangeDegrees="{Binding WheelMotionRange}" />
-                    <TextBlock Grid.Row="1" Text="{Binding AngleText}" FontSize="{Binding AngleFontSize}"
-                               HorizontalAlignment="Center" Foreground="{StaticResource TextBrush}" Margin="0,4,0,6" />
-                    <!-- No explicit IsEnabled binding: command CanExecute is the sole driver
-                         (post-audit fix: a binding to the plain computed CanResetCenter
-                         froze at its pre-connect value and disabled the button forever). -->
-                    <Button Grid.Row="2" Content="{Binding Loc[Page_Main_Center]}"
-                            Width="{Binding CenterButtonWidth}" Height="{Binding CenterButtonHeight}"
-                            FontSize="{Binding BlockFontSize}" Command="{Binding ResetCenterCommand}"
-                            HorizontalAlignment="Center" Style="{StaticResource FooterSaveButton}" />
-                    <!-- E10: horizontal angle indicator (fill from centre toward the turn;
-                         range = configured motion range, no extra controller queries). -->
-                    <Grid Grid.Row="3" HorizontalAlignment="Center" Margin="0,6,0,0"
-                          Width="{Binding WheelIndicatorWidth}" Height="12" ClipToBounds="True">
+
+                    <Grid Grid.Row="0">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <Border Grid.ColumnSpan="2" Background="{StaticResource BorderBrush}" CornerRadius="6" />
-                        <Border Grid.Column="0" Background="{StaticResource AccentBrush}" CornerRadius="6,0,0,6"
-                                HorizontalAlignment="Right" Width="{Binding AngleIndicatorLeftWidth}" />
-                        <Border Grid.Column="1" Background="{StaticResource AccentBrush}" CornerRadius="0,6,6,0"
-                                HorizontalAlignment="Left" Width="{Binding AngleIndicatorRightWidth}" />
+                        <controls:WheelImage x:Name="MainWheelImage" Grid.Column="0"
+                                             TargetDiameter="{Binding WheelDiameter}"
+                                             AngleDegrees="{Binding LiveAngleDegrees}"
+                                             MotionRangeDegrees="{Binding WheelMotionRange}"
+                                             HorizontalAlignment="Center" VerticalAlignment="Center"
+                                             Margin="0,0,12,0" />
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Center">
+                            <TextBlock Style="{StaticResource SecondaryText}" FontSize="{Binding FooterFontSize}"
+                                       Text="{Binding Loc[Page_Main_CurrentAngle]}" HorizontalAlignment="Center" />
+                            <TextBlock Text="{Binding AngleText}" FontSize="{Binding AngleFontSize}" FontWeight="SemiBold"
+                                       Foreground="{StaticResource TextBrush}" HorizontalAlignment="Center" Margin="0,2,0,10" />
+                            <!-- No explicit IsEnabled binding: command CanExecute is the sole driver. -->
+                            <Button x:Name="CenterButton" Command="{Binding ResetCenterCommand}"
+                                    Width="{Binding CenterButtonWidth}" Height="{Binding CenterButtonHeight}"
+                                    FontSize="{Binding FooterFontSize}" Padding="8,0"
+                                    HorizontalAlignment="Center" Style="{StaticResource SecondaryButton}"
+                                    AutomationProperties.Name="{Binding Loc[Page_Main_Center]}">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Path Data="{StaticResource CenterGeometry}" Style="{StaticResource IconPath}"
+                                          Width="16" Height="16" Margin="0,0,8,0"
+                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                                    <TextBlock Text="{Binding Loc[Page_Main_Center]}" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
                     </Grid>
-                </Grid>
-            </Border>
 
-            <!-- Single right settings panel with separators (approved mocks). -->
-            <Border Grid.Column="2" Background="{StaticResource PanelBrush}" CornerRadius="4">
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="31*" />
-                        <RowDefinition Height="1" />
-                        <RowDefinition Height="31*" />
-                        <RowDefinition Height="1" />
-                        <RowDefinition Height="38*" />
-                    </Grid.RowDefinitions>
-
-                    <controls:SliderField Grid.Row="0" Margin="32,0"
-                                          LabelFontSize="{Binding BlockFontSize}"
-                                          LabelText="{Binding Loc[Page_Main_TotalFfb]}"
-                                          ValueText="{Binding Effects.TotalEffectText}"
-                                          Value="{Binding Effects.TotalEffect, Mode=TwoWay}" Maximum="100"
+                    <controls:SliderField x:Name="MainMotionRangeField" Grid.Row="1" Margin="0,10,0,0"
+                                          InlineLabel="True"
+                                          LabelColumnWidth="140"
+                                          LabelFontSize="{Binding FooterFontSize}"
+                                          LabelText="{Binding Loc[Page_Main_RotationRange]}"
+                                          Value="{Binding Effects.MotionRange, Mode=TwoWay}"
+                                          Minimum="180" Maximum="1080"
+                                          InputMaximum="{Binding Effects.MotionRangeMaximum}"
+                                          ValueText="{Binding Effects.MotionRangeText}"
                                           TrackHeight="{Binding SliderTrackHeight}" ThumbSize="{Binding SliderThumbSize}"
                                           ValueFontSize="{Binding ValueFontSize}"
                                           ValueBoxHeight="{Binding ValueBoxHeight}" ValueBoxWidth="{Binding ValueBoxWidth}"
-                                          IsEnabled="{Binding Effects.TotalEffectEditable}" IsProLocked="{Binding Effects.TotalEffectProLocked}" VerticalAlignment="Center" IsDisconnected="{Binding IsDeviceConnected, Converter={StaticResource BoolInverseConverter}}" />
-
-                    <Border Grid.Row="1" Background="{StaticResource BorderBrush}" />
-
-                    <Grid Grid.Row="2" Margin="32,0" VerticalAlignment="Center">
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                        </Grid.RowDefinitions>
-                        <Grid Grid.Row="0" Margin="0,0,0,8">
-                            <TextBlock FontFamily="Segoe UI" Foreground="{StaticResource TextBrush}"
-                                       FontSize="{Binding BlockFontSize}" Text="{Binding Loc[Page_Main_PowerLimit]}"
-                                       VerticalAlignment="Center" />
-                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                                <TextBlock Style="{StaticResource BodyText}" FontSize="{Binding BlockFontSize}"
-                                           Foreground="{StaticResource SecondaryTextBrush}"
-                                           Text="{Binding EstimateText}" VerticalAlignment="Center" Margin="0,0,10,0" />
-                                <!-- E10: gear icon geometry only (button size/hit area/tooltip unchanged). -->
-                                <Button x:Name="TorqueSettingsButton" Width="36" Height="36"
-                                        Click="TorqueSettings_Click" Background="Transparent" BorderThickness="0"
-                                        Foreground="{StaticResource SecondaryTextBrush}"
-                                        ToolTip="{Binding Loc[Dialog_Torque_Title]}">
-                                    <Canvas Width="24" Height="24">
-                                        <Ellipse Canvas.Left="3" Canvas.Top="3" Width="18" Height="18" Fill="Transparent"
-                                                 Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.7" />
-                                        <Ellipse Canvas.Left="8" Canvas.Top="8" Width="8" Height="8" Fill="Transparent"
-                                                 Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.7" />
-                                        <Path Data="M12 1.5 L12 6 M12 18 L12 22.5 M1.5 12 L6 12 M18 12 L22.5 12 M4.6 4.6 L7.8 7.8 M16.2 16.2 L19.4 19.4 M19.4 4.6 L16.2 7.8 M7.8 16.2 L4.6 19.4"
-                                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.7" />
-                                    </Canvas>
-                                </Button>
-                            </StackPanel>
-                        </Grid>
-                        <controls:SliderField Grid.Row="1" ShowLabel="False"
-                                              ValueText="{Binding Engineering.PowerLimitText}"
-                                              Value="{Binding Engineering.PowerLimit, Mode=TwoWay}" Maximum="100"
-                                              TrackHeight="{Binding SliderTrackHeight}" ThumbSize="{Binding SliderThumbSize}"
-                                              ValueFontSize="{Binding ValueFontSize}"
-                                              ValueBoxHeight="{Binding ValueBoxHeight}" ValueBoxWidth="{Binding ValueBoxWidth}"
-                                              IsEnabled="{Binding Engineering.PowerLimitEditable}" IsProLocked="{Binding Engineering.PowerLimitProLocked}" IsDisconnected="{Binding IsDeviceConnected, Converter={StaticResource BoolInverseConverter}}" />
-                    </Grid>
-
-                    <Border Grid.Row="3" Background="{StaticResource BorderBrush}" />
-
-                    <Grid Grid.Row="4" Margin="32,0" VerticalAlignment="Center">
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                        </Grid.RowDefinitions>
-                        <Grid Grid.Row="0" Margin="0,0,0,16">
-                            <TextBlock FontFamily="Segoe UI" Foreground="{StaticResource TextBrush}"
-                                       FontSize="{Binding BlockFontSize}" Text="{Binding Loc[Page_Main_MotionRange]}"
-                                       VerticalAlignment="Center" />
-                            <Grid Width="{Binding ValueBoxWidth}" Height="{Binding ValueBoxHeight}" HorizontalAlignment="Right">
-                                <controls:NumericValueBox x:Name="MotionRangeTextBox"
-                                             Value="{Binding Effects.MotionRange, Mode=TwoWay}"
-                                             Minimum="180" Maximum="{Binding Effects.MotionRangeMaximum}"
-                                             IsEnabled="{Binding Effects.MotionRangeEditable}"
-                                             FontSize="{Binding ValueFontSize}"
-                                             Visibility="{Binding IsDeviceConnected, Converter={StaticResource BoolToVisibilityConverter}}" />
-                                <TextBlock Text="—"
-                                           FontSize="{Binding ValueFontSize}"
-                                           Foreground="{StaticResource SecondaryTextBrush}"
-                                           HorizontalAlignment="Center" VerticalAlignment="Center"
-                                           Visibility="{Binding IsDeviceConnected, Converter={StaticResource InverseBoolToVisibilityConverter}}" />
-                            </Grid>
-                        </Grid>
-                        <UniformGrid Grid.Row="1" Columns="4">
-                            <Button Style="{StaticResource Segment360}" Content="360°"
-                                    Command="{Binding SetMotionRangeSegmentCommand}" CommandParameter="360"
-                                    IsEnabled="{Binding Effects.MotionRangeEditable}"
-                                    Height="{Binding SegmentButtonHeight}" FontSize="{Binding SegmentFontSize}" />
-                            <Button Style="{StaticResource Segment540}" Content="540°"
-                                    Command="{Binding SetMotionRangeSegmentCommand}" CommandParameter="540"
-                                    IsEnabled="{Binding Effects.MotionRangeEditable}"
-                                    Height="{Binding SegmentButtonHeight}" FontSize="{Binding SegmentFontSize}" />
-                            <Button Style="{StaticResource Segment720}" Content="720°"
-                                    Command="{Binding SetMotionRangeSegmentCommand}" CommandParameter="720"
-                                    IsEnabled="{Binding Effects.MotionRangeEditable}"
-                                    Height="{Binding SegmentButtonHeight}" FontSize="{Binding SegmentFontSize}" />
-                            <Button Style="{StaticResource Segment900}" Content="900°" Margin="0"
-                                    Command="{Binding SetMotionRangeSegmentCommand}" CommandParameter="900"
-                                    IsEnabled="{Binding Effects.MotionRangeEditable}"
-                                    Height="{Binding SegmentButtonHeight}" FontSize="{Binding SegmentFontSize}" />
-                        </UniformGrid>
-                    </Grid>
+                                          IsEnabled="{Binding Effects.MotionRangeEditable}"
+                                          IsProLocked="{Binding Effects.MotionRangeProLocked}"
+                                          IsDisconnected="{Binding IsDeviceConnected, Converter={StaticResource BoolInverseConverter}}" />
                 </Grid>
-            </Border>
+            </ContentControl>
+
+            <!-- Right: quick preset list. Active state is blue row + check; no
+                 create/edit/delete/context menu here. -->
+            <ContentControl x:Name="PresetCard" Style="{StaticResource PanelCard}" Grid.Column="2" Padding="{Binding PresetPanelPadding}">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <StackPanel Grid.Row="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,10">
+                        <Path Data="{StaticResource PresetsGeometry}" Style="{StaticResource IconPath}"
+                              Width="18" Height="18" Margin="0,0,8,0" Stroke="{StaticResource SecondaryTextBrush}" />
+                        <TextBlock FontFamily="Segoe UI" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}"
+                                   FontSize="{Binding BlockFontSize}" Text="{Binding Loc[Page_Main_QuickPreset]}"
+                                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+
+                    <!-- Compact neutral state only when no preset matches the base. -->
+                    <Border x:Name="QuickCustomState" Grid.Row="1" Background="{StaticResource SurfaceRaisedBrush}" BorderBrush="{StaticResource BorderBrush}"
+                            BorderThickness="1" CornerRadius="6" Padding="10,7" Margin="0,0,0,6">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding QuickSelectedPreset}" Value="{x:Null}">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding QuickSelectedPreset.IsSentinel}" Value="True">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <TextBlock Style="{StaticResource SecondaryText}" FontSize="{Binding PresetFontSize}"
+                                   Text="{Binding Loc[Page_Presets_Custom]}" TextTrimming="CharacterEllipsis" />
+                    </Border>
+
+                    <Grid Grid.Row="2">
+                        <ListBox x:Name="QuickPresetItems" ItemsSource="{Binding Presets.Items}"
+                                 Background="Transparent" BorderThickness="0" Padding="0"
+                                 Focusable="True" IsTabStop="True"
+                                 PreviewKeyDown="QuickPresetList_PreviewKeyDown"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                 ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                 ScrollViewer.CanContentScroll="True"
+                                 VirtualizingPanel.IsVirtualizing="True"
+                                 VirtualizingPanel.VirtualizationMode="Recycling"
+                                 ItemContainerStyle="{StaticResource QuickPresetItemContainerStyle}">
+                            <ListBox.Resources>
+                                <Style TargetType="ScrollBar" BasedOn="{StaticResource DarkScrollBar}" />
+                            </ListBox.Resources>
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <controls:NavButton Style="{StaticResource QuickPresetRowButton}"
+                                            AutomationProperties.Name="{Binding Name}"
+                                            Command="{Binding DataContext.SelectQuickPresetCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                            CommandParameter="{Binding}">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <!-- Reserved active-check gutter: the 24 DIP check never overlaps text. -->
+                                                <ColumnDefinition Width="34" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0">
+                                                <TextBlock Text="{Binding Name}"
+                                                           Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                                           FontSize="{Binding DataContext.PresetFontSize, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                           TextTrimming="CharacterEllipsis"
+                                                           ToolTip="{Binding Name}" />
+                                                <TextBlock Style="{StaticResource QuickPresetSecondaryText}"
+                                                           FontSize="{Binding DataContext.QuickPresetSecondaryFontSize, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                           Text="{Binding SummaryText}" Margin="0,2,0,0"
+                                                           TextTrimming="CharacterEllipsis"
+                                                           ToolTip="{Binding SummaryText}" />
+                                                <Grid Margin="0,3,0,0"
+                                                      Visibility="{Binding HasBoundGames, Converter={StaticResource BoolToVisibilityConverter}}">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="*" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <Path Grid.Column="0" Style="{StaticResource IconPath}"
+                                                          Width="12" Height="12" Margin="0,0,5,0"
+                                                          HorizontalAlignment="Left" VerticalAlignment="Center"
+                                                          Data="{StaticResource LinkGeometry}"
+                                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                                                    <TextBlock Grid.Column="1" Style="{StaticResource QuickPresetSecondaryText}"
+                                                               FontSize="{Binding DataContext.QuickPresetSecondaryFontSize, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                               Text="{Binding BoundGamesText}"
+                                                               TextTrimming="CharacterEllipsis"
+                                                               ToolTip="{Binding BoundGamesToolTip}"
+                                                               VerticalAlignment="Center" />
+                                                </Grid>
+                                            </StackPanel>
+                                            <Path Grid.Column="1" Data="{StaticResource CheckGeometry}"
+                                                  HorizontalAlignment="Right" VerticalAlignment="Center">
+                                                <Path.Style>
+                                                    <Style TargetType="Path" BasedOn="{StaticResource IconPath}">
+                                                        <Setter Property="Width" Value="24" />
+                                                        <Setter Property="Height" Value="24" />
+                                                        <Setter Property="Stroke" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                                                        <Setter Property="Visibility" Value="Collapsed" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsActive}" Value="True">
+                                                                <Setter Property="Visibility" Value="Visible" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Path.Style>
+                                            </Path>
+                                        </Grid>
+                                    </controls:NavButton>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+
+                        <TextBlock FontSize="{Binding PresetFontSize}"
+                                   Text="{Binding Loc[Page_Main_NoPresets]}" TextWrapping="Wrap"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock" BasedOn="{StaticResource SecondaryText}">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <MultiDataTrigger>
+                                            <MultiDataTrigger.Conditions>
+                                                <Condition Binding="{Binding HasItems, ElementName=QuickPresetItems}" Value="False" />
+                                                <Condition Binding="{Binding Presets.StoreLoadFailed}" Value="False" />
+                                            </MultiDataTrigger.Conditions>
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </MultiDataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+
+                        <TextBlock Foreground="{StaticResource DangerBrush}" FontSize="{Binding PresetFontSize}"
+                                   Text="{Binding Loc[Page_Presets_StoreLoadFailed]}" TextWrapping="Wrap"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center"
+                                   Visibility="{Binding Presets.StoreLoadFailed, Converter={StaticResource BoolToVisibilityConverter}}" />
+                    </Grid>
+
+                    <Button x:Name="ManagePresetsButton" Grid.Row="3" Style="{StaticResource GhostButton}"
+                            HorizontalAlignment="Left" Padding="0,4" MinHeight="26" Margin="0,8,0,0"
+                            Foreground="{StaticResource AccentBrush}"
+                            Command="{Binding OpenProfilesTabCommand}" CommandParameter="presets"
+                            AutomationProperties.Name="{Binding Loc[Page_Main_ManagePresets]}">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding Loc[Page_Main_ManagePresets]}" FontSize="{Binding FooterFontSize}"
+                                       FontWeight="SemiBold"
+                                       Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                       VerticalAlignment="Center" />
+                            <Path Data="{StaticResource ChevronRightGeometry}" Style="{StaticResource IconPath}"
+                                  Width="14" Height="14" Margin="4,0,0,0"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                        </StackPanel>
+                    </Button>
+                </Grid>
+            </ContentControl>
         </Grid>
 
-        <!-- FFB graph panel -->
-        <Border Grid.Row="4" Background="{StaticResource PanelBrush}" CornerRadius="4" Padding="28,8">
+        <!-- FFB graph panel: unchanged full-width E1 graph and data flow. -->
+        <ContentControl Style="{StaticResource PanelCard}" Grid.Row="4" Padding="20,8">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
@@ -243,8 +344,9 @@
                 </Grid.RowDefinitions>
                 <TextBlock Grid.Row="0" FontFamily="Segoe UI" Foreground="{StaticResource TextBrush}"
                            FontSize="{Binding GraphTitleFontSize}" Text="{Binding Loc[Page_Main_Ffb]}" Margin="0,0,0,2" />
-                <controls:FfbGraph Grid.Row="1" Samples="{Binding GraphSamples}" LabelFontSize="{Binding GraphLabelFontSize}" />
+                <controls:FfbGraph x:Name="MainFfbGraph" Grid.Row="1"
+                                   Samples="{Binding GraphSamples}" LabelFontSize="{Binding GraphLabelFontSize}" />
             </Grid>
-        </Border>
+        </ContentControl>
     </Grid>
 </UserControl>

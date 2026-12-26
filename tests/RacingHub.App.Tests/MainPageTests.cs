@@ -18,9 +18,7 @@ public sealed class MainPageTests
             "main",
             _ => { },
             _ => { },
-            session: null,
-            motorMaxTorqueNm: settings.MotorMaxTorqueNm,
-            saveMotorTorque: _ => { });
+            session: null);
     }
 
     private static SettingsSnapshot Snapshot(long motionRange = 540, long total = 65, long powerLimit = 50)
@@ -77,13 +75,12 @@ public sealed class MainPageTests
         Assert.Null(TelemetryMath.AngleDegrees(10000, null));
         Assert.Null(TelemetryMath.AngleDegrees(10000, 0));
         Assert.Equal(12.34, TelemetryMath.TorquePercent(1234));
-        Assert.Equal(7.5, TelemetryMath.EstimateTorqueNm(15.0, 50));
         Assert.Equal(3, TelemetryMath.RoundWholeDegrees(2.6));
         Assert.Equal(-3, TelemetryMath.RoundWholeDegrees(-2.6));
     }
 
     [Fact]
-    public void Snapshot_UpdatesReadOnlyMainValuesAndEstimate()
+    public void Snapshot_UpdatesReadOnlyMainValues()
     {
         MainViewModel vm = CreateVm();
 
@@ -93,7 +90,6 @@ public sealed class MainPageTests
         Assert.Equal("540°", vm.MotionValueText);
         Assert.Equal("65%", vm.TotalValueText);
         Assert.Equal("50%", vm.PowerValueText);
-        Assert.Equal("≈7,5 Н·м", vm.EstimateText);
         Assert.Contains("PRO", vm.DeviceLicenseText);
         Assert.Contains("RC.26.1.1", vm.DeviceFirmwareText);
     }

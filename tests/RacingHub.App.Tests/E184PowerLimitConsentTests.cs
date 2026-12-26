@@ -102,8 +102,6 @@ public sealed class E184PowerLimitConsentTests
             _ => { },
             _ => { },
             session,
-            15.0,
-            _ => { },
             presetStore: store,
             initialAppSettings: loaded.Settings,
             saveAppSetting: (_, _) => true,

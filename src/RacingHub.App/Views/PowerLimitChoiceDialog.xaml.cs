@@ -35,7 +35,7 @@ public partial class PowerLimitChoiceDialog : Window
         // E4 review Major-1: Enter must deterministically mean the safe
         // "keep current" choice — IsDefault alone is not enough when the
         // caption close button is first in tab order, so focus KeepCurrent
-        // explicitly on load (TorqueDialog/TextInputDialog precedent).
+        // explicitly on load (shared dark-dialog precedent).
         Loaded += (_, _) => KeepCurrentButton.Focus();
     }
 

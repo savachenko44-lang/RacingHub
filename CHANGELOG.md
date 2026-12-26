@@ -5,6 +5,38 @@ All notable changes to Racing Hub are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.5.0]
+
+### Added
+- **Redesigned interface** — graphite theme with blue accents, unified adaptive styles, light outline icons and a new navigation layout: Main, Base Settings, Periphery, Profiles and Pedals, with Diagnostics, Settings and About at the bottom.
+- **Base Settings page** — tabs for FFB Effects, Engineering and Backup & Restore; the Effects page groups the effect controls on full-width panels; Engineering shows Power Limit as a percentage without nominal torque or N·m calculation.
+- **Backup & Restore** — create a JSON backup of the available wheel base settings (including periphery) and restore from it. The file stores creation date, device model, firmware version and format version; app settings, Racing Pedals, license and firmware are excluded. Restore shows one confirmation, uses the normal safe write path and reports success or the list of parameters that could not be restored.
+- **Preset search and simplified comparison** — search presets by name; differences are shown by colour only, without numeric counters; the comparison table uses the freed space; rename, duplicate and delete are in the context menu.
+- **Profiles → Games** — game management moved from Settings to Profiles. Game rows show an icon extracted locally from the EXE (no launch, no network, neutral placeholder when unavailable), inline preset binding, inline Power Limit permission and a row menu; auto-apply is controlled above the list.
+- **New installer branding** — the installer and shortcuts use the FFBeast Racing Hub name and existing RH icon; a dark graphite theme and branded wizard images keep the standard Inno Setup pages, buttons and progress; the Welcome page has a localized recommendation to close a running FFBeast Racing Hub.
+
+### Changed
+- The displayed application name is **FFBeast Racing Hub** in the window, dialogs, tray, notifications, shortcuts and installer; internal identifiers, the `%LOCALAPPDATA%\RacingHub` profile folder and the `RacingHub` autostart value are unchanged.
+- Main page: the steering wheel uses the provided raster image, and the page shows the live angle, Center button, rotation range slider/field, quick preset selection and FFB graph; total FFB strength moved to Effects and Power Limit to Engineering.
+- Pedals page: curve graphs are taller and pressure indicators are visible at 0%; Periphery keeps its existing Light/PRO layout with the new styling.
+- Diagnostics and About pages use the new theme while keeping their functions; About shows FFBeast Racing Hub.
+- Single-instance window activation recognizes both the new FFBeast Racing Hub title and the legacy Racing Hub title.
+- Performance and interface stability improved: faster startup and large preset lists, smoother live updates and more reliable UI behavior; functional behavior and safety rules are unchanged.
+- Portable and installer documentation and scripts now include `SHA256SUMS.txt` with both artifact hashes.
+- FFBeast Racing Hub remains an independent project and is not an official FFBeast application.
+
+### Fixed
+- Invisible selected text in text fields was fixed.
+- Clipped Save/Reset text on the Pedals page and clipped explanatory text in the preset dialog were fixed.
+- Foreign-language labels in dialog tests and several RU/EN layout and localization issues were fixed.
+- Keyboard access for toggle fields, High Contrast hover/pressed text contrast and other UI accessibility details were improved.
+- UI test stability was improved with deterministic waits and safer real-input cleanup; the real-input suite remains mandatory.
+
+### Compatibility
+- User data from 0.4.0 (`settings.json`, `presets.json`, game bindings, Power Limit permissions and pedal curves) loads without manual migration; existing language and startup/tray settings are preserved.
+- Settings format and profile path are unchanged; the local motor torque value is retained in `settings.json` for compatibility even though it is not edited in the 0.5.0 interface.
+- Back up `%LOCALAPPDATA%\RacingHub` before downgrading to an older version: older builds may not understand newer parameters and may overwrite the settings file.
+
 ## [0.4.0] — 2026-12-20
 
 ### Added

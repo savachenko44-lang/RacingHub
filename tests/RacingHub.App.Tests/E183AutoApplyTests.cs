@@ -51,7 +51,7 @@ public sealed class E183AutoApplyTests
                 var loc = new LocalizationService("en");
                 var initial = new AppSettings { Language = "en", Games = [.. games] };
                 var vm = TestVms.Create(
-                    loc, "main", _ => { }, _ => { }, session, 15.0, _ => { },
+                    loc, "main", _ => { }, _ => { }, session,
                     presetStore: store, initialAppSettings: initial, saveGames: _ => true);
                 var harness = new Harness(channel, session, vm, dir);
                 vm.ConfirmationDialogOverride = (_, _, _, _) =>

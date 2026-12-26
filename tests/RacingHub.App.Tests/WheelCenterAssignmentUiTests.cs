@@ -356,8 +356,6 @@ public sealed class WheelCenterAssignmentUiTests
             _ => { },
             _ => { },
             null,
-            15.0,
-            null,
             initialAppSettings: new AppSettings
             {
                 Language = "ru",
@@ -396,8 +394,6 @@ public sealed class WheelCenterAssignmentUiTests
                 "settings",
                 _ => { },
                 _ => { },
-                null,
-                15.0,
                 null,
                 initialAppSettings: initial);
             var page = new SettingsPage { DataContext = vm };

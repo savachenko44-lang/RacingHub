@@ -15,7 +15,7 @@ public enum ConfirmDialogOutcome
 }
 
 /// <summary>Shared dark-styled confirmation dialog (Racing Hub design system,
-/// same WindowChrome/panel treatment as TorqueDialog). Returns true only on the
+/// common WindowChrome/panel dialog treatment). Returns true only on the
 /// explicit confirm button; close/cancel/Esc mean refusal. E21.1: <see cref="Outcome"/>
 /// distinguishes explicit button clicks from dismissing the dialog.</summary>
 public partial class ConfirmDialog : Window
@@ -50,7 +50,10 @@ public partial class ConfirmDialog : Window
         }
         if (danger)
         {
-            ConfirmButton.Background = (System.Windows.Media.Brush?)TryFindResource("DangerBrush") ?? System.Windows.Media.Brushes.Red;
+            var dangerBackground = (System.Windows.Media.Brush?)TryFindResource("DangerSurfaceBrush") ?? System.Windows.Media.Brushes.Red;
+            ConfirmButton.Background = dangerBackground;
+            ConfirmButton.BorderBrush = dangerBackground;
+            ConfirmButton.Foreground = (System.Windows.Media.Brush?)TryFindResource("OnDangerBrush") ?? System.Windows.Media.Brushes.White;
         }
         WarningIcon.Visibility = showWarningIcon ? Visibility.Visible : Visibility.Collapsed;
         if (showWarningIcon)

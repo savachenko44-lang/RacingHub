@@ -3,8 +3,7 @@ namespace RacingHub.App.ViewModels;
 /// <summary>
 /// Display conversions for the Main page (E8.2). Protocol scales (PROTOCOL_SPEC §6):
 /// position/torque raw −10000..+10000; angle = raw × MotionRange / 20000 degrees;
-/// torque percent = raw / 100. Torque is never converted to a measured N·m value;
-/// the estimate is a local calculation from the user-configured motor maximum (D01).
+/// torque percent = raw / 100. Torque is never converted to a measured N·m value.
 /// </summary>
 public static class TelemetryMath
 {
@@ -22,7 +21,4 @@ public static class TelemetryMath
         (long)Math.Round(angleDegrees, MidpointRounding.AwayFromZero);
 
     public static double TorquePercent(short torqueRaw) => torqueRaw / 100.0;
-
-    public static double EstimateTorqueNm(double motorMaxTorqueNm, long powerLimitPercent) =>
-        motorMaxTorqueNm * powerLimitPercent / 100.0;
 }

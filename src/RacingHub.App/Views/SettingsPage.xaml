@@ -2,9 +2,9 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:controls="clr-namespace:RacingHub.App.Views.Controls">
-    <!-- E17.2 rework (owner-approved variant C, B proportions 32/30/38):
-         language card on top, then three columns. Only the games list
-         scrolls; the page itself does not. -->
+    <!-- E7 final layout: language on top, then two columns 42/58 for
+         application management and hotkeys. Games management lives only in
+         Profiles → Games. -->
     <Grid Margin="{Binding ContentPadding}">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -15,7 +15,7 @@
         <TextBlock Grid.Row="0" FontFamily="Segoe UI" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}"
                    FontSize="{Binding PageTitleFontSize}" Text="{Binding Loc[Nav_Settings]}" />
 
-        <Border Grid.Row="2" Background="{StaticResource PanelBrush}" CornerRadius="4" Padding="{Binding PanelPaddingFull}">
+        <ContentControl Style="{StaticResource PanelCard}" Grid.Row="2" Padding="{Binding PanelPaddingFull}">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
@@ -24,7 +24,7 @@
                 </Grid.RowDefinitions>
 
                 <!-- Language card: label left, compact dropdown right. -->
-                <Border Grid.Row="0" Background="{StaticResource ActiveSurfaceBrush}" BorderBrush="{StaticResource BorderBrush}"
+                <Border Grid.Row="0" Background="{StaticResource SurfaceRaisedBrush}" BorderBrush="{StaticResource BorderBrush}"
                         BorderThickness="1" CornerRadius="4" Padding="16,8">
                     <Grid>
                         <TextBlock VerticalAlignment="Center" FontFamily="Segoe UI" FontWeight="Bold"
@@ -40,19 +40,17 @@
                     </Grid>
                 </Border>
 
+                <!-- E7: two remaining sections share the full width (42/58). -->
                 <Grid Grid.Row="2">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="32*" />
+                        <ColumnDefinition Width="42*" />
                         <ColumnDefinition Width="{Binding PanelGapWidth, Converter={StaticResource DoubleToGridLengthConverter}}" />
-                        <ColumnDefinition Width="30*" />
-                        <ColumnDefinition Width="{Binding PanelGapWidth, Converter={StaticResource DoubleToGridLengthConverter}}" />
-                        <ColumnDefinition Width="38*" />
+                        <ColumnDefinition Width="58*" />
                     </Grid.ColumnDefinitions>
                     <Border Grid.Column="1" Width="1" HorizontalAlignment="Center" Background="{StaticResource GridBrush}" Margin="0,8,0,8" />
-                    <Border Grid.Column="3" Width="1" HorizontalAlignment="Center" Background="{StaticResource GridBrush}" Margin="0,8,0,8" />
 
                     <!-- Column 1: application management (existing flags/logic unchanged). -->
-                    <StackPanel Grid.Column="0" Margin="0,0,7,0">
+                    <StackPanel x:Name="AppManagementColumn" Grid.Column="0" Margin="0,0,7,0">
                         <TextBlock FontFamily="Segoe UI" FontWeight="Bold" Foreground="{StaticResource TextBrush}"
                                    FontSize="{Binding BlockFontSize}" Text="{Binding Loc[Settings_AppManagement]}" />
                         <Border Height="1" Background="{StaticResource GridBrush}" Margin="0,12,0,0" />
@@ -84,14 +82,17 @@
                     </StackPanel>
 
                     <!-- Column 2: hotkeys (wheel centering; future actions append below). -->
-                    <StackPanel Grid.Column="2" Margin="7,0,7,0">
+                    <StackPanel x:Name="HotkeysColumn" Grid.Column="2" Margin="7,0,0,0">
                         <TextBlock FontFamily="Segoe UI" FontWeight="Bold" Foreground="{StaticResource TextBrush}"
                                    FontSize="{Binding BlockFontSize}" Text="{Binding Loc[Settings_Hotkeys]}" />
                         <Border Height="1" Background="{StaticResource GridBrush}" Margin="0,12,0,0" />
 
-                        <TextBlock Margin="{Binding FirstFieldTopMargin}" FontFamily="Segoe UI" FontWeight="SemiBold"
-                                   Foreground="{StaticResource SecondaryTextBrush}" FontSize="{Binding DropdownFontSize}"
+                        <TextBlock x:Name="WheelCenterSectionTitle" Margin="{Binding FirstFieldTopMargin}"
+                                   FontFamily="Segoe UI" FontWeight="SemiBold"
+                                   Foreground="{StaticResource TextBrush}" FontSize="16"
                                    Text="{Binding Loc[Settings_WheelCenter]}" />
+                        <Border x:Name="WheelCenterSectionDivider" Height="1"
+                                Background="{StaticResource BorderBrush}" Margin="0,8,0,0" />
 
                         <StackPanel Margin="{Binding ToggleTopMargin}">
                             <TextBlock FontFamily="Segoe UI" Foreground="{StaticResource TextBrush}"
@@ -151,12 +152,15 @@
                                         Content="{Binding DataContext.Loc[Settings_WheelCenter_Assign], RelativeSource={RelativeSource AncestorType=UserControl}}"
                                         AutomationProperties.Name="{Binding DataContext.Loc[Settings_WheelCenter_Assign], RelativeSource={RelativeSource AncestorType=UserControl}}"
                                         Command="{Binding DataContext.Settings.BeginAssignKeyboardCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" />
-                                <Button Grid.Column="2" Style="{StaticResource SecondaryWideButton}" Width="36" Margin="8,0,0,0"
+                                <Button x:Name="ClearKeyboardAssignmentButton" Grid.Column="2"
+                                        Style="{StaticResource SecondaryWideButton}" Width="36" Padding="0" Margin="8,0,0,0"
                                         Height="{Binding DataContext.PresetButtonHeight, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                         ToolTip="{Binding DataContext.Loc[Settings_WheelCenter_Clear], RelativeSource={RelativeSource AncestorType=UserControl}}"
                                         AutomationProperties.Name="{Binding DataContext.Loc[Settings_WheelCenter_Clear], RelativeSource={RelativeSource AncestorType=UserControl}}"
                                         Command="{Binding DataContext.Settings.ClearKeyboardAssignmentCommand, RelativeSource={RelativeSource AncestorType=UserControl}}">
-                                    <Path Data="{StaticResource TrashGeometry}" Style="{StaticResource CaptionGlyph}" Width="14" Height="14" />
+                                    <Path Data="{StaticResource TrashGeometry}" Style="{StaticResource IconPath}"
+                                          Width="18" Height="18" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
                                 </Button>
                             </Grid>
                         </StackPanel>
@@ -235,12 +239,15 @@
                                         Content="{Binding DataContext.Loc[Settings_WheelCenter_Assign], RelativeSource={RelativeSource AncestorType=UserControl}}"
                                         AutomationProperties.Name="{Binding DataContext.Loc[Settings_WheelCenter_Assign], RelativeSource={RelativeSource AncestorType=UserControl}}"
                                         Command="{Binding DataContext.Settings.BeginAssignControllerCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" />
-                                <Button Grid.Column="2" Style="{StaticResource SecondaryWideButton}" Width="36" Margin="8,0,0,0" VerticalAlignment="Center"
+                                <Button x:Name="ClearControllerAssignmentButton" Grid.Column="2"
+                                        Style="{StaticResource SecondaryWideButton}" Width="36" Padding="0" Margin="8,0,0,0" VerticalAlignment="Center"
                                         Height="{Binding DataContext.PresetButtonHeight, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                         ToolTip="{Binding DataContext.Loc[Settings_WheelCenter_Clear], RelativeSource={RelativeSource AncestorType=UserControl}}"
                                         AutomationProperties.Name="{Binding DataContext.Loc[Settings_WheelCenter_Clear], RelativeSource={RelativeSource AncestorType=UserControl}}"
                                         Command="{Binding DataContext.Settings.ClearControllerAssignmentCommand, RelativeSource={RelativeSource AncestorType=UserControl}}">
-                                    <Path Data="{StaticResource TrashGeometry}" Style="{StaticResource CaptionGlyph}" Width="14" Height="14" />
+                                    <Path Data="{StaticResource TrashGeometry}" Style="{StaticResource IconPath}"
+                                          Width="18" Height="18" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
                                 </Button>
                             </Grid>
                         </StackPanel>
@@ -250,185 +257,10 @@
                                    Text="{Binding Loc[Settings_WheelCenter_ControllerHoldHint]}" />
                     </StackPanel>
 
-                    <!-- Column 3: added games (only this list scrolls). -->
-                    <Grid Grid.Column="4" Margin="7,0,0,0">
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="*" />
-                            <RowDefinition Height="Auto" />
-                        </Grid.RowDefinitions>
-
-                        <StackPanel Grid.Row="0">
-                            <Grid>
-                                <TextBlock VerticalAlignment="Center" FontFamily="Segoe UI" FontWeight="Bold"
-                                           Foreground="{StaticResource TextBrush}" FontSize="{Binding BlockFontSize}"
-                                           Text="{Binding Loc[Settings_Games]}" />
-                                <Button HorizontalAlignment="Right" Style="{StaticResource SecondaryWideButton}"
-                                        Height="{Binding PresetButtonHeight}" Padding="20,0" FontSize="14"
-                                        Content="{Binding Loc[Settings_Games_Add]}"
-                                        AutomationProperties.Name="{Binding Loc[Settings_Games_Add]}"
-                                        Command="{Binding Games.AddGameCommand}" />
-                            </Grid>
-                            <Border Height="1" Background="{StaticResource GridBrush}" Margin="0,12,0,0" />
-                        </StackPanel>
-
-                        <ScrollViewer Grid.Row="1" Margin="{Binding FirstFieldTopMargin}"
-                                      VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                            <ScrollViewer.Resources>
-                                <Style TargetType="ScrollBar" BasedOn="{StaticResource DarkScrollBar}" />
-                            </ScrollViewer.Resources>
-                            <Grid>
-                                <ItemsControl ItemsSource="{Binding Games.Items}">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate>
-                                            <Grid Margin="0,2,0,2" Focusable="True" KeyboardNavigation.IsTabStop="True"
-                                                  PreviewKeyDown="GameRow_PreviewKeyDown"
-                                                  KeyDown="GameRow_PreviewKeyDown"
-                                                  PreviewMouseLeftButtonDown="GameRow_PreviewMouseLeftButtonDown"
-                                                  PreviewMouseRightButtonDown="GameRow_PreviewMouseRightButtonDown"
-                                                  GotKeyboardFocus="GameRow_GotKeyboardFocus"
-                                                  ContextMenuOpening="GameRow_ContextMenuOpening"
-                                                  Tag="{Binding DataContext.Games, RelativeSource={RelativeSource AncestorType=UserControl}}">
-                                                <Grid.ContextMenu>
-                                                    <ContextMenu>
-                                                        <MenuItem Tag="choosePreset" SubmenuOpened="MenuHeader_SubmenuOpened" />
-                                                        <MenuItem Tag="unbind" />
-                                                        <MenuItem Tag="permission" />
-                                                        <Separator Style="{StaticResource MenuSeparator}" />
-                                                        <MenuItem Tag="edit" />
-                                                        <MenuItem Tag="delete" />
-                                                    </ContextMenu>
-                                                </Grid.ContextMenu>
-                                                <!-- Normal row (full path only in tooltip). -->
-                                                <StackPanel x:Name="GameRowContent" Margin="10,4,10,4"
-                                                            Visibility="{Binding IsEditing, Converter={StaticResource InverseBoolToVisibilityConverter}}">
-                                                    <Grid>
-                                                        <Grid.ColumnDefinitions>
-                                                            <ColumnDefinition Width="*" />
-                                                            <ColumnDefinition Width="Auto" />
-                                                        </Grid.ColumnDefinitions>
-                                                        <TextBlock Grid.Column="0" FontFamily="Segoe UI" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}"
-                                                                   FontSize="{Binding DataContext.BlockFontSize, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                                   Text="{Binding Name}" TextTrimming="CharacterEllipsis"
-                                                                   ToolTip="{Binding ExecutablePath}" />
-                                                        <!-- E18.1: running-game dot (12 DIP, no glow/animation);
-                                                             the green row border above still means selection only. -->
-                                                        <Ellipse Grid.Column="1" x:Name="GameRunningDot" Width="12" Height="12"
-                                                                 Margin="6,0,0,0" VerticalAlignment="Center"
-                                                                 Fill="{StaticResource AccentBrush}"
-                                                                 Visibility="{Binding IsRunning, Converter={StaticResource BoolToVisibilityConverter}}"
-                                                                 ToolTip="{Binding RunningToolTip}" />
-                                                    </Grid>
-                                                    <TextBlock Style="{StaticResource SecondaryText}" Margin="0,2,0,0"
-                                                               FontSize="{Binding DataContext.FooterFontSize, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                               Text="{Binding StateText}" TextTrimming="CharacterEllipsis"
-                                                               ToolTip="{Binding StateText}" />
-                                                </StackPanel>
-                                                <!-- Inline editor (expanded row). -->
-                                                <Border Margin="0,4,0,4" Padding="10,8" CornerRadius="4"
-                                                        Background="{StaticResource ActiveSurfaceBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
-                                                        Visibility="{Binding IsEditing, Converter={StaticResource BoolToVisibilityConverter}}">
-                                                    <StackPanel>
-                                                        <Grid>
-                                                            <Grid.ColumnDefinitions>
-                                                                <ColumnDefinition Width="64" />
-                                                                <ColumnDefinition Width="*" />
-                                                            </Grid.ColumnDefinitions>
-                                                            <TextBlock Grid.Column="0" VerticalAlignment="Center" FontFamily="Segoe UI"
-                                                                       Foreground="{StaticResource SecondaryTextBrush}" FontSize="12"
-                                                                       Text="{Binding DataContext.Loc[Settings_Games_FieldName], RelativeSource={RelativeSource AncestorType=UserControl}}" />
-                                                            <TextBox Grid.Column="1" Height="30" FontSize="14" Padding="10,0" VerticalContentAlignment="Center"
-                                                                     Background="{StaticResource InputBrush}" Foreground="{StaticResource TextBrush}"
-                                                                     BorderBrush="{StaticResource AccentBrush}" BorderThickness="1"
-                                                                     Text="{Binding EditName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                                                        </Grid>
-                                                        <Grid Margin="0,8,0,0">
-                                                            <Grid.ColumnDefinitions>
-                                                                <ColumnDefinition Width="64" />
-                                                                <ColumnDefinition Width="*" />
-                                                                <ColumnDefinition Width="Auto" />
-                                                            </Grid.ColumnDefinitions>
-                                                            <TextBlock Grid.Column="0" VerticalAlignment="Center" FontFamily="Segoe UI"
-                                                                       Foreground="{StaticResource SecondaryTextBrush}" FontSize="12"
-                                                                       Text="{Binding DataContext.Loc[Settings_Games_FieldPath], RelativeSource={RelativeSource AncestorType=UserControl}}" />
-                                                            <TextBox Grid.Column="1" Height="30" FontSize="14" Padding="10,0" VerticalContentAlignment="Center"
-                                                                     Background="{StaticResource InputBrush}" Foreground="{StaticResource TextBrush}"
-                                                                     BorderBrush="{StaticResource AccentBrush}" BorderThickness="1"
-                                                                     Text="{Binding EditPath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                                                            <Button Grid.Column="2" Style="{StaticResource SecondaryWideButton}" Width="96" Height="30" Margin="8,0,0,0" Padding="10,0"
-                                                                    Content="{Binding DataContext.Loc[Dialog_Game_Browse], RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                                    AutomationProperties.Name="{Binding DataContext.Loc[Dialog_Game_Browse], RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                                    Command="{Binding DataContext.Games.BrowseEditGameCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                                    CommandParameter="{Binding}" />
-                                                        </Grid>
-                                                        <TextBlock Margin="0,6,0,0" Foreground="{StaticResource DangerBrush}" FontSize="12" TextWrapping="Wrap"
-                                                                   Text="{Binding EditErrorText}"
-                                                                   Visibility="{Binding HasEditError, Converter={StaticResource BoolToVisibilityConverter}}" />
-                                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,8,0,0">
-                                                            <Button Style="{StaticResource SecondaryWideButton}" Width="92" Padding="10,0"
-                                                                    Height="{Binding DataContext.PresetButtonHeight, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                                    Content="{Binding DataContext.Loc[Common_Cancel], RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                                    Command="{Binding DataContext.Games.CancelEditGameCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                                    CommandParameter="{Binding}" />
-                                                            <Button Style="{StaticResource FooterSaveButton}" Width="92" Margin="8,0,0,0" Padding="10,0"
-                                                                    Height="{Binding DataContext.PresetButtonHeight, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                                    Content="{Binding DataContext.Loc[Dialog_Game_Confirm], RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                                    IsEnabled="{Binding CanSaveEdit}"
-                                                                    Command="{Binding DataContext.Games.SaveEditGameCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                                    CommandParameter="{Binding}" />
-                                                        </StackPanel>
-                                                    </StackPanel>
-                                                </Border>
-                                                <Border Height="1" Background="{StaticResource GridBrush}" VerticalAlignment="Bottom" />
-                                                <!-- E17.5r2: selected-row frame, same accent/color and
-                                                     thickness as the selected preset card. Overlay only:
-                                                     does not affect row size, margins or layout. -->
-                                                <Border x:Name="RowSelectionBorder" Panel.ZIndex="1"
-                                                        CornerRadius="4" IsHitTestVisible="False">
-                                                    <Border.Style>
-                                                        <Style TargetType="Border">
-                                                            <Setter Property="BorderBrush" Value="Transparent" />
-                                                            <Setter Property="BorderThickness" Value="1" />
-                                                            <Style.Triggers>
-                                                                <DataTrigger Binding="{Binding IsSelected}" Value="True">
-                                                                    <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
-                                                                </DataTrigger>
-                                                                <DataTrigger Binding="{Binding IsKeyboardFocusWithin, RelativeSource={RelativeSource AncestorType=Grid}}" Value="True">
-                                                                    <Setter Property="BorderThickness" Value="2" />
-                                                                </DataTrigger>
-                                                            </Style.Triggers>
-                                                        </Style>
-                                                    </Border.Style>
-                                                </Border>
-                                            </Grid>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                                <TextBlock Margin="{Binding ToggleTopMargin}" Style="{StaticResource SecondaryText}" TextWrapping="Wrap"
-                                           FontSize="{Binding FooterFontSize}" Text="{Binding Loc[Settings_Games_Empty]}"
-                                           Visibility="{Binding Games.IsEmpty, Converter={StaticResource BoolToVisibilityConverter}}" />
-                            </Grid>
-                        </ScrollViewer>
-
-                        <StackPanel Grid.Row="2">
-                            <Border Height="1" Background="{StaticResource GridBrush}" Margin="0,12,0,0" />
-                            <controls:ToggleField x:Name="AutoProfilesToggle" Margin="{Binding ToggleTopMargin}"
-                                                  LabelText="{Binding Loc[Settings_AutoProfiles]}" LabelFontSize="{Binding BlockFontSize}"
-                                                  Value="{Binding Settings.AutoApplyProfiles, Mode=TwoWay}"
-                                                  OnText="{Binding Loc[Common_On]}" OffText="{Binding Loc[Common_Off]}"
-                                                  TextSize="{Binding ToggleTextSize}"
-                                                  TrackWidth="{Binding ToggleTrackWidth}" TrackHeight="{Binding ToggleTrackHeight}" ThumbSize="{Binding ToggleThumbSize}" />
-                            <TextBlock x:Name="AutoProfilesHintText" Margin="0,8,0,0" FontFamily="Segoe UI" Foreground="{StaticResource SecondaryTextBrush}"
-                                       FontSize="{Binding DropdownFontSize}" TextWrapping="Wrap"
-                                       Text="{Binding Loc[Settings_AutoProfiles_Hint]}" />
-                            <TextBlock x:Name="GamesStatusText" Margin="0,6,0,0" FontSize="13" TextWrapping="Wrap"
-                                       Foreground="{Binding Games.StatusKind, Converter={StaticResource StatusBrushConverter}}"
-                                       Text="{Binding Games.StatusText}"
-                                       Visibility="{Binding Games.HasStatus, Converter={StaticResource BoolToVisibilityConverter}}" />
-                        </StackPanel>
-                    </Grid>
+                    <!-- Games management moved to Profiles → Games (E6); this
+                         page intentionally keeps only language/settings/hotkeys. -->
                 </Grid>
             </Grid>
-        </Border>
+        </ContentControl>
     </Grid>
 </UserControl>

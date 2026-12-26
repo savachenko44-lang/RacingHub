@@ -76,6 +76,21 @@ public partial class SliderField : UserControl
     private static void OnRangeChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
         => (d as SliderField)?.SyncNumericMaximum();
 
+    private static void OnInlineLayoutChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+        => (d as SliderField)?.UpdateLabelColumnWidth();
+
+    private void UpdateLabelColumnWidth()
+    {
+        if (LabelColumn is null)
+        {
+            return;
+        }
+
+        LabelColumn.Width = InlineLabel
+            ? new GridLength(Math.Max(0, LabelColumnWidth))
+            : GridLength.Auto;
+    }
+
     private void SyncNumericMaximum()
     {
         if (ValueTextBox is not null)
@@ -131,12 +146,27 @@ public partial class SliderField : UserControl
     public static readonly DependencyProperty IsDisconnectedProperty =
         DependencyProperty.Register(nameof(IsDisconnected), typeof(bool), typeof(SliderField), new PropertyMetadata(false));
 
+    /// <summary>E3: place label, slider and value box in one horizontal row
+    /// (label uses the muted secondary label style; slider fills the middle).
+    /// The fixed label column keeps slider/value columns aligned across rows in
+    /// a parameter group (reusable E4 variant).</summary>
+    public static readonly DependencyProperty InlineLabelProperty =
+        DependencyProperty.Register(nameof(InlineLabel), typeof(bool), typeof(SliderField),
+            new PropertyMetadata(false, OnInlineLayoutChanged));
+
+    /// <summary>Width of the label column when <see cref="InlineLabel"/> is on.
+    /// All fields in a group should share this value for column alignment.</summary>
+    public static readonly DependencyProperty LabelColumnWidthProperty =
+        DependencyProperty.Register(nameof(LabelColumnWidth), typeof(double), typeof(SliderField),
+            new PropertyMetadata(170.0, OnInlineLayoutChanged));
+
     public SliderField()
     {
         InitializeComponent();
         ValueSlider.ValueChanged += OnSliderValueChanged;
         Loaded += (_, _) => _sliderSyncedOnce = true;
         SyncNumericMaximum();
+        UpdateLabelColumnWidth();
     }
 
     /// <summary>Full committed-value validation (delegates to the shared numeric editor).</summary>
@@ -235,5 +265,17 @@ public partial class SliderField : UserControl
     {
         get => (bool)GetValue(IsDisconnectedProperty);
         set => SetValue(IsDisconnectedProperty, value);
+    }
+
+    public bool InlineLabel
+    {
+        get => (bool)GetValue(InlineLabelProperty);
+        set => SetValue(InlineLabelProperty, value);
+    }
+
+    public double LabelColumnWidth
+    {
+        get => (double)GetValue(LabelColumnWidthProperty);
+        set => SetValue(LabelColumnWidthProperty, value);
     }
 }
